@@ -101,64 +101,21 @@ public struct EntryRepository {
         let contentText = EntryText.plainText(fromHTML: input.content)
 
         if updateExisting {
-            if let row = try await sql.raw("""
-                UPDATE entries
-                SET
-                    title = \(bind: input.title),
-                    url = \(bind: input.url),
-                    author = \(bind: input.author),
-                    content = \(bind: input.content),
-                    content_text = \(bind: contentText)
-                WHERE user_id = \(bind: userID)
-                    AND feed_id = \(bind: feedID)
-                    AND hash = \(bind: input.hash)
-                RETURNING id
-                """).first() {
-                let entryID = try row.decode(column: "id", as: Int.self)
+            if let entryID = try await refreshStoredEntry(sql, userID: userID, feedID: feedID,
+                input: input, contentText: contentText) {
                 try await replaceEnclosures(entryID: entryID, with: input.enclosures)
                 return .updated
             }
         }
 
         let now = Self.now()
-        guard let row = try await sql.raw("""
-            INSERT INTO entries (
-                user_id, feed_id, hash, title, url, author,
-                content, content_text, published_at, created_at, updated_at
-            )
-            SELECT
-                \(bind: userID), \(bind: feedID), \(bind: input.hash),
-                \(bind: input.title), \(bind: input.url), \(bind: input.author),
-                \(bind: input.content), \(bind: contentText),
-                \(bind: input.publishedAt), \(bind: now), \(bind: now)
-            WHERE NOT EXISTS (
-                SELECT 1 FROM entry_tombstones
-                WHERE feed_id = \(bind: feedID) AND hash = \(bind: input.hash)
-            )
-            RETURNING id
-            """).first() else {
+        guard let entryID = try await insertNewEntry(sql, userID: userID, feedID: feedID,
+            input: input, contentText: contentText, now: now) else {
             return .tombstoned
         }
 
-        let entry = Entry()
-        let entryID = try row.decode(column: "id", as: Int.self)
-        entry.id = entryID
-        entry.userID = userID
-        entry.feedID = feedID
-        entry.hash = input.hash
-        entry.title = input.title
-        entry.url = input.url
-        entry.author = input.author
-        entry.content = input.content
-        entry.contentText = contentText
-        entry.status = .unread
-        entry.starred = false
-        entry.publishedAt = input.publishedAt
-        entry.createdAt = now
-        entry.updatedAt = now
-        // The row is stored: mark the identity as persisted, so the returned value
-        // behaves like a fetched model (FluentKit precondition for update/save).
-        entry._$idExists = true
+        let entry = newEntry(entryID: entryID, userID: userID, feedID: feedID, input: input,
+            contentText: contentText, now: now)
         try await insertEnclosures(entryID: entryID, from: input.enclosures)
         return .created(entry)
     }
@@ -219,6 +176,76 @@ public struct EntryRepository {
             "SELECT id FROM entries WHERE feed_id = \(bind: feedID) AND hash = \(bind: hash) LIMIT 1"
         ).first()
         return try row?.decode(column: "id", as: Int.self)
+    }
+
+    /// Runs the update of the stored entry (upstream `updateEntry`) and returns its id, or `nil` when
+    /// nothing matches.
+    private func refreshStoredEntry(_ sql: any SQLDatabase, userID: Int, feedID: Int,
+        input: EntryInput, contentText: String) async throws -> Int? {
+        guard let row = try await sql.raw("""
+            UPDATE entries
+            SET
+                title = \(bind: input.title),
+                url = \(bind: input.url),
+                author = \(bind: input.author),
+                content = \(bind: input.content),
+                content_text = \(bind: contentText)
+            WHERE user_id = \(bind: userID)
+                AND feed_id = \(bind: feedID)
+                AND hash = \(bind: input.hash)
+            RETURNING id
+            """).first() else {
+            return nil
+        }
+        return try row.decode(column: "id", as: Int.self)
+    }
+
+    /// Runs the guarded insert of a new entry and returns its id, or `nil` when the hash is tombstoned.
+    private func insertNewEntry(_ sql: any SQLDatabase, userID: Int, feedID: Int,
+        input: EntryInput, contentText: String, now: Int) async throws -> Int? {
+        guard let row = try await sql.raw("""
+            INSERT INTO entries (
+                user_id, feed_id, hash, title, url, author,
+                content, content_text, published_at, created_at, updated_at
+            )
+            SELECT
+                \(bind: userID), \(bind: feedID), \(bind: input.hash),
+                \(bind: input.title), \(bind: input.url), \(bind: input.author),
+                \(bind: input.content), \(bind: contentText),
+                \(bind: input.publishedAt), \(bind: now), \(bind: now)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM entry_tombstones
+                WHERE feed_id = \(bind: feedID) AND hash = \(bind: input.hash)
+            )
+            RETURNING id
+            """).first() else {
+            return nil
+        }
+        return try row.decode(column: "id", as: Int.self)
+    }
+
+    /// Builds the model of a freshly inserted entry, as the read path would return it.
+    private func newEntry(entryID: Int, userID: Int, feedID: Int, input: EntryInput,
+        contentText: String, now: Int) -> Entry {
+        let entry = Entry()
+        entry.id = entryID
+        entry.userID = userID
+        entry.feedID = feedID
+        entry.hash = input.hash
+        entry.title = input.title
+        entry.url = input.url
+        entry.author = input.author
+        entry.content = input.content
+        entry.contentText = contentText
+        entry.status = .unread
+        entry.starred = false
+        entry.publishedAt = input.publishedAt
+        entry.createdAt = now
+        entry.updatedAt = now
+        // The row is stored: mark the identity as persisted, so the returned value
+        // behaves like a fetched model (FluentKit precondition for update/save).
+        entry._$idExists = true
+        return entry
     }
 
     /// Inserts the attachments of a new entry.

@@ -56,13 +56,7 @@ extension RivuletCLI {
             let config = try Config.load(environment: environment)
             LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
 
-            // The check is the start of the run: it reads before anything is written, so a run that
-            // cannot hold the copy reports it and leaves nothing behind rather than writing and
-            // failing.
-            if let refusal = FreeSpaceCheck(space: space)
-                .refusal(sourcePath: config.databasePath, destinationPath: signature.destination) {
-                throw refusal
-            }
+            try checkRoom(config, destination: signature.destination)
 
             // `--force` names a destination the run may replace, so what is removed here is what a
             // run without the flag refuses. The run removes nothing when it cannot write, which is
@@ -71,21 +65,8 @@ extension RivuletCLI {
                 try Self.replaceDestination(at: signature.destination)
             }
 
-            let rivulet = try await ApplicationFactory.make(config: config)
-            try await rivulet.storage.prepare()
-            if config.runMigrations {
-                try await rivulet.application.autoMigrate()
-            }
-
-            // The storage error leaves through the gate, so the app the command opened is shut down
-            // before it does: a refused destination is a run that failed, not a run that wrote
-            // nothing.
-            do {
-                try await rivulet.storage.backup(to: signature.destination)
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
-            }
+            let rivulet = try await openApplication(config)
+            try await writeBackup(rivulet, destination: signature.destination)
 
             // Without the flag the run calls the check nothing, so the copy is all it reports. With
             // it the check reads the file at the path as the run read it, through a connection of
@@ -104,6 +85,41 @@ extension RivuletCLI {
             context.console.print("Backup written: \(signature.destination)")
             if signature.verify {
                 context.console.print("Backup verified: \(signature.destination)")
+            }
+        }
+
+        /// Reads the room at the destination before anything is written, and reports the refusal.
+        private func checkRoom(_ config: Config, destination: String) throws {
+            // The check is the start of the run: it reads before anything is written, so a run that
+            // cannot hold the copy reports it and leaves nothing behind rather than writing and
+            // failing.
+            if let refusal = FreeSpaceCheck(space: space)
+                .refusal(sourcePath: config.databasePath, destinationPath: destination) {
+                throw refusal
+            }
+        }
+
+        /// Opens the application through the factory, prepares the storage and runs the gated
+        /// migrations.
+        private func openApplication(_ config: Config) async throws -> RivuletApplication {
+            let rivulet = try await ApplicationFactory.make(config: config)
+            try await rivulet.storage.prepare()
+            if config.runMigrations {
+                try await rivulet.application.autoMigrate()
+            }
+            return rivulet
+        }
+
+        /// Writes the copy, shutting the app down before a storage error leaves through the gate.
+        private func writeBackup(_ rivulet: RivuletApplication, destination: String) async throws {
+            // The storage error leaves through the gate, so the app the command opened is shut down
+            // before it does: a refused destination is a run that failed, not a run that wrote
+            // nothing.
+            do {
+                try await rivulet.storage.backup(to: destination)
+            } catch {
+                try? await rivulet.shutdown()
+                throw error
             }
         }
 
