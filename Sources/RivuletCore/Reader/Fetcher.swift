@@ -67,7 +67,9 @@ public actor Fetcher {
     ///
     /// Redirects are followed hop by hop instead of by the client, because the address policy has
     /// to run on every direct hop: upstream checks the address on each direct dial, and a client
-    /// that follows redirects resolves the next host itself, outside the policy.
+    /// that follows redirects resolves the next host itself, outside the policy. A request built
+    /// without redirects is answered by the first response it got — the address check, the deadline
+    /// and the body cap are the same for it, because it goes through the same `send`.
     public func fetch(_ request: FetchRequest) async throws -> FetchResponse {
         var hop = request
         var followed = 0
@@ -78,11 +80,16 @@ public actor Fetcher {
         while true {
             let response = try await send(hop, deadline: deadline)
 
+            // A request built with `withoutRedirects()` answers the response it got, which is what the
+            // well-known discovery probes read: they decide from the response itself rather than from
+            // the target a hop would have landed on.
+            guard request.followsRedirects else { return response }
+
             // Upstream follows 301, 302, 303, 307 and 308, and it counts requests, so it refuses
             // the hop that would make the count reach the limit; here the limit is the hops
             // followed. A redirect status with no usable `Location` is the response, as Go's `do`
             // returns it.
-            guard Self.isRedirect(response.status), let location = response.header("Location"), !location.isEmpty else {
+            guard response.isRedirect, let location = response.header("Location"), !location.isEmpty else {
                 return response
             }
             guard followed < options.maxRedirects else {
@@ -153,16 +160,6 @@ public actor Fetcher {
             body: bytes(from: response.body),
             effectiveURL: request.url
         )
-    }
-
-    /// The redirect statuses upstream follows.
-    private static func isRedirect(_ status: Int) -> Bool {
-        switch status {
-        case 301, 302, 303, 307, 308:
-            return true
-        default:
-            return false
-        }
     }
 
     /// Closes the cached clients.

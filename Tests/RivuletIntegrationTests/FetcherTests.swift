@@ -245,6 +245,33 @@ import RivuletCore
         }
     }
 
+    @Test func aRequestBuiltWithoutRedirectsAnswersTheRedirectItReceived() async throws {
+        // `RequestBuilder.WithoutRedirects`: the hop the probe sent is the answer, so a redirected
+        // known path is skipped rather than answering the target it would have landed on. The same
+        // url without the flag is still followed, which is the behaviour the fetch matrix already
+        // pins above.
+        try await FetchTestSupport.withServer(behaviors: [
+            "/probe": StubFeedServer.Behavior(status: 302, headers: ["Location": "/target"]),
+            "/target": StubFeedServer.Behavior(body: Data("target".utf8)),
+        ]) { server in
+            try await FetchTestSupport.withFetcher(options: FetchTestSupport.options()) { fetcher in
+                let builder = FetchRequestBuilder(options: FetchTestSupport.options())
+                let request = try builder.build(url: server.url("/probe").absoluteString)
+
+                let probe = try await fetcher.fetch(request.withoutRedirects())
+                #expect(probe.status == 302, "the response the probe got, not the response after the hop")
+                #expect(probe.isRedirect)
+                #expect(probe.effectiveURL == server.url("/probe"))
+                #expect(server.received(for: "/target").isEmpty, "the target was never asked for")
+
+                let followed = try await fetcher.fetch(request)
+                #expect(followed.status == 200)
+                #expect(followed.effectiveURL == server.url("/target"))
+                #expect(server.received(for: "/target").count == 1, "the same url is followed without the flag")
+            }
+        }
+    }
+
     @Test func aRedirectWithAnEmptyLocationIsTheResponseLikeUpstreamDoes() async throws {
         // Go returns the response when a redirect status carries an empty `Location`; a 3xx without
         // a usable location is not followed. Rivulet must not resolve an empty value against the

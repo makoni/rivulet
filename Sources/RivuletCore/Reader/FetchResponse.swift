@@ -66,6 +66,18 @@ public struct FetchResponse: Sendable, Equatable {
     /// The reference reports only 429 as rate limited.
     public var isRateLimited: Bool { status == 429 }
 
+    /// The statuses the reference reports as a redirect: 301, 302, 303, 307 and 308.
+    ///
+    /// Ported from Miniflux `internal/reader/fetcher/response_handler.go`
+    /// (`ResponseHandler.IsRedirect`, Apache-2.0); adapted for Swift. The same set the fetcher
+    /// follows, and the set the well-known discovery probes skip.
+    public var isRedirect: Bool {
+        switch status {
+        case 301, 302, 303, 307, 308: return true
+        default: return false
+        }
+    }
+
     /// Whether the response carries content that is new for this feed.
     ///
     /// RFC 9110 §8.8.1 gives `ETag` precedence over `Last-Modified`, so a changed

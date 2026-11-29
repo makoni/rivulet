@@ -8,6 +8,12 @@ Each item is one issue. The order below is the suggested order of work.
 
 - Issue 98 — a multipart part declaring `Content-Transfer-Encoding: quoted-printable` is decoded as
   Go's MIME reader decodes it (`FeverMultipartReadTests`).
+- Issue 102 — feed discovery beyond the `<link rel="alternate">` scan: the well-known feed paths are
+  probed in the reference's order, without following redirects, and the content is not parsed
+  (`SubscriptionFinderTests`: `theWellKnownPathsAreProbedInOrderWhenTheScanAnswersNothing`,
+  `aDocumentWithAMatchingLinkAnswersTheLinkWithoutProbingTheKnownPaths`; the flag itself by
+  `FetcherTests`: `aRequestBuiltWithoutRedirectsAnswersTheRedirectItReceived`). Only RSS-Bridge is
+  missing: Rivulet has no RSS-Bridge setting to read.
 - Issue 103 — `rivulet import` takes an `http(s)` URL as the reference's import-from-URL form does,
   read through the port's fetcher (`OPMLCommandTests`:
   `anImportFromAURLWritesTheRowsTheFetchedDocumentNames`,
@@ -32,11 +38,10 @@ Each item is one issue. The order below is the suggested order of work.
 1. Issue 99 — media proxy: the four configuration variables Miniflux reads, and the URL rewrite.
 2. Issue 100 — search: query operators, and saved searches.
 3. Issue 101 — per-feed retention policies (a deliberate addition; Miniflux has none).
-4. Issue 102 — feed discovery beyond the `<link rel="alternate">` scan.
-5. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
-6. Issue 105 — scraper rules as CSS selectors; today `scraperRules` is read from OPML and not applied.
-7. Issue 106 — adaptive scheduling from the observed update frequency.
-8. Issue 125 — the multipart header-line read reports only a missing colon; Go also rejects a colon at
+4. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
+5. Issue 105 — scraper rules as CSS selectors; today `scraperRules` is read from OPML and not applied.
+6. Issue 106 — adaptive scheduling from the observed update frequency.
+7. Issue 125 — the multipart header-line read reports only a missing colon; Go also rejects a colon at
    position 0 and a line of two bytes or fewer.
 
 ## Features whose final check needs an outside service

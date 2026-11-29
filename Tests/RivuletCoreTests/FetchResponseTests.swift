@@ -204,6 +204,18 @@ import Testing
         #expect(!response(200).isRateLimited)
     }
 
+    @Test func redirectStatusesAreTheFiveTheReferenceNames() {
+        // The set `ResponseHandler.IsRedirect` reports. Rivulet's own pin — the reference has no test
+        // for it — and the one the well-known path probes read, so a status outside the five is an
+        // ordinary answer rather than a redirect to skip.
+        for status in [301, 302, 303, 307, 308] {
+            #expect(response(status).isRedirect, Comment("\(status)"))
+        }
+        for status in [200, 300, 304, 404] {
+            #expect(!response(status).isRedirect, Comment("\(status)"))
+        }
+    }
+
     // MARK: - Cloudflare challenges
 
     @Test func cloudflareChallengeNeedsTheSignalAndHtml() {

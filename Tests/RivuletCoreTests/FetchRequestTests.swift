@@ -149,6 +149,21 @@ import Testing
         }
     }
 
+    @Test func withoutRedirectsAnswersACopyAndLeavesTheRequestItWasGiven() throws {
+        // The reference builds each well-known probe on `Clone().WithoutRedirects()`, so the flag
+        // belongs to the copy rather than to the builder: a patch that set it on the shared builder
+        // would make the original answer false too, which is the second assertion here.
+        let request = try FetchRequestBuilder(options: options).build(url: "https://example.com/feed.xml")
+        #expect(request.followsRedirects, "a request follows redirects by default, as upstream")
+
+        let probe = request.withoutRedirects()
+        #expect(!probe.followsRedirects)
+        #expect(request.followsRedirects, "the copy leaves the request it was given alone")
+        #expect(probe.url == request.url)
+        #expect(probe.headers == request.headers)
+        #expect(probe.proxyURL == request.proxyURL)
+    }
+
     @Test func theURLPathSendsTheHeadersTheOptionsName() throws {
         // The icon path builds a request from a URL with no feed state, so the only
         // rules it reads are the ones the options name: the encoding the option asks
