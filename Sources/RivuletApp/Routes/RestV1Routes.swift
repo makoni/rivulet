@@ -9,8 +9,8 @@ public enum RestV1Routes {
     ///puts on every route of this path, so it is applied per route rather than as application
     ///middleware that would cover `/healthz` too.  The reference's mux has one pattern per path
     ///with the method written on it, and this stage registers the paths its scope has: the account
-    ///path, the five category paths, the eight feed paths, the five entry paths and the one
-    ///integrations path the consumer declares. The answer for
+    ///path, the seven category paths, the eight feed paths, the one icon path, the five entry paths and
+    ///the one integrations path the consumer declares. The answer for
     ///another method and the answer for a path no pattern registers are recorded in
     ///`docs/parity.md`, and the pin for this prefix reads the router's answer for a path with no
     ///pattern.
@@ -22,6 +22,7 @@ public enum RestV1Routes {
         registerMe(on: application, auth: auth, handlers: handlers)
         registerCategories(on: application, auth: auth, handlers: handlers)
         registerFeeds(on: application, auth: auth, handlers: handlers)
+        registerIcons(on: application, auth: auth, handlers: handlers)
         registerEntries(on: application, auth: auth, handlers: handlers)
         registerIntegrations(on: application, auth: auth, handlers: handlers)
     }
@@ -39,9 +40,10 @@ public enum RestV1Routes {
     /// The category paths, in the order the consumer declares them.
     private static func registerCategories(on application: Application, auth: RestV1Auth,
         handlers: RestV1Handlers) {
-        // The six category paths the consumer declares. The reference's mux has no GET pattern for
-        // `GET /v1/categories/{categoryID}`, so no route is registered for it here either: the answer
-        // for that path is the router's, which is what the pin for it reads.
+        // The seven category routes this stage registers, in the order the consumer declares them. The
+        // reference's mux has no GET pattern for `GET /v1/categories/{categoryID}`, so no route is
+        // registered for it here either: the answer for that path is the router's, which is what the pin
+        // for it reads.
         application.grouped("v1").get("categories", use: auth.withAuth { request, userID in
             try await handlers.categories(request: request, userID: userID)
         })
@@ -57,6 +59,13 @@ public enum RestV1Routes {
         application.grouped("v1").get("categories", ":categoryID", "feeds", use: auth.withAuth { request, userID in
             try await handlers.categoryFeeds(request: request, userID: userID)
         })
+        application.grouped("v1").get("categories", ":categoryID", "entries", use: auth.withAuth { request, userID in
+            try await handlers.categoryEntries(request: request, userID: userID)
+        })
+        application.grouped("v1").put("categories", ":categoryID", "mark-all-as-read",
+            use: auth.withAuth { request, userID in
+                try await handlers.markCategoryAsRead(request: request, userID: userID)
+            })
     }
 
     /// The feed paths, in the order the consumer declares them.
@@ -89,6 +98,15 @@ public enum RestV1Routes {
             use: auth.withAuth { request, userID in
                 try await handlers.markFeedAsRead(request: request, userID: userID)
             })
+    }
+
+    /// The icon path.
+    private static func registerIcons(on application: Application, auth: RestV1Auth,
+        handlers: RestV1Handlers) {
+        // The one icon path the consumer declares.
+        application.grouped("v1").get("icons", ":iconID", use: auth.withAuth { request, userID in
+            try await handlers.iconByID(request: request, userID: userID)
+        })
     }
 
     /// The entry paths, in the order the consumer declares them.

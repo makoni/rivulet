@@ -38,7 +38,8 @@ The behaviour is tested against stub servers; a round trip with the real service
 
 ## Release
 
-13. Issue 121 — the four Capy Reader REST v1 calls without a route yet (see stage 10).
+13. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
+    which runs an integration and waits for issue 107 (see stage 10).
 14. Issue 111 — versioned migrations, starting with the first release.
 15. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
 16. Issue 130 — the release checklist: the manual client, build and deployment checks.

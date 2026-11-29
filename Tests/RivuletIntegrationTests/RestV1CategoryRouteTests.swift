@@ -6,13 +6,13 @@ import Vapor
 @testable import RivuletApp
 @testable import RivuletCore
 
-/// The six category paths this stage registers, read over a real socket.
+/// The seven category paths this stage registers, read over a real socket.
 ///
 /// Every pin reads the account the guard hands the handler, and the account read adds the default
 /// category with the row, so the default row is part of the input each pin names.
 ///
 /// What each pin can fail on, with the patch its probe names:
-/// - the path and the method the pattern registers — a patch that moved one of the five registrations
+/// - the path and the method the pattern registers — a patch that moved one of the seven registrations
 ///   to another path, which fires on every pin that reads the handler that registration gives;
 /// - the order the plain list read answers in, which a patch that ordered it by the position column
 ///   fires here;

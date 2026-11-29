@@ -17,7 +17,9 @@ import Testing
 /// handed in instead of the one already stored fails the pin that names that; `normalizeMimeType`
 /// compares the whole value, so a content type carrying a parameter is not one of the known icon
 /// types, which is what a patch that strips the parameter before comparing fails on; the link
-/// replaces what the feed row had rather than adding a second mapping; the join for the per-user
+/// replaces what the feed row had rather than adding a second mapping; the read for one icon answers a
+/// stored row only when a feed of the account it is given points at it, so a patch that took either
+/// condition out answers the row for the account that does not use it; the join for the per-user
 /// read answers one row per feed, so an icon two feeds point at appears twice and a read that went
 /// through the icon table alone fails that pin, and the order that read answers is the icon row
 /// then the feed row, which a patch that ordered by the feeds fails on — the pins write the rows so
@@ -256,6 +258,42 @@ import Testing
                 _ = plain
                 #expect(try await IconRepository(connection).listForUser(userID: userID).count == 3,
                     "a feed with no icon contributes nothing")
+            }
+        }
+    }
+
+    @Test func iconForUserAnswersTheRowOnlyWhenAFeedOfThatAccountPointsAtIt() async throws {
+        // Ported from `internal/storage/icon.go` (`IconByUserAndIconID`), which answers the row only when
+        // a feed of the same account points at it. This port keeps the mapping as `feeds.icon_id`, so the
+        // account half and the "a feed uses it" half are the two conditions the read has; the input has a
+        // row for each account, so a patch that took one condition out answered the other account's row.
+        try await withMigratedStorage { _, storage in
+            try await storage.withConnection { connection in
+                let alice = try await seedUser(connection)
+                let aliceCategory = try await seedCategory(connection, userID: alice, title: "News")
+                let aliceFeed = try await seedFeed(connection, userID: alice, categoryID: aliceCategory,
+                    url: "https://example.org/a")
+                let bob = try await seedUser(connection, username: "bob")
+                let bobCategory = try await seedCategory(connection, userID: bob, title: "News")
+                let bobFeed = try await seedFeed(connection, userID: bob, categoryID: bobCategory,
+                    url: "https://example.org/b")
+
+                let icons = IconRepository(connection)
+                let aliceIcon = try #require(try await icons.insert(hash: "hash-a", mimeType: "image/png",
+                    content: Data([1])).id)
+                let bobIcon = try #require(try await icons.insert(hash: "hash-b", mimeType: "image/png",
+                    content: Data([2])).id)
+                try await icons.link(feedID: aliceFeed, iconID: aliceIcon)
+                try await icons.link(feedID: bobFeed, iconID: bobIcon)
+
+                #expect(try await icons.iconForUser(userID: alice, iconID: aliceIcon)?.id == aliceIcon,
+                    "the row this account's feed points at")
+                #expect(try await icons.iconForUser(userID: bob, iconID: bobIcon)?.id == bobIcon,
+                    "the same rule for the other account, on its own row")
+                #expect(try await icons.iconForUser(userID: alice, iconID: bobIcon) == nil,
+                    "the row is stored, but no feed of this account uses it")
+                #expect(try await icons.iconForUser(userID: alice, iconID: 999) == nil,
+                    "a row the read does not find")
             }
         }
     }

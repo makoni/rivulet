@@ -4,7 +4,7 @@
 import RivuletCore
 import Vapor
 
-/// The handlers the routes give the eight feed paths this stage registers.
+/// The handlers the routes give the eight feed paths this stage registers, and the icon path.
 ///
 /// The order each handler runs in is the reference's: the segment read, the body read, the row read,
 /// the rule block, the write, the document. The update handler reads the body before the row, which is
@@ -284,6 +284,33 @@ extension RestV1Handlers {
         do {
             icon = try await storage.withConnection { connection in
                 try await IconRepository(connection).iconForFeed(userID: userID, feedID: feedID)
+            }
+        } catch {
+            return answer(status: .internalServerError, message: String(describing: error),
+                headers: headers)
+        }
+        guard let icon else {
+            return answer(status: .notFound, message: "resource not found", headers: headers)
+        }
+        return RestV1Response.response(status: .ok, document: RestV1Shape.feedIconDocument(icon),
+            headers: headers)
+    }
+
+    /// `getIconByIconIDHandler`: the segment is read before anything is read against the storage layer,
+    /// and the row is answered only for the account a feed of which points at it, which is the pair this
+    /// port reads through `feeds.icon_id`. The document is the same three keys `feedIcon` writes.
+    func iconByID(request: Request, userID: Int) async throws -> Response {
+        let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
+
+        let iconID = RestV1RouteParam.integer(request.parameters.get("iconID") ?? "")
+        if iconID == 0 {
+            return answer(status: .badRequest, message: "invalid icon ID", headers: headers)
+        }
+
+        let icon: Icon?
+        do {
+            icon = try await storage.withConnection { connection in
+                try await IconRepository(connection).iconForUser(userID: userID, iconID: iconID)
             }
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),

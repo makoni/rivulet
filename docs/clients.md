@@ -26,7 +26,7 @@ The checks still open before the release are in the 0.1.0 release checklist issu
 | NetNewsWire | Google Reader | 11 | 11 | yes |
 | FeedFlow | Google Reader | 11 | 11 | yes |
 | NewsFlash | Fever | 14 | 13 | yes |
-| Capy Reader | Google Reader + Miniflux REST v1 | 36 | 31 | yes, except deleting a category over REST v1 (#130) |
+| Capy Reader | Google Reader + Miniflux REST v1 | 36 | 34 | yes, except deleting a category over REST v1 (#130) |
 | Reeder Classic | Fever | — (closed source) | — | partly; four items left (#130) |
 
 A recorded call that is not replayed is either one with no route yet (see Capy Reader) or NewsFlash's
@@ -70,11 +70,10 @@ Notes: the API key is the MD5 of `name:password`. NewsFlash's decoder rejects `n
 Setup: a Google Reader-compatible account with the integration credentials, or a **Miniflux**
 account with the account password or an API key. The app holds one active account at a time.
 
-Notes: the REST v1 half is the 20 endpoints listed in `docs/plan/stage-10-rest-v1.md`. Four of its
-calls have no route yet — `GET /v1/categories/{id}/entries`, `GET /v1/icons/{id}`,
-`POST /v1/entries/{id}/save` and `PUT /v1/categories/{id}/mark-all-as-read` (#121) — and answer the
-router's 404. The app also declares `GET /v1/categories/{id}`, which Miniflux has no GET pattern for
-either (it answers 405; Rivulet answers 404 — `docs/parity.md`).
+Notes: the REST v1 half is the 23 endpoints listed in `docs/plan/stage-10-rest-v1.md`. Only
+`POST /v1/entries/{id}/save` has no route: it runs an integration, so it waits for issue #107, and the
+app reads the router's 404 for it. The app also declares `GET /v1/categories/{id}`, which Miniflux has no
+GET pattern for either (it answers 405; Rivulet answers 404 — `docs/parity.md`).
 
 ## Reeder Classic — Fever API
 
