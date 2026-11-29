@@ -27,7 +27,8 @@ import RivuletApp
 /// subscription branch through `type` answers the same records here; and the import pin's record
 /// carries its title as its url, so the pin that names which field the create path is given stays
 /// on the import suite. The fields the rows carry are the handler mapping, pinned there. What these
-/// pins cannot fail on: the wordings of the lines and of the reported failures; the rules the runs
+/// pins cannot fail on: the wordings of the lines and of the reported failures (except the two URL
+/// pins, which read the fetch failure's message to tell it from a file-read failure); the rules the runs
 /// only reach, which `FeedCommandAccount` and the storage suite pin; the time the export run stamps
 /// in the date field, which is the time the run happens at and not something a pin can name; and
 /// the migrations gate, which the command pins have read since stage 6.
