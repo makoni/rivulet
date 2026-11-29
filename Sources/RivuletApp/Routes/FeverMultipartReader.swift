@@ -61,24 +61,39 @@ struct FeverMultipartReader {
     }
 
     /// The part headers up to the empty line that ends them: the first Content-Disposition and the
-    /// first Content-Transfer-Encoding. Nothing when a header line has no colon. `Header.Get` takes
-    /// the first value with a name, so this name keeps the first line it reads.
+    /// first Content-Transfer-Encoding. Nothing when `readMIMEHeader` reports a ProtocolError for a
+    /// line. `Header.Get` takes the first value with a name, so this name keeps the first line it reads.
+    /// The block is read without its line terminator whatever that terminator is, as `readLineSlice`
+    /// reads it, so it does not follow the reader's `ending`; the part content and the delimiter lines
+    /// do. The block ends at the line that is empty once that terminator is dropped.
     mutating func readHeaders() -> (disposition: String, encoding: String)? {
         var disposition = ""
         var encoding = ""
+        var firstLine = true
         while let read = line() {
-            if read == ending { break }
+            // `readLineSlice` drops the terminator before `readMIMEHeader` looks at the line, whether
+            // the line ended with `CRLF` or a bare `LF`, and the empty line left by that drop ends the
+            // block.
+            let bareLine = Self.withoutTerminator(read)
+            if bareLine.isEmpty { break }
+            // `readMIMEHeader` checks the first line of the block for a leading space or tab before it
+            // reads it; a later line beginning with one is a continuation, which this read does not
+            // fold into the line before it.
+            if firstLine && (bareLine.hasPrefix(" ") || bareLine.hasPrefix("\t")) { return nil }
+            firstLine = false
             // `readMIMEHeader` reports a ProtocolError for a line with no colon, and
             // `ReadForm` returns it, so the whole body read fails rather than this line
             // being skipped.
             // `readContinuedLineSlice` reads the header line without its terminator and `trim`
             // takes the spaces and tabs from both ends of it, and `readMIMEHeader` then takes the
             // leading ones from the value.
-            let headerLine = FeverMultipartRead.trimmedLWS(
-                read.hasSuffix(ending) ? read.dropLast(ending.count) : read)
+            let headerLine = FeverMultipartRead.trimmedLWS(bareLine)
             guard let colon = headerLine.firstIndex(of: ":") else { return nil }
-            let header = String(headerLine[headerLine.startIndex..<colon]).lowercased()
-            let value = String(FeverMultipartRead.leadingLWS(headerLine[headerLine.index(after: colon)...]))
+            let key = headerLine[headerLine.startIndex..<colon]
+            let rawValue = headerLine[headerLine.index(after: colon)...]
+            guard Self.isValidKey(key), Self.isValidValue(rawValue) else { return nil }
+            let header = String(key).lowercased()
+            let value = String(FeverMultipartRead.leadingLWS(rawValue))
             if header == "content-disposition" {
                 if disposition.isEmpty { disposition = value }
             } else if header == "content-transfer-encoding" && encoding.isEmpty {
@@ -86,6 +101,33 @@ struct FeverMultipartReader {
             }
         }
         return (disposition, encoding)
+    }
+
+    /// `readLineSlice`: the line as textproto reads it, with the terminator taken off whether the line
+    /// ended with `CRLF` or a bare `LF`. `CRLF` is one `Character` in Swift, so both forms are named
+    /// here, and a run that ends without a terminator is the line as it is.
+    private static func withoutTerminator(_ read: Substring) -> Substring {
+        if read.last == "\r\n" || read.last == "\n" { return read.dropLast() }
+        return read
+    }
+
+    /// `validHeaderFieldByte`: the RFC 7230 token bytes — the digits, the letters and the fifteen
+    /// others the mask in Go names.
+    private static let tokenKeyBytes: Set<UInt8> = Set(
+        "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&'*+-.^_`|~".utf8)
+
+    /// `canonicalMIMEHeaderKey` for the key it answers ok for: an empty key is not ok, and a byte
+    /// outside `tokenKeyBytes` is the failure, except a space — go.dev/issue/34540 accepts a key with
+    /// a space before the colon while it leaves it uncanonicalized, so this read compares it as it is
+    /// and it does not match the name.
+    private static func isValidKey(_ key: Substring) -> Bool {
+        !key.isEmpty && key.utf8.allSatisfy { Self.tokenKeyBytes.contains($0) || $0 == 0x20 }
+    }
+
+    /// `validHeaderValueByte`: 0x20–0x7E, the tab and every byte from 0x80 (`obs-text`), read on the
+    /// UTF-8 bytes rather than the characters, so the control bytes and `0x7F` are the failure.
+    private static func isValidValue(_ value: Substring) -> Bool {
+        value.utf8.allSatisfy { $0 == 0x09 || ($0 >= 0x20 && $0 <= 0x7E) || $0 >= 0x80 }
     }
 
     /// The part content up to the next delimiter line, and whether that delimiter was the final

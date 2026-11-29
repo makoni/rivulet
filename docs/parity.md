@@ -1191,14 +1191,23 @@ the form read and the document shapes as pure logic.
   parameters rather than the read's own. A pair with no `=`, or a value that is empty as written, is
   `ErrInvalidMediaParameter`, while the type is still answered with that error, so `parsePostForm`
   reads its body for a content type whose parameters are malformed; a trailing semicolon is nothing
-  to read and is not the error. A header line with no colon is textproto's ProtocolError, which
-  `ReadForm` returns, so the whole body read fails rather than that line being skipped. Only value
-  parts land in the form: `FileName()` answers the empty string for a filename parameter that is
-  empty, so a part with an empty filename is a value part, and a part with a malformed disposition
-  has no name. Quoted-printable decoding, which Go applies to a part that declares the transfer
-  encoding, is ported as `QuotedPrintable`: the name and its value are compared without case, the
-  first value with the name is the one read, and the copy reaches the decoder for every named part,
-  so a part with no name is skipped before it while a named file part still runs through it.
+  to read and is not the error. A header line that textproto's `readMIMEHeader` rejects is its
+  ProtocolError, which `ReadForm` returns, so the whole body read fails rather than that line being
+  skipped: the first line of the block cannot start with a space or a tab, a line must have a colon,
+  the key before that colon cannot be empty or hold a byte outside the token set (a key with a space
+  is accepted but not canonicalized, so the name is not found), and the value cannot hold a control
+  byte or `0x7F`, while every byte from `0x80` on is part of it. A header line is read without its
+  line terminator whether that is `CRLF` or a bare `LF`, as textproto's `readLineSlice` reads it, and
+  the line that ends the block is the one empty after that terminator is dropped, whatever ending the
+  first delimiter line set; the part content keeps that ending. A header line that begins with a space
+  after the first is a continuation Go folds into the line before it; this read does not fold, so it
+  reads each line on its own. Only value parts land in the form: `FileName()` answers the
+  empty string for a filename parameter that is empty, so a part with an empty filename is a value
+  part, and a part with a malformed disposition has no name. Quoted-printable decoding, which Go
+  applies to a part that declares the transfer encoding, is ported as `QuotedPrintable`: the name
+  and its value are compared without case, the first value with the name is the one read, and the
+  copy reaches the decoder for every named part, so a part with no name is skipped before it while a
+  named file part still runs through it.
 - The items read answers the default for a value the query integer read cannot read — one that is
   empty, unparseable or negative — so `max_id=-2` is the zero half of the branch rather than a
   bound; the write guards read `FormInt64Value`, which has no negative path, so the sign is part of
