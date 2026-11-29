@@ -1010,8 +1010,9 @@ The three routes the reference registers for subscriptions — `GET subscription
 `POST subscription/edit` and `POST subscription/quickadd` — are pinned over a real socket, one
 handler per endpoint, by `GoogleReaderSubscriptionRoutesTests`, `GoogleReaderSubscriptionListTests`,
 `GoogleReaderSubscriptionEditTests` and `GoogleReaderSubscriptionQuickAddTests`; the discovery the
-plan names for `quickadd` is pinned as pure logic by `SubscriptionDocumentLinksTests` and its two
-steps by `SubscriptionFinderTests`.
+plan names for `quickadd` is pinned as pure logic by `SubscriptionDocumentLinksTests` (the scan and
+the two head reads) and `SubscriptionSiteFeedsTests` (the two site handlers), and read end to end by
+`SubscriptionFinderTests`.
 
 **Matching the reference.**
 
@@ -1035,14 +1036,35 @@ steps by `SubscriptionFinderTests`.
 - The scan reads every `link` that carries a `type` attribute and dispatches on the value as the
   attribute holds it, with no fold; the WordPress skip belongs to the `application/json` branch
   alone; the set is keyed by the resolved value; and the answers come in the order the tokens
-  arrive. The base it resolves against is the URL the scan was given, which is what the reference
-  answers when the document carries no `<base href>`.
+  arrive. The base it resolves against is `getBaseURL`: the trimmed `href` of the first `<base>` in
+  the head when that value is absolute, and the URL the call was given otherwise.
+- The steps run in the reference's order, and the first one that answers ends the discovery: the
+  format check, the base, the canonical URL, the YouTube handler, the GitHub handler, the scan and the
+  well-known paths. The canonical value — the trimmed `href` of the first canonical link in the head,
+  the relation folded, resolved against the base, or the URL the call was given when the head has no
+  such link — is the website URL the two site handlers and the well-known step read; the scan still
+  resolves against the base, not the canonical value. Both handlers build their answers from the URL
+  rather than fetching anything.
+- The well-known paths are the nine the reference names, in its order, and they are probed against two
+  bases: the root of the website URL, and then its current directory — the website URL resolved
+  against `./` — when that is a different URL. Each probe is sent without following redirects, so a
+  path that answers a redirect is skipped rather than followed, which is why the reference does this:
+  a website that sends unknown URLs to its home page would otherwise put the home page in the list. A
+  probe that reports an error, or that the fetcher cannot send, is skipped too, and the content is not
+  parsed — any response that is neither a redirect nor an error is an answer. The answers come in the
+  order they were read.
+- "In the head" is every token before the first `</head>` end tag or `<body>` start tag, which is the
+  approximation this port makes: the reference's head is the tree node its parser builds, so a `base`
+  or a canonical `link` the tokenizer sees outside that node — one the parser would move, or one in a
+  document that never opened a head — is read here and not upstream.
 
 **Known differences.**
 
 | Case | Reference | Rivulet | Impact |
 | --- | --- | --- | --- |
-| Minimal discovery scan | `FindSubscriptions` has seven steps — the format check, the canonical URL, the YouTube, GitHub and RSS-Bridge handlers, the HTML scan, the well-known paths — and the HTML scan resolves against `getBaseURL`, which is the `<base href>` value when that is absolute and otherwise the URL the call was given | the format check and the HTML scan only, resolving against the URL the call was given, because the `<base href>` read and the canonical step are not ported | A page the reference reaches through a step this port does not have answers `numResults: 0` here, and a page with an absolute `<base href>` resolves its relative links against another base; the plan names this as the minimal discovery, and the pins read the two steps this port has |
+| Minimal discovery scan | `FindSubscriptions` has seven steps — the format check, the canonical URL, the YouTube, GitHub and RSS-Bridge handlers, the HTML scan, the well-known paths — and the HTML scan resolves against `getBaseURL` | the first, the second, the third, the fourth, the fifth and the seventh: the format check, `getBaseURL`, the canonical URL, the YouTube and GitHub handlers, the scan, reading the head as the tokens before the first `</head>` end tag or `<body>` start tag, and the well-known paths, probed as described above | Only RSS-Bridge is missing, because Rivulet has no RSS-Bridge setting to read, so a page the reference reaches through that step answers `numResults: 0` here. A `base` or a canonical `link` the tokenizer sees outside the head node the reference's parser builds is read here and not upstream; the plan names the scan as the minimal discovery, and the pins read the steps this port has |
+| A well-known path that answers with no body | The probe reads the response only, never the body, so a path that answers `200` with no bytes is a subscription | `FetchResponse.error()` reports the empty body, so that path is skipped | A known path answering `200` with no bytes — an empty `feed.xml` on a site that has nothing to serve — is a subscription upstream and nothing here; the pins give the probes a body, so the difference is named here rather than asserted |
+| A URL the site handlers cannot parse | `url.Parse` failing is reported to the caller as `error.invalid_site_url`, which the handler answers 500 for | answers nothing, so the discovery continues to the next step and the handler answers `numResults: 0` | A page whose URL does not parse answers 500 upstream and zero here; the pins read this port's side, so the difference is named here rather than asserted |
 | The relation test | dispatches on the `type` attribute alone, so a `link` with a type and no `rel` is a subscription | requires `rel` to be the whole value `alternate`, folded, which is the rule the plan names | A link with a type and no relation, or a relation with more than one token, is a subscription upstream and is skipped here |
 | The title inside the request | `subscribe` fetches and parses the url, so the stored title and site url are the parsed values, and `quickadd` writes `streamName` with the parsed title | writes the row with the create defaults, and the refresh pass writes `site_url` without the title, so the stored title stays the empty value the create writes; the parsed title is read only for the entries | The answer carries a different title and the stored row carries a different title; the scan's own value also carries a title and a format that nothing in this port reads |
 | The category read that folds the case | `getOrCreateCategory` reads the title twice: `CategoryTitleExists` with `lower(title)=lower($2)`, then `CategoryByTitle` with the title as given, so for a title stored in another case the pair answers no row | one read, `byTitle`, which compares the title as given and creates the row when it finds nothing | A label that exists with a different case gets a second row here and the request answers `OK`, while upstream the move branch answers the category rule and the subscribe branch has no row to read. The pins read only this port's side, so the difference is named here rather than asserted |

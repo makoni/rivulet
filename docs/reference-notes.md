@@ -1032,7 +1032,10 @@ builds — `parsing_error_count DESC, title` — and the category title through 
     The statuses followed are 301, 302, 303, 307 and 308, and cycles are allowed up to the limit —
     upstream's `CheckRedirect` counts requests and does not refuse a repeated URL. The boundary
     differs by one hop: upstream refuses the redirect that would make the count reach the limit,
-    Rivulet refuses the one after the limit is reached.
+    Rivulet refuses the one after the limit is reached. The same five statuses are what
+    `ResponseHandler.IsRedirect` reports, and the well-known discovery probes read them: a request
+    built with `WithoutRedirects` is not followed, so such a probe answers the redirect itself, and the
+    reference builds each probe on a clone of the builder so the flag does not reach its other requests.
   - The timeout is one deadline shared by all hops, as the reference's `Client.Timeout` is computed
     once and covers connection, redirects and body reading together; Rivulet sets no per-hop read
     timeout. A redirect status with an empty `Location` is returned as the response, as Go's `do`
