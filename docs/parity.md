@@ -478,9 +478,11 @@ clock through an injected seam, which `docs/plan/stage-4-ingestion.md` asks for;
 the value is the same, and the seam is what lets a test pin the stamp.
 - The recorded message is a locale string upstream. Rivulet has no locale layer, so the column
 carries the typed error's description, and the pins compare the error case, not the wording.
-- The reference gates the entry-update branch on `crawler` and `ignore_entry_updates`, columns
-Rivulet does not have. With both absent the gate is open on every path, so a known entry is updated
-whenever the branch runs; nothing can pin the two flags, because nothing can set them.
+- The reference gates the entry-update branch on `crawler` and `ignore_entry_updates`. Rivulet stores
+`crawler` on the feed row but has no `ignore_entry_updates` column, and nothing on the refresh path
+reads either one yet — the flag is stored by the import, not used — so the gate is open on every path,
+a known entry is updated whenever the branch runs, and no pin here can show the flag deciding the
+branch. It becomes part of the gate with the scraper-rule work in stage 9.
 - Rivulet's feed row carries a per-feed `check_interval` column, which the reference's `model.Feed`
 does not have. Nothing on the refresh path reads it: the reference starts from the configured
 minimum on every call, so the pins assert that a stored interval disagreeing with the policy must
@@ -1087,6 +1089,10 @@ surface below is the port's own, and only the rules the commands apply are trace
 - The category resolution is the reference's three halves: the empty name reads the smallest title,
   the named title is compared as given, and a name the account has no row for is created. The two
   reads are pinned as reads by `CategoryRepositoryTests`.
+- The settings that reach the row are the columns this port's schema has: the crawler flag and the
+  scraper selectors, with the user agent, the cache flag, the proxy flag and the disabled flag, plus
+  the title, the site url and the description; the export answers those two settings from the row. No
+  rule reads them yet, so the flag and the selectors are stored for the fetcher, not applied by it.
 - The export is the listing order the reference's query builder answers — the error count, then the
   title — with the category title read through the join, and the bytes the serializer writes.
 - `import` takes a URL as the reference's import-from-URL form does, through the port's fetcher, so
@@ -1098,8 +1104,8 @@ surface below is the port's own, and only the rules the commands apply are trace
 | Case | Reference | Rivulet | Impact |
 | --- | --- | --- | --- |
 | The command shape | `export-feeds` takes the account as its flag argument and prints the document; there is no import command, and no CLI write path for the rows | `rivulet export` prints the document the same way and writes a file only when `--file` names one; `rivulet import <file or URL>` is the port's own command | Nothing upstream is contradicted. The path is an option rather than an argument because `@Argument` has no default, so a run cannot name an optional path; the pins read the stdout half and the file half separately |
-| The rules past the fourth | `ValidateFeedCreation` reads the regex, filter, scraper and proxy settings after the four ported ones | not ported: this port's schema has no column for them, so no input reaches those rules here | A record whose rule this port does not read is refused upstream and written here; the pins read the four rules the port has, and the rules are named in the suite header rather than asserted |
-| Settings the schema has no field for | `applySubscriptionSettings` writes every setting the record carries to the row | only the fields the port schema has reach the row — the user agent, the cache flag, the proxy flag and the disabled flag, with the title, the site url and the description | A record carrying `miniflux:crawler="true"` writes nothing for it here; the settings are read into the record as data, which the pins read as the record's fields |
+| The rules past the fourth | `ValidateFeedCreation` reads the regex, filter, scraper and proxy settings after the four ported ones | not ported: no rule here reads those settings, and the columns the schema now has for the scraper selectors hold only what the import stored | A record whose rule this port does not read is refused upstream and written here; the pins read the four rules the port has, and the rules are named in the suite header rather than asserted |
+| Settings the row carries | `applySubscriptionSettings` writes every setting the record carries to the row, and the export reads the row back for them | the fields the port schema has reach the row — the crawler flag, the scraper selectors, the user agent, the cache flag, the proxy flag and the disabled flag, with the title, the site url and the description — and the export answers those two settings from the row; the rest are read into the record as data, which the pins read as the record's fields | A record carrying `miniflux:crawler="true"` and `miniflux:scraperRules="article .body"` writes both to the row here, and a record carrying neither leaves both at the schema default |
 | The empty category name with no rows | `FirstCategory` answers `nil` with no guard, and the handler reads the field of that value | answers 0, which is the half the mandatory guard fails on | The reference reaches the guard with a value no write produced, which is a crash there; here the run reports the rule it names. This is the port's own rule, pinned as the answer for an account with no category row |
 | The date field's zone | the layout answers the zone name the time is read in, which for the reference is the zone its process has | answers `UTC`, named as part of the pin | The golden bytes for the date pin carry `UTC`; the same instant read in another zone answers another name, which no test here can show for the reference |
 

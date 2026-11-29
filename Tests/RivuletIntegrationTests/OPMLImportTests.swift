@@ -19,14 +19,20 @@ import Testing
 /// answers; that the named title is compared as given, with no lowering, and that a name the
 /// account has no row for is created; that the first subscription the rules fail stops the run
 /// after the earlier write, so the write is per subscription rather than all at the end; that each
-/// setting reaches the row through the field the port schema has; that the url reaches the row from
-/// the record the read answers; that the export lists in the order the reference query builder
-/// answers; that the export joins the category title from the row; and that the settings the export
-/// writes are the fields the port schema has. These pins read the handler's own choices, so the
-/// patches they name are handler patches, except the one that reads the duplicate answer's account
-/// half, which is a patch on the storage read itself and is the only probe of this round that
-/// reaches a rule pinned outside these four suites, and its inputs are shaped so a patch to a rule
-/// pinned elsewhere cannot reach them: the values two orders of a rule would answer differently are
+/// setting reaches the row through the field the port schema has; that the crawler flag and the
+/// scraper selectors reach the row through the two columns the schema has, and that a record carrying
+/// neither answers the read's default for both fields, so that pair fails on a mapping patch that
+/// drops one of the two fields or on a read patch that fills an absent attribute; that the url
+/// reaches the row from the record the read answers; that the export lists in the order the reference
+/// query builder answers; that the export joins the category title from the row; that the settings the
+/// export writes are the fields the port schema has; and that the export reads the crawler flag and
+/// the scraper selectors from the row rather than answering the record default. These pins read the
+/// handler's own choices, so the patches they name are handler patches, except the one that reads the
+/// duplicate answer's account half, which is a patch on the storage read itself and is the only probe
+/// of this round that reaches a rule pinned outside these four suites, and the default half of the
+/// two-column pair, which is a patch on the read's value rules. The duplicate probe's inputs are
+/// shaped so a patch to a rule pinned elsewhere cannot reach them: the values two orders of a rule
+/// would answer differently are
 /// not read here — the title and the text of a record are the same value, and the site url is read
 /// from a record whose two halves are the same value except on the pin that names the url the
 /// duplicate read takes — the pins read a row through its title or its category wherever another
@@ -35,8 +41,9 @@ import Testing
 /// layout, field order and escape rules cannot reach them. The parsed inputs carry `type="rss"` on
 /// every record with a url, so a patch that reads the branch through `type` instead of the url
 /// still answers the same records here. What these pins cannot fail on: the rules the reference
-/// validation applies after the four ported ones, which read the filter, scraper and proxy settings
-/// this port's schema does not carry, so no input reaches them here; the rules the import path
+/// validation applies after the four ported ones, which read the filter, scraper and proxy settings —
+/// the scraper selectors have a column here but no rule reads it, and the other settings have no
+/// column at all, so no input reaches those rules here; the rules the import path
 /// cannot reach at all — the duplicate answer and the category answer inside the validation run,
 /// because the handler skips a duplicate before validating and the category the resolution answers
 /// always exists by the time the validation reads it, and the guard's url half, because a
@@ -58,12 +65,15 @@ import Testing
         let ignoreHTTPCache: Bool
         let fetchViaProxy: Bool
         let disabled: Bool
+        let crawler: Bool
+        let scraperRules: String
     }
 
     private func rows(_ connection: any Database) async throws -> [FeedRow] {
         try await RawSQL.sql(on: connection).raw("""
             SELECT c.title AS category_title, f.url, f.title, f.site_url, f.description,
-                f.user_id, f.user_agent, f.ignore_http_cache, f.fetch_via_proxy, f.disabled
+                f.user_id, f.user_agent, f.ignore_http_cache, f.fetch_via_proxy, f.disabled,
+                f.crawler, f.scraper_rules
             FROM feeds f JOIN categories c ON c.id = f.category_id
             ORDER BY f.id
             """).all().map { row in
@@ -76,7 +86,9 @@ import Testing
                 userAgent: try row.decode(column: "user_agent", as: String.self),
                 ignoreHTTPCache: try row.decode(column: "ignore_http_cache", as: Bool.self),
                 fetchViaProxy: try row.decode(column: "fetch_via_proxy", as: Bool.self),
-                disabled: try row.decode(column: "disabled", as: Bool.self))
+                disabled: try row.decode(column: "disabled", as: Bool.self),
+                crawler: try row.decode(column: "crawler", as: Bool.self),
+                scraperRules: try row.decode(column: "scraper_rules", as: String.self))
         }
     }
 
@@ -343,6 +355,41 @@ import Testing
         }
     }
 
+    @Test func theCrawlerFlagAndScraperRulesReachTheRowThroughTheColumnsTheSchemaHas() async throws {
+        try await withMigratedStorage { _, storage in
+            let userID = try await storage.withConnection { connection in
+                try await seedUser(connection, username: "alice")
+            }
+
+            // The two records separate the settings from the schema default: the one that carries them
+            // is written first, so a mapping patch that drops either field fails on the assertion that
+            // names it, and the record that carries neither answers the default on both columns.
+            try await OPMLHandler(storage).importFeeds(userID: userID, data: Data("""
+                <opml xmlns:miniflux="https://miniflux.app/opml" version="2.0">
+                <head></head><body>
+                <outline title="Rules" text="Rules" xmlUrl="https://rules.example/feed" \
+                miniflux:crawler="true" miniflux:scraperRules="article .body" type="rss"/>
+                <outline title="Plain" text="Plain" xmlUrl="https://plain.example/feed" type="rss"/>
+                </body></opml>
+                """.utf8))
+
+            try await storage.withConnection { connection in
+                let written = try await rows(connection)
+                #expect(written.count == 2, "both records reach a write: \(written)")
+                let withSettings = try #require(written.first { $0.title == "Rules" })
+                #expect(withSettings.crawler,
+                    "the flag reaches the row through the handler's mapping: \(withSettings)")
+                #expect(withSettings.scraperRules == "article .body",
+                    "the selectors reach the row through the handler's mapping: \(withSettings)")
+                let withoutSettings = try #require(written.first { $0.title == "Plain" })
+                #expect(!withoutSettings.crawler,
+                    "a record that carries no flag leaves the column at the schema default: \(withoutSettings)")
+                #expect(withoutSettings.scraperRules.isEmpty,
+                    "a record that carries no selectors leaves the column at the schema default: \(withoutSettings)")
+            }
+        }
+    }
+
     @Test func theUrlReachesTheRowFromTheRecordTheReadAnswers() async throws {
         try await withMigratedStorage { _, storage in
             let userID = try await storage.withConnection { connection in
@@ -443,6 +490,32 @@ import Testing
                 "the string setting the row carries reaches the export: \(output)")
             #expect(output.contains("miniflux:disabled=\"true\""),
                 "the bool setting the row carries reaches the export: \(output)")
+        }
+    }
+
+    @Test func theExportReadsTheCrawlerFlagAndScraperRulesFromTheRow() async throws {
+        try await withMigratedStorage { _, storage in
+            let userID = try await storage.withConnection { connection in
+                try await seedUser(connection, username: "alice")
+            }
+            try await storage.withConnection { connection in
+                let tech = try await seedCategory(connection, userID: userID, title: "Tech")
+                try await seedAndName(connection, userID: userID, categoryID: tech,
+                    url: "https://c.example/feed", title: "C", errorCount: 0)
+                // The row is written through the seed path, which leaves both columns at the schema
+                // default, so the values the pin reads are the ones the update put there.
+                try await RawSQL.sql(on: connection).raw(
+                    "UPDATE feeds SET crawler = 1, scraper_rules = 'div.post' WHERE url = 'https://c.example/feed'").run()
+            }
+
+            // Each setting is read on its own fragment, so a mapping patch that drops one of the two
+            // fields fails the assertion that names it.
+            let output = try await OPMLHandler(storage).exportFeeds(userID: userID,
+                now: Date(timeIntervalSince1970: 0))
+            #expect(output.contains("miniflux:crawler=\"true\""),
+                "the flag the row carries reaches the export: \(output)")
+            #expect(output.contains("miniflux:scraperRules=\"div.post\""),
+                "the selectors the row carries reach the export: \(output)")
         }
     }
 

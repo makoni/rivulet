@@ -100,6 +100,8 @@ public struct OPMLHandler: Sendable {
         feed.title = record.title
         feed.siteURL = record.siteURL
         feed.feedDescription = record.description
+        feed.crawler = record.crawler
+        feed.scraperRules = record.scraperRules
         feed.userAgent = record.userAgent
         feed.ignoreHTTPCache = record.ignoreHTTPCache
         feed.fetchViaProxy = record.fetchViaProxy
@@ -124,7 +126,9 @@ public struct OPMLHandler: Sendable {
         record.siteURL = row.siteURL
         record.description = row.feedDescription
         record.categoryName = titles[row.categoryID] ?? ""
+        record.scraperRules = row.scraperRules
         record.userAgent = row.userAgent
+        record.crawler = row.crawler
         record.ignoreHTTPCache = row.ignoreHTTPCache
         record.fetchViaProxy = row.fetchViaProxy
         record.disabled = row.disabled
