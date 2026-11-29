@@ -62,31 +62,6 @@ import Testing
 
     // MARK: - Helpers
 
-    private func seedGraph(_ storage: SQLiteStorage, username: String) async throws
-        -> (userID: Int, categoryID: Int) {
-        try await storage.withConnection { connection in
-            let userID = try await seedUser(connection, username: username)
-            let categoryID = try await seedCategory(connection, userID: userID, title: "Tech")
-            return (userID, categoryID)
-        }
-    }
-
-    private func seedRow(_ storage: SQLiteStorage, _ graph: (userID: Int, categoryID: Int),
-        url: String) async throws -> Int {
-        try await storage.withConnection { connection in
-            try await seedFeed(connection, userID: graph.userID, categoryID: graph.categoryID,
-                url: url)
-        }
-    }
-
-    private func putEntry(_ storage: SQLiteStorage,
-        _ graph: (userID: Int, categoryID: Int), feedID: Int, publishedAt: Int) async throws {
-        _ = try await storage.withConnection { connection in
-            try await seedEntry(connection, userID: graph.userID, feedID: feedID,
-                hash: "e\(publishedAt)", publishedAt: publishedAt)
-        }
-    }
-
     private func storedSchedule(_ storage: SQLiteStorage, feedID: Int) async throws -> Int {
         try await storage.withConnection { connection in
             let row = try await sqlDatabase(connection).raw("""
@@ -94,15 +69,6 @@ import Testing
                 """).first()
             return try #require(row).decode(column: "next_check_at", as: Int.self)
         }
-    }
-
-    private func rss(_ entries: [(content: String, url: String)]) -> String {
-        var document = "<rss version=\"2.0\"><channel><title>T</title>"
-        for entry in entries {
-            document += "<item><title>E</title><link>\(entry.url)</link>"
-                + "<description>\(entry.content)</description></item>"
-        }
-        return document + "</channel></rss>"
     }
 
     private func answer(_ body: String) -> StubFeedServer.Behavior {

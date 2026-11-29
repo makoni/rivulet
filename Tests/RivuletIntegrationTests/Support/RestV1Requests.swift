@@ -40,3 +40,24 @@ func insertKey(_ connection: any Database, userID: Int, token: String,
         VALUES (\(bind: userID), \(bind: token), \(bind: description), \(bind: 1_000_000_000))
         """).run()
 }
+
+/// Inserts an entry row with `status` as the string the route answers with, at a fixed time.
+func seedEntry(_ connection: any Database, userID: Int, feedID: Int, hash: String,
+    status: String) async throws {
+    try await RawSQL.sql(on: connection).raw("""
+        INSERT INTO entries (user_id, feed_id, hash, status, published_at, created_at, updated_at)
+        VALUES (\(bind: userID), \(bind: feedID), \(bind: hash), \(bind: status),
+            \(bind: 1_000_000_000), \(bind: 1_000_000_000), \(bind: 1_000_000_000))
+        """).run()
+}
+
+/// The status stored for `hash`, read as the raw column rather than as the repository's enum.
+func entryStatus(_ storage: SQLiteStorage, userID: Int, hash: String) async throws -> String? {
+    try await storage.withConnection { connection in
+        let row = try await RawSQL.sql(on: connection).raw("""
+            SELECT status FROM entries WHERE user_id = \(bind: userID) AND hash = \(bind: hash)
+            LIMIT 1
+            """).first()
+        return try row?.decode(column: "status", as: String.self)
+    }
+}

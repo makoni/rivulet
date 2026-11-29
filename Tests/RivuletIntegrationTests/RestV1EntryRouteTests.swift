@@ -411,16 +411,6 @@ import Vapor
             """).run()
     }
 
-    func entryStatus(_ storage: SQLiteStorage, userID: Int, hash: String) async throws -> String? {
-        try await storage.withConnection { connection in
-            let row = try await RawSQL.sql(on: connection).raw("""
-                SELECT status FROM entries WHERE user_id = \(bind: userID) AND hash = \(bind: hash)
-                LIMIT 1
-                """).first()
-            return try row?.decode(column: "status", as: String.self)
-        }
-    }
-
     func entryStarred(_ storage: SQLiteStorage, userID: Int, hash: String) async throws -> Bool? {
         try await storage.withConnection { connection in
             let row = try await RawSQL.sql(on: connection).raw("""

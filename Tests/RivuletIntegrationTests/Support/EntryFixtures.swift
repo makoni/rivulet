@@ -223,3 +223,13 @@ func count(_ table: String, on connection: any Database) async throws -> Int {
     }
     return try row.decode(column: "count", as: Int.self)
 }
+
+/// Seeds a user and its category and returns their ids, the graph the scheduler pins read.
+func seedGraph(_ storage: SQLiteStorage, username: String) async throws
+    -> (userID: Int, categoryID: Int) {
+    try await storage.withConnection { connection in
+        let userID = try await seedUser(connection, username: username)
+        let categoryID = try await seedCategory(connection, userID: userID, title: "Tech")
+        return (userID, categoryID)
+    }
+}

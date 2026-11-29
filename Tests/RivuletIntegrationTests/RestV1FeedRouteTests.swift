@@ -316,15 +316,6 @@ import Vapor
         return try #require(category.id)
     }
 
-    func seedEntry(_ connection: any Database, userID: Int, feedID: Int, hash: String,
-        status: String) async throws {
-        try await RawSQL.sql(on: connection).raw("""
-            INSERT INTO entries (user_id, feed_id, hash, status, published_at, created_at, updated_at)
-            VALUES (\(bind: userID), \(bind: feedID), \(bind: hash), \(bind: status),
-                \(bind: 1_000_000_000), \(bind: 1_000_000_000), \(bind: 1_000_000_000))
-            """).run()
-    }
-
     func feedTitle(_ storage: SQLiteStorage, userID: Int, id: Int) async throws -> String? {
         try await storage.withConnection { connection in
             try await FeedRepository(connection).fetch(userID: userID, id: id)?.title
@@ -346,16 +337,6 @@ import Vapor
     func feedErrorCount(_ storage: SQLiteStorage, userID: Int, id: Int) async throws -> Int? {
         try await storage.withConnection { connection in
             try await FeedRepository(connection).fetch(userID: userID, id: id)?.parsingErrorCount
-        }
-    }
-
-    func entryStatus(_ storage: SQLiteStorage, userID: Int, hash: String) async throws -> String? {
-        try await storage.withConnection { connection in
-            let row = try await RawSQL.sql(on: connection).raw("""
-                SELECT status FROM entries WHERE user_id = \(bind: userID) AND hash = \(bind: hash)
-                LIMIT 1
-                """).first()
-            return try row?.decode(column: "status", as: String.self)
         }
     }
 
