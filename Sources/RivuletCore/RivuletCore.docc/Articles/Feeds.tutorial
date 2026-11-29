@@ -9,6 +9,7 @@
     rivulet list
     rivulet list --categories
     rivulet import feeds.opml --user alice
+    rivulet import https://example.com/feeds.opml --user alice
     rivulet export --file feeds.opml --user alice
     rivulet refresh
     rivulet cleanup
@@ -20,7 +21,7 @@
     account. `add` stores the subscription without fetching it.
 
     `list` lists feeds; `--categories` lists categories and `--users` lists accounts, one listing
-    per run. `import` and `export` read and write OPML.
+    per run. `import` and `export` read and write OPML; `import` also takes an `http(s)` URL.
 
     Feeds are fetched by the scheduler inside `rivulet serve`: every `POLLING_FREQUENCY` minutes it
     takes up to `BATCH_SIZE` feeds that are due and refreshes them, `WORKER_POOL_SIZE` at a time. A

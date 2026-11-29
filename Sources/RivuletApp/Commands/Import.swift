@@ -7,19 +7,22 @@ import Foundation
 import RivuletCore
 
 extension RivuletCLI {
-    /// `rivulet import` — the rows an OPML file names, then exit.
+    /// `rivulet import` — the rows an OPML document names, then exit.
     ///
-    /// The file is the path the argument names, read as the bytes the read gets. The rows are the
-    /// records the import path answers, in the order it answers them, and the steps it applies are
-    /// the reference's: the duplicate answer, the category resolution, the rules, the row. A record
-    /// that fails a rule stops the run with the earlier rows standing, because the reference
-    /// applies the steps per record. The account is the one `--user` names, read as the account
-    /// lookup reads a name, or the single account when none is named; both are the rule
-    /// `FeedCommandAccount` pins. The migrations run when `RUN_MIGRATIONS` is on, as the other
-    /// commands have them gated.
+    /// The document is the bytes the argument names: for a path, the read gets the file, and for an
+    /// `http://` or `https://` value the fetcher answers them, as the reference's import-from-URL
+    /// form does — the argument is trimmed first, the request is built from the configured fetcher
+    /// options, and a response that carries a failure is reported before its bytes reach the import
+    /// path. The rows are the records the import path answers, in the order it answers them, and the
+    /// steps it applies are the reference's: the duplicate answer, the category resolution, the
+    /// rules, the row. A record that fails a rule stops the run with the earlier rows standing,
+    /// because the reference applies the steps per record. The account is the one `--user` names,
+    /// read as the account lookup reads a name, or the single account when none is named; both are
+    /// the rule `FeedCommandAccount` pins. The migrations run when `RUN_MIGRATIONS` is on, as the
+    /// other commands have them gated.
     struct Import: AsyncCommand {
         struct Signature: CommandSignature {
-            @Argument(name: "file", help: "OPML file to read")
+            @Argument(name: "file", help: "OPML file or http(s) URL to read")
             var file: String
 
             @Option(name: "user", help: "Account to write the rows for")
@@ -28,15 +31,15 @@ extension RivuletCLI {
             init() {}
         }
 
-        /// What one run resolved: the account and the path the file was read from.
+        /// What one run resolved: the account and the value the document was read from.
         private struct Outcome: Sendable {
             let accountName: String
-            let path: String
+            let value: String
         }
 
         let environment: [String: String]
 
-        var help: String { "Imports the feed rows an OPML file names and exits." }
+        var help: String { "Imports the feed rows an OPML file or an http(s) URL names and exits." }
 
         func run(using context: CommandContext, signature: Signature) async throws {
             let config = try Config.load(environment: environment)
@@ -50,7 +53,7 @@ extension RivuletCLI {
 
             let outcome: Outcome
             do {
-                outcome = try await resolve(signature, on: rivulet.storage)
+                outcome = try await resolve(signature, config: config, on: rivulet)
             } catch {
                 try? await rivulet.shutdown()
                 throw error
@@ -58,30 +61,48 @@ extension RivuletCLI {
 
             // The name reported is the stored one, not the text the flag carried, because the rows
             // are written for the account the lookup found.
-            context.console.print("Imported \(outcome.path) for \(outcome.accountName)")
+            context.console.print("Imported \(outcome.value) for \(outcome.accountName)")
 
             try await rivulet.shutdown()
         }
 
-        /// Reads the bytes the file carries, resolves the account and runs the import path for it.
-        /// The read is the run's own one-shot file read: the reference reads the request body as a
-        /// stream, so there is no stream rule here to mirror, and the file the argument names is
-        /// what the read gets. The account is resolved on its own checkout and the import path
-        /// takes the checkout it names, so the run does not hold two at once.
-        private func resolve(_ signature: Signature, on storage: SQLiteStorage) async throws
-            -> Outcome {
-            let path = signature.file
-            let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        /// Reads the bytes the document carries, resolves the account and runs the import path for it.
+        /// The account is resolved on its own checkout and the import path takes the checkout it
+        /// names, so the run does not hold two at once.
+        private func resolve(_ signature: Signature, config: Config, on rivulet: RivuletApplication)
+            async throws -> Outcome {
+            let value = signature.file.trimmingCharacters(in: .whitespacesAndNewlines)
+            let data = try await readDocument(value, config: config, fetcher: rivulet.fetcher)
 
-            let account = try await storage.withConnection { connection in
+            let account = try await rivulet.storage.withConnection { connection in
                 let resolved = try await FeedCommandAccount.resolve(
                     name: signature.user ?? "", users: UserRepository(connection))
                 if let rule = resolved.rule { throw CLIError(rule.rawValue) }
                 return (userID: resolved.userID, accountName: resolved.accountName)
             }
 
-            try await OPMLHandler(storage).importFeeds(userID: account.userID, data: data)
-            return Outcome(accountName: account.accountName, path: path)
+            try await OPMLHandler(rivulet.storage).importFeeds(userID: account.userID, data: data)
+            return Outcome(accountName: account.accountName, value: value)
+        }
+
+        /// Answers the bytes for either a path or a URL. The read is the run's own one-shot file read:
+        /// the reference reads the request body as a stream, so there is no stream rule here to
+        /// mirror. For a URL the fetcher answers the document with its own timeout, size cap and
+        /// address policy, and the response is judged the way the refresh pipeline judges one — the
+        /// failure a failing status carries is reported before the body is imported.
+        private func readDocument(_ value: String, config: Config, fetcher: Fetcher) async throws
+            -> Data {
+            let lowered = value.lowercased()
+            guard lowered.hasPrefix("http://") || lowered.hasPrefix("https://") else {
+                return try Data(contentsOf: URL(fileURLWithPath: value))
+            }
+
+            let response = try await fetcher.fetch(
+                try FetchRequestBuilder(options: config.fetcher).build(url: value))
+            if let failure = response.error() {
+                throw failure
+            }
+            return response.body
         }
     }
 }

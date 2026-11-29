@@ -1068,6 +1068,9 @@ surface below is the port's own, and only the rules the commands apply are trace
   reads are pinned as reads by `CategoryRepositoryTests`.
 - The export is the listing order the reference's query builder answers — the error count, then the
   title — with the category title read through the join, and the bytes the serializer writes.
+- `import` takes a URL as the reference's import-from-URL form does, through the port's fetcher, so
+  the private-network guard and the body cap apply to it; the reference's proxy list is not used,
+  because the port has none.
 
 **Known differences.**
 

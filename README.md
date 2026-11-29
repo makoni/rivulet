@@ -55,7 +55,7 @@ A small, single-binary RSS/Atom reader for a personal server:
 | `rivulet add <url>` | Subscribes to a feed; it is fetched on the next refresh (`--user` picks the account when there is more than one) |
 | `rivulet remove <url>` | Unsubscribes from a feed and deletes its entries |
 | `rivulet list` | Lists feeds; `--categories` lists categories, `--users` lists accounts |
-| `rivulet import <file>` | Imports subscriptions from an OPML file |
+| `rivulet import <file>` | Imports subscriptions from an OPML file or an http(s) URL |
 | `rivulet export` | Writes the subscriptions as OPML to stdout, or to `--file` |
 | `rivulet backup <destination>` | Writes a consistent copy of the database; refuses to overwrite unless `--force`; `--verify` checks the copy |
 | `rivulet vacuum` | Rebuilds the database file to release free pages |
