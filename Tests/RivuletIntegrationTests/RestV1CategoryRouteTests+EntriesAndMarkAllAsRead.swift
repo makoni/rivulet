@@ -24,19 +24,26 @@ import Vapor
 ///   account condition out of the read fires on — the input has a category of another account under the
 ///   id the request names;
 /// - the pair the write is guarded by, which a patch that took the account out of the guard's read
-///   fires on: another account's row with the same id answers 404 and its entries stay unread;
-/// - the three conditions the write statement has — the account, the category, the status — which one
-///   patch per condition fires on: the input has an unread entry in another category of the same
-///   account and one of another account in this account's feed;
+///   fires on: another account's row with the same id answers 404, and the entry assertion there reads
+///   the patch that takes the account out of both the guard's read and the statement;
+/// - the conditions of the write statement a status assertion can read — the account through its feeds,
+///   the category through those feeds, the publication time — which one patch per condition fires on: the
+///   input has an unread entry in another category of the same account, one in a feed of another account,
+///   and one published after the call. The account condition is read through the feed, as the reference
+///   reads it, so a row that agrees with its feed's account fires on no patch that takes the account out
+///   on its own: the row in another account's feed fires on the patch that takes out both the account and
+///   the category;
 /// - the status each answer carries: 204 for the write, 404 for a row the guard does not read, 400 for
 ///   the segment and for a query value a rule fails on — one patch per status.
 ///
 /// What these pins cannot show: the storage failure each read can answer with, which this suite cannot
 /// trigger; the order between the two guards the listing runs, which is pinned on the plain entry path
-/// by `RestV1EntryRouteTests` because the same handler is reached here with only one id; and for the
-/// write the assertion that the answer carries no document, because the client does not read a body for
-/// a 204 — a patch that wrote one for that status could not reach these pins, so only the status half
-/// of it is falsifiable here.
+/// by `RestV1EntryRouteTests` because the same handler is reached here with only one id; the status
+/// condition of the write, which no assertion here can fail on — a patch that took it out stamps a row
+/// that is already read and answers the same status, so it is pinned by the `updated_at` assertions in
+/// `EntryScopedMarkAsReadTests`; and for the write the assertion that the answer carries no document,
+/// because the client does not read a body for a 204 — a patch that wrote one for that status could not
+/// reach these pins, so only the status half of it is falsifiable here.
 extension RestV1CategoryRouteTests {
     @Test func theCategoryEntriesListingAnswersOnlyTheEntriesOfTheCategoryItIsGiven() async throws {
         try await withServedApp { storage, app, base in
@@ -137,15 +144,22 @@ extension RestV1CategoryRouteTests {
                     url: "https://example.com/news")
                 let otherFeed = try await seedFeed(connection, userID: alice, categoryID: other,
                     url: "https://example.com/other")
-                // The three conditions the statement has: the account, the category through this
-                // account's feeds, and the status. The row in another category of this account shows the
-                // category condition; the row of another account in this account's feed shows the account
-                // condition.
+                // Id 3 is alice's "News": ids 1 and 2 are the default rows created with the two accounts.
+                // An entry always belongs to its feed's account, so each row shows one thing the statement
+                // reads: the row in another category of this account shows the category condition, and bob's
+                // row in a feed of bob's shows that the write reaches only the entries of the named
+                // category's feeds, read through the feeds that belong to the account — the feed filter is
+                // the reference's only one. A row that agrees with its feed's account fires on no patch that
+                // takes the account out on its own, so the patch that fires on bob's row here takes out both
+                // the account and the category. The publication time is pinned by the test next to this one.
+                let bobCategory = try await seedCategory(connection, userID: bob, title: "Bob")
+                let bobFeed = try await seedFeed(connection, userID: bob, categoryID: bobCategory,
+                    url: "https://example.com/bob")
                 try await seedEntry(connection, userID: alice, feedID: newsFeed, hash: "h-news",
                     status: "unread")
                 try await seedEntry(connection, userID: alice, feedID: otherFeed, hash: "h-other",
                     status: "unread")
-                try await seedEntry(connection, userID: bob, feedID: newsFeed, hash: "h-bob",
+                try await seedEntry(connection, userID: bob, feedID: bobFeed, hash: "h-bob",
                     status: "unread")
             }
 
@@ -157,7 +171,36 @@ extension RestV1CategoryRouteTests {
             #expect(try await entryStatus(storage, userID: 1, hash: "h-other") == "unread",
                 "and not the unread rows of another category of the same account")
             #expect(try await entryStatus(storage, userID: 2, hash: "h-bob") == "unread",
-                "and not the rows of another account")
+                "and not the rows of a feed that belongs to another account")
+        }
+    }
+
+    @Test func theMarkWriteWritesOnlyTheRowsPublishedBeforeTheCall() async throws {
+        try await withServedApp { storage, app, base in
+            try await storage.withConnection { connection in
+                let alice = try await seedUser(connection)
+                try await insertKey(connection, userID: alice, token: token)
+                let news = try await seedCategory(connection, userID: alice, title: "News")
+                let newsFeed = try await seedFeed(connection, userID: alice, categoryID: news,
+                    url: "https://example.com/news")
+                // The fourth condition the statement has is the publication time, which the handler fills
+                // in with the time of the call. Two unread rows of the same category and account disagree
+                // on it: the one published before the call is written, the one published after it is not.
+                // A patch that passed the largest time for the bound marked both here.
+                try await seedEntry(connection, userID: alice, feedID: newsFeed, hash: "h-past",
+                    publishedAt: nowInSeconds() - 86_400)
+                try await seedEntry(connection, userID: alice, feedID: newsFeed, hash: "h-future",
+                    publishedAt: nowInSeconds() + 86_400)
+            }
+
+            // Id 2 is the seeded category; id 1 is the default row created with the account.
+            let response = try await request(app, base, method: .PUT,
+                path: "/v1/categories/2/mark-all-as-read")
+            #expect(response.status == .noContent, "the status the write path writes")
+            #expect(try await entryStatus(storage, userID: 1, hash: "h-past") == "read",
+                "the unread row published before the call")
+            #expect(try await entryStatus(storage, userID: 1, hash: "h-future") == "unread",
+                "and not the unread row of the same category published after it")
         }
     }
 
@@ -167,10 +210,13 @@ extension RestV1CategoryRouteTests {
                 let alice = try await seedUser(connection)
                 let bob = try await seedUser(connection, username: "bob")
                 try await insertKey(connection, userID: alice, token: token)
-                // Bob's category is the row the guard would find for an input that names it as alice, so
-                // the pair is what the pin reads, and its unread entry shows that nothing was written.
-                let bobCategory = try await seedCategory(connection, userID: bob, title: "Bob")
-                let bobFeed = try await seedFeed(connection, userID: bob, categoryID: bobCategory,
+                // The row the request names, id 2, is bob's default category — the row created with his
+                // account when he was seeded, while alice's default row is id 1. His feed and his unread
+                // entry hang under that row, so the pair is what the status assertion reads: a patch that
+                // took the account out of the guard's read answered 204 for bob's row here. The entry
+                // assertion shows the write is reached only for the row the guard read; the patch that
+                // fires on it takes the account out of both the guard's read and the statement.
+                let bobFeed = try await seedFeed(connection, userID: bob, categoryID: 2,
                     url: "https://example.com/bob")
                 try await seedEntry(connection, userID: bob, feedID: bobFeed, hash: "h-bob",
                     status: "unread")
