@@ -243,71 +243,72 @@ public enum RequestBody {
         var fields: [String: Field] = [:]
         for member in members {
             switch member.key {
-            case "title":
-                switch member.value {
-                case .string(let value): fields[member.key] = .string(value)
-                case .null: fields[member.key] = .null
-                default: fields[member.key] = .unmarshalTypeError
-                }
-            case "hide_globally":
-                switch member.value {
-                case .boolean(let value): fields[member.key] = .boolean(value)
-                case .null: fields[member.key] = .null
-                default: fields[member.key] = .unmarshalTypeError
-                }
-            case "feed_url", "site_url":
-                switch member.value {
-                case .string(let value): fields[member.key] = .string(value)
-                case .null: fields[member.key] = .null
-                default: fields[member.key] = .unmarshalTypeError
-                }
+            case "title", "feed_url", "site_url", "status":
+                fields[member.key] = stringField(member.value)
+            case "hide_globally", "starred":
+                fields[member.key] = booleanField(member.value)
             case "category_id":
-                switch member.value {
-                // The reader keeps a number as the literal it read, so the conversion to the target type
-                // is the shape's own: a literal the int64 target cannot take is the same failure the
-                // reference's decoder answers for a value of the wrong type.
-                case .number(let text):
-                    fields[member.key] = Int(text).map(Field.integer) ?? .unmarshalTypeError
-                case .null: fields[member.key] = .null
-                default: fields[member.key] = .unmarshalTypeError
-                }
+                fields[member.key] = integerField(member.value)
             case "entry_ids":
-                // The reference's decoder reads the slice element by element: a document that carries
-                // `null` answers nothing for the field, and an element the int64 target cannot take is
-                // the same failure the decoder reports for a value of the wrong type.
-                switch member.value {
-                case .array(let values):
-                    var ids: [Int] = []
-                    var failed = false
-                    for value in values {
-                        switch value {
-                        case .number(let text):
-                            guard let id = Int(text) else { failed = true; break }
-                            ids.append(id)
-                        default: failed = true
-                        }
-                    }
-                    fields[member.key] = failed ? .unmarshalTypeError : .integers(ids)
-                case .null: fields[member.key] = .null
-                default: fields[member.key] = .unmarshalTypeError
-                }
-            case "status":
-                switch member.value {
-                case .string(let value): fields[member.key] = .string(value)
-                case .null: fields[member.key] = .null
-                default: fields[member.key] = .unmarshalTypeError
-                }
-            case "starred":
-                switch member.value {
-                case .boolean(let value): fields[member.key] = .boolean(value)
-                case .null: fields[member.key] = .null
-                default: fields[member.key] = .unmarshalTypeError
-                }
+                fields[member.key] = integersField(member.value)
             default:
                 break
             }
         }
         return fields
+    }
+
+    /// A field read as a string, `null`, or the type failure.
+    private static func stringField(_ value: JSONValue) -> Field {
+        switch value {
+        case .string(let value): return .string(value)
+        case .null: return .null
+        default: return .unmarshalTypeError
+        }
+    }
+
+    /// A field read as a boolean, `null`, or the type failure.
+    private static func booleanField(_ value: JSONValue) -> Field {
+        switch value {
+        case .boolean(let value): return .boolean(value)
+        case .null: return .null
+        default: return .unmarshalTypeError
+        }
+    }
+
+    /// A field read as an integer, `null`, or the type failure.
+    private static func integerField(_ value: JSONValue) -> Field {
+        switch value {
+        // The reader keeps a number as the literal it read, so the conversion to the target type
+        // is the shape's own: a literal the int64 target cannot take is the same failure the
+        // reference's decoder answers for a value of the wrong type.
+        case .number(let text):
+            return Int(text).map(Field.integer) ?? .unmarshalTypeError
+        case .null: return .null
+        default: return .unmarshalTypeError
+        }
+    }
+
+    /// `entry_ids`: the reference's decoder reads the slice element by element: a document that carries
+    /// `null` answers nothing for the field, and an element the int64 target cannot take is
+    /// the same failure the decoder reports for a value of the wrong type.
+    private static func integersField(_ value: JSONValue) -> Field {
+        switch value {
+        case .array(let values):
+            var ids: [Int] = []
+            var failed = false
+            for element in values {
+                switch element {
+                case .number(let text):
+                    guard let id = Int(text) else { failed = true; break }
+                    ids.append(id)
+                default: failed = true
+                }
+            }
+            return failed ? .unmarshalTypeError : .integers(ids)
+        case .null: return .null
+        default: return .unmarshalTypeError
+        }
     }
 
     private enum Field {

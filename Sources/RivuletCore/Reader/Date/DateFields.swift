@@ -24,38 +24,13 @@ struct DateFields {
     func wallSeconds() -> Int64? {
         var month = self.month
         var day = self.day
-        var yearDay = self.yearDay
 
         if yearDay >= 0 {
-            var convertedMonth = 0
-            var convertedDay = 0
-            if Self.isLeap(year) {
-                if yearDay == 31 + 29 {
-                    convertedMonth = 2
-                    convertedDay = 29
-                } else if yearDay > 31 + 29 {
-                    yearDay -= 1
-                }
-            }
-            if yearDay < 1 || yearDay > 365 {
+            guard let converted = monthAndDayFromYearDay(readMonth: month, readDay: day) else {
                 return nil
             }
-            if convertedMonth == 0 {
-                convertedMonth = (yearDay - 1) / 31 + 1
-                if Self.daysBefore[convertedMonth] < yearDay {
-                    convertedMonth += 1
-                }
-                convertedDay = yearDay - Self.daysBefore[convertedMonth - 1]
-            }
-            // A month or a day already read has to agree with the year-day.
-            if month >= 0 && month != convertedMonth {
-                return nil
-            }
-            month = convertedMonth
-            if day >= 0 && day != convertedDay {
-                return nil
-            }
-            day = convertedDay
+            month = converted.month
+            day = converted.day
         } else {
             if month < 0 {
                 month = 1
@@ -69,7 +44,46 @@ struct DateFields {
             return nil
         }
 
-        return Int64(Self.daysFromCivil(year: year, month: month, day: day)) * 86_400
+        return seconds(fromMonth: month, day: day)
+    }
+
+    /// The year-day converted to month and day, checked against the month and the day already read.
+    private func monthAndDayFromYearDay(readMonth: Int, readDay: Int) -> (month: Int, day: Int)? {
+        var yearDay = self.yearDay
+        var convertedMonth = 0
+        var convertedDay = 0
+
+        if Self.isLeap(year) {
+            if yearDay == 31 + 29 {
+                convertedMonth = 2
+                convertedDay = 29
+            } else if yearDay > 31 + 29 {
+                yearDay -= 1
+            }
+        }
+        if yearDay < 1 || yearDay > 365 {
+            return nil
+        }
+        if convertedMonth == 0 {
+            convertedMonth = (yearDay - 1) / 31 + 1
+            if Self.daysBefore[convertedMonth] < yearDay {
+                convertedMonth += 1
+            }
+            convertedDay = yearDay - Self.daysBefore[convertedMonth - 1]
+        }
+        // A month or a day already read has to agree with the year-day.
+        if readMonth >= 0 && readMonth != convertedMonth {
+            return nil
+        }
+        if readDay >= 0 && readDay != convertedDay {
+            return nil
+        }
+        return (convertedMonth, convertedDay)
+    }
+
+    /// The fields as seconds from the epoch, once the date part is settled.
+    private func seconds(fromMonth month: Int, day: Int) -> Int64 {
+        Int64(Self.daysFromCivil(year: year, month: month, day: day)) * 86_400
             + Int64(hour) * 3_600 + Int64(minute) * 60 + Int64(second)
     }
 
