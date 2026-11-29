@@ -18,7 +18,10 @@ import Testing
 /// type — a patch that fell back to its own boundary fails on it; a part that cannot be
 /// read ends the whole body read, so the parts read before the failure are not read either; the three
 /// guards of the part loop — disposition, name, and the filename
-/// parameter being empty rather than present; a header line with no colon ends the read;
+/// parameter being empty rather than present; every header line `readMIMEHeader` rejects ends the
+/// read — the block's initial line starting with a space or a tab, a line with no colon, an empty key,
+/// a key byte outside the token set, a control byte in a value, while a key with a space before the
+/// colon is read without canonicalization and a byte at or above 0x80 in a value is part of it;
 /// the part value is the bytes as written, which a patch that applied the percent-decoding rule
 /// fails on, and a line ending can be a bare `LF`, which a patch that required `CRLF` fails on; the
 /// order per name is the urlencoded body pairs, then the query pairs, then the
@@ -166,6 +169,65 @@ import Testing
         let noFilename = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
             body: "--x\r\nContent-Disposition: form-data; name=a; filename=\"\"\r\n\r\nbytes\r\n--x--\r\n")
         #expect(noFilename.values(named: "a") == ["bytes"], "the empty filename is not a file part")
+    }
+
+    @Test func theFirstHeaderLineOfTheBlockCannotStartWithASpaceOrTab() {
+        // `readMIMEHeader` checks the first line of the block before it reads it, so a line that
+        // starts with a space is the ProtocolError for the whole body read. A patch that read the line
+        // as `trim` reads a continuation answered `first` here.
+        let form = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
+            body: "--x\r\n Content-Disposition: form-data; name=a\r\n\r\nfirst\r\n--x--\r\n")
+        #expect(form.values(named: "a") == [], "the leading space on the initial line ends the read")
+    }
+
+    @Test func anEmptyHeaderKeyEndsTheWholeRead() {
+        // `canonicalMIMEHeaderKey` answers not-ok for an empty key, so `readMIMEHeader` reports the
+        // ProtocolError and the read stops. A patch that skipped the line read the part after it.
+        let form = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
+            body: "--x\r\n: form-data; name=a\r\n\r\nfirst\r\n"
+                + "--x\r\nContent-Disposition: form-data; name=b\r\n\r\nsecond\r\n--x--\r\n")
+        #expect(form.values(named: "a") == [], "the part with the empty key is not read")
+        #expect(form.values(named: "b") == [], "the whole read fails on that line")
+    }
+
+    @Test func aHeaderKeyByteOutsideTheTokenSetEndsTheWholeRead() {
+        // `validHeaderFieldByte` accepts the token bytes and nothing else, so `@` in a key is the
+        // ProtocolError. A patch that compared the key as written read the part after it.
+        let form = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
+            body: "--x\r\nContent@Disposition: form-data; name=a\r\n\r\nfirst\r\n"
+                + "--x\r\nContent-Disposition: form-data; name=b\r\n\r\nsecond\r\n--x--\r\n")
+        #expect(form.values(named: "a") == [], "the part with that key is not read")
+        #expect(form.values(named: "b") == [], "the whole read fails on that key")
+    }
+
+    @Test func aKeyWithASpaceBeforeTheColonIsReadWithoutCanonicalization() {
+        // go.dev/issue/34540: `canonicalMIMEHeaderKey` answers ok for a key with a space but does not
+        // canonicalize it, so `Header.Get` does not find the name and the part has no disposition,
+        // while the read carries on. A patch that failed the read on a spaced key answered nothing
+        // for the part after it.
+        let form = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
+            body: "--x\r\nContent-Disposition : form-data; name=a\r\n\r\nvalue\r\n"
+                + "--x\r\nContent-Disposition: form-data; name=b\r\n\r\nsimple\r\n--x--\r\n")
+        #expect(form.values(named: "a") == [], "the spaced key is not the name this read compares")
+        #expect(form.values(named: "b") == ["simple"], "the read is not the error")
+    }
+
+    @Test func aControlByteInAHeaderValueEndsTheWholeRead() {
+        // `validHeaderValueByte` allows 0x20–0x7E, the tab and every byte from 0x80, so 0x01 in a
+        // value is the ProtocolError. A patch that checked only the key read the part after it.
+        let form = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
+            body: "--x\r\nContent-Disposition: form-data;\u{01} name=a\r\n\r\nfirst\r\n"
+                + "--x\r\nContent-Disposition: form-data; name=b\r\n\r\nsecond\r\n--x--\r\n")
+        #expect(form.values(named: "a") == [], "the part with that value is not read")
+        #expect(form.values(named: "b") == [], "the whole read fails on that value")
+    }
+
+    @Test func aByteAtOrAbove0x80InAHeaderValueIsPartOfTheValue() {
+        // `obs-text` of RFC 7230: `validHeaderValueByte` accepts every byte from 0x80, so this line is
+        // read rather than reported. A patch that rejected those bytes ended the whole body read.
+        let form = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
+            body: "--x\r\nContent-Disposition: form-data; name=\"ä\"\r\n\r\nvalue\r\n--x--\r\n")
+        #expect(form.values(named: "ä") == ["value"], "the byte at or above 0x80 survives the value check")
     }
 
     @Test func aHeaderLineWithoutAColonEndsTheWholeRead() {

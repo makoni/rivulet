@@ -16,6 +16,14 @@ Each item is one issue. The order below is the suggested order of work.
 - Issue 110 — the Miniflux REST v1 subset and API keys, worked as stage 10.
 - Issue 117 — the process test harness reports a child that exits before it starts serving as that
   exit, not as "no serve event" (`ServeProcessTests`).
+- Issue 125 — the multipart header-line read reports what Go's `readMIMEHeader` reports: the initial
+  line of the block starting with a space or a tab, a line with no colon, an empty key, a key byte
+  outside the token set, and a value byte outside `validHeaderValueByte`, while a key with a space
+  before the colon is read without canonicalization (`FeverMultipartReadTests`:
+  `theFirstHeaderLineOfTheBlockCannotStartWithASpaceOrTab`, `anEmptyHeaderKeyEndsTheWholeRead`,
+  `aHeaderKeyByteOutsideTheTokenSetEndsTheWholeRead`,
+  `aKeyWithASpaceBeforeTheColonIsReadWithoutCanonicalization`,
+  `aControlByteInAHeaderValueEndsTheWholeRead`, `aByteAtOrAbove0x80InAHeaderValueIsPartOfTheValue`).
 - Issue 131 — `serve` runs the retention pass every `CLEANUP_FREQUENCY_HOURS`, and
   `rivulet cleanup` runs it once (`CadenceLoopTests`, `ServeWiringTests`, `CleanupCommandTests`).
 
@@ -35,15 +43,15 @@ Each item is one issue. The order below is the suggested order of work.
 
 The behaviour is tested against stub servers; a round trip with the real service is a manual check.
 
-9. Issue 107 — five integration providers.
-10. Issue 108 — OIDC authentication.
-11. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
+8. Issue 107 — five integration providers.
+9. Issue 108 — OIDC authentication.
+10. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
     the commands.
 
 ## Release
 
-12. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
+11. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
     which runs an integration and waits for issue 107 (see stage 10).
-13. Issue 111 — versioned migrations, starting with the first release.
-14. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-15. Issue 130 — the release checklist: the manual client, build and deployment checks.
+12. Issue 111 — versioned migrations, starting with the first release.
+13. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+14. Issue 130 — the release checklist: the manual client, build and deployment checks.
