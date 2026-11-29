@@ -14,9 +14,9 @@ extension RivuletCLI {
     /// `Scheduler` shapes, so the cap is the same one `SchedulerTickTests` names as
     /// unpinnable. A job that fails is reported and does not stop the rest, which is the
     /// worker's rule, and the schedule a job that ran leaves is the one the next pass reads.
-    /// The schedule is stamped by `NextCheckPolicy()` with the reference defaults, because
-    /// this command does not read the mode or the intervals from the environment. The
-    /// reference logs each failed feed and the batch it ran through `slog`; `RivuletCore`
+    /// The schedule is stamped by the policy the configuration reads, so the mode and the five
+    /// values behind it are the environment's, as the reference reads them through `config.Opts`.
+    /// The reference logs each failed feed and the batch it ran through `slog`; `RivuletCore`
     /// has no logging layer, so those lines have nowhere to go here and what a test can
     /// read is the console report the port writes, whose wording is the port's own. The
     /// reference reports the size of the whole batch, which counts a job it could not
@@ -47,7 +47,7 @@ extension RivuletCLI {
             let clock = SystemClock()
             let fetcher = Fetcher(options: config.fetcher)
             let pipeline = RefreshPipeline(storage: rivulet.storage, fetcher: fetcher,
-                options: config.fetcher, nextCheck: NextCheckPolicy(), clock: clock)
+                options: config.fetcher, nextCheck: config.nextCheck, clock: clock)
             let scheduler = Scheduler(storage: rivulet.storage, clock: clock,
                 options: config.scheduler, runner: pipeline)
 

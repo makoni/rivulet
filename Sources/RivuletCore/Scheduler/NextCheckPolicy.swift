@@ -21,14 +21,16 @@ import Foundation
 ///
 /// The reference stamps `f.NextCheckAt = time.Now().Add(interval)`; here the instant is the
 /// value the caller passes, so a test can pin the schedule against an injected clock.
-public struct NextCheckPolicy: Sendable {
+public struct NextCheckPolicy: Sendable, Equatable {
     /// The scheduler the reference's `PollingScheduler()` selects, as `options.go` validates it.
-    public enum Mode: Sendable {
+    /// The raw values are the choice strings `POLLING_SCHEDULER` accepts, so the configuration
+    /// reads the variable straight into this type.
+    public enum Mode: String, Sendable, CaseIterable {
         /// The default, and the one that reads no weekly count.
-        case roundRobin
+        case roundRobin = "round_robin"
 
         /// The mode that divides the week by the weekly count times the factor.
-        case entryFrequency
+        case entryFrequency = "entry_frequency"
     }
 
     /// The reference default for the round-robin minimum, in minutes.

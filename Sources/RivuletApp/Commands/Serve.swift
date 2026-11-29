@@ -85,7 +85,7 @@ extension RivuletCLI {
             // the reference holds it through `pool.Shutdown` in the stop branch.
             let clock = SystemClock()
             let pipeline = RefreshPipeline(storage: rivulet.storage, fetcher: rivulet.fetcher,
-                options: config.fetcher, nextCheck: NextCheckPolicy(), clock: clock)
+                options: config.fetcher, nextCheck: config.nextCheck, clock: clock)
             let signalSource = ServerSignalSource(rivulet.application)
             let wiring = ServeWiring(config: config, storage: rivulet.storage,
                 cadence: SystemCadence(signalSource: signalSource),

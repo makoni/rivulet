@@ -639,10 +639,9 @@ code 0; here the error leaves the command and the entry point reports it.
 - The reference starts `WORKER_POOL_SIZE` goroutines whatever the batch holds; `Scheduler` here
 starts `min(pool size, jobs)`, the shape its own header states, and `SchedulerTickTests` names the
 cap as unpinnable.
-- The scheduling rule this pass uses is `NextCheckPolicy()` with the reference defaults, so the mode
-and the intervals are not read from the environment here (`POLLING_SCHEDULER` and the `SCHEDULER_*`
-values), unlike the reference, which reads them through `config.Opts`. Loading those variables is
-stage 6 work.
+- The scheduling rule this pass uses is the configured `NextCheckPolicy`: `POLLING_SCHEDULER` and the
+`SCHEDULER_*` values are read from the environment with the reference's defaults and validators, as
+the reference reads them through `config.Opts`.
 - The reference CLI is a flag (`--refresh-feeds`) on one binary; here it is the `refresh`
 subcommand, which is the CLI shape `docs/plan/README.md` chose. The reference also checks that the
 schema is up to date, and that check sits on the daemon path — after the migrations and before the

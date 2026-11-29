@@ -19,6 +19,13 @@ Each item is one issue. The order below is the suggested order of work.
   `anImportFromAURLWritesTheRowsTheFetchedDocumentNames`,
   `anImportFromAURLThatAnswersAnErrorStatusWritesNothing`,
   `anImportFromAPrivateAddressIsRefusedByDefault`, `theURLIsTrimmed`).
+- Issue 106 — adaptive scheduling from the observed update frequency: the division rule is
+  `NextCheckPolicy`, and the mode and the five values behind it are now read from the environment,
+  so the refresh path stamps the schedule from the policy the configuration reads (`ConfigTests`:
+  `nextCheckPolicyDefaultsAreTheReferenceValues`, `nextCheckPolicyValuesComeFromTheEnvironment`,
+  `invalidPollingSchedulerFails`, `theNextCheckMinimumsAreTheReferenceValidators`; the settings
+  reaching the run through `RefreshCommandTests`:
+  `theSchedulingSettingReachesTheScheduleTheRunStamps`).
 - Issue 110 — the Miniflux REST v1 subset and API keys, worked as stage 10.
 - Issue 117 — the process test harness reports a child that exits before it starts serving as that
   exit, not as "no serve event" (`ServeProcessTests`).
@@ -51,23 +58,20 @@ Each item is one issue. The order below is the suggested order of work.
 2. Issue 101 — per-feed retention policies (a deliberate addition; Miniflux has none).
 3. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
 4. Issue 105 — scraper rules as CSS selectors; today `scraperRules` is read from OPML and not applied.
-5. Issue 106 — adaptive scheduling from the observed update frequency.
-6. Issue 125 — the multipart header-line read reports only a missing colon; Go also rejects a colon at
-   position 0 and a line of two bytes or fewer.
 
 ## Features whose final check needs an outside service
 
 The behaviour is tested against stub servers; a round trip with the real service is a manual check.
 
-7. Issue 107 — five integration providers.
-8. Issue 108 — OIDC authentication.
-9. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
-    the commands.
+5. Issue 107 — five integration providers.
+6. Issue 108 — OIDC authentication.
+7. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
+   the commands.
 
 ## Release
 
-10. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
-    which runs an integration and waits for issue 107 (see stage 10).
-11. Issue 111 — versioned migrations, starting with the first release.
-12. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-13. Issue 130 — the release checklist: the manual client, build and deployment checks.
+8. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
+   which runs an integration and waits for issue 107 (see stage 10).
+9. Issue 111 — versioned migrations, starting with the first release.
+10. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+11. Issue 130 — the release checklist: the manual client, build and deployment checks.

@@ -19,7 +19,10 @@ import RivuletApp
 /// twice in the pool fails, because the server counts the arrivals per path; the values the
 /// batch reads come from the environment, so a patch that keeps the reference defaults, or that
 /// reads the batch size or the host filter as a fixed number rather than as the value the
-/// environment names, fails the pin that sets one of them; the run is the worker's path, which
+/// environment names, fails the pin that sets one of them; the schedule the run stamps comes from
+/// the policy the environment names rather than the reference defaults, which a patch that builds
+/// the policy with the defaults fails because the row then holds the round-robin interval the pin
+/// does not name; the run is the worker's path, which
 /// a patch that passes the forced flag fails, because the builder then leaves the stored
 /// validator out of the request; a failed job is reported and does not stop the rest, which a
 /// patch that propagates the first failure fails, and a patch that counts no failure fails the
@@ -150,6 +153,29 @@ import RivuletApp
         }
     }
 
+    @Test func theSchedulingSettingReachesTheScheduleTheRunStamps() async throws {
+        // The policy the command builds is the one the configuration reads, not the defaults.
+        // The feed has no entries inside the week, so the weekly count reads 0 and the
+        // entry-frequency mode answers its maximum: 30 minutes from the check, where the
+        // default round-robin policy would have stamped its minimum of 60. The run stamps the
+        // check time on the same row, and that is the instant the schedule is built from, so the
+        // gap the row holds is the interval the setting names.
+        try await withRun(behaviors: answered, environment: [
+            "POLLING_SCHEDULER": "entry_frequency",
+            "SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL": "30",
+        ], feeds: [spec(path: "/schedule", due: -1000)]) { server, console, storage, ran in
+            #expect(server.received(for: "/schedule").count == 1, "\(console.output)")
+            let feed = try await storage.withConnection { connection in
+                try await FeedRepository(connection).fetch(id: ran[0].feedID)
+            }
+            let stamped = try #require(feed)
+            let checkedAt = try #require(stamped.fetchedAt, "the run stamps the check time")
+            let scheduled = try #require(stamped.nextCheckAt)
+            #expect(scheduled - checkedAt == 30 * 60,
+                "the gap is the configured interval, not the default one: \(scheduled) - \(checkedAt)")
+        }
+    }
+
     @Test func theMigrationFlagGatesThisCommand() async throws {
         // The flag on: the command builds the schema and reads the batch through it.
         let migrated = try TemporaryDirectory()
@@ -261,7 +287,7 @@ import RivuletApp
     private var answered: [String: StubFeedServer.Behavior] {
         var table: [String: StubFeedServer.Behavior] = [:]
         for path in ["/a", "/b", "/c", "/late", "/off", "/limit", "/first", "/second",
-                     "/x", "/y", "/at-limit", "/feed", "/ok"] {
+                     "/x", "/y", "/at-limit", "/feed", "/ok", "/schedule"] {
             table[path] = answer(rss)
             table["\(path)-site"] = document()
         }
