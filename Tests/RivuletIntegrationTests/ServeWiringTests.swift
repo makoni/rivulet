@@ -138,10 +138,9 @@ import Testing
             // The clock answers 61 process-days past the entry the pin seeds, so the entry is past
             // the 60-day cutoff whenever the pass runs, and the second answer is 25 hours past the
             // first — past the 24-hour frequency the configuration reads by default. The pin can fail
-            // on the wiring building no pass, on the pass reading the process clock rather than the
-            // one it is handed, or on a frequency that is not the value the environment names; that
-            // the pass waits for the frequency rather than running at the start is pinned by
-            // `CadenceLoopTests`, since here the entry is already past the cutoff at the first answer.
+            // on the wiring building no pass, or on the pass reading the process clock rather than the
+            // one it is handed. The frequency boundary, and that the pass waits for it rather than
+            // running at the start, are pinned by `CadenceLoopTests`.
             let start = nowInSeconds() + 61 * 86_400
             let clock = SequenceClock(instants: [start, start + 25 * 3600])
 
