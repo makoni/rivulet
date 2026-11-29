@@ -169,13 +169,6 @@ import Vapor
         return try #require(row).decode(column: "id", as: Int.self)
     }
 
-    private func insertKey(_ connection: any Database, userID: Int, token: String) async throws {
-        try await sqlDatabase(connection).raw("""
-            INSERT INTO api_keys (user_id, token, description, created_at)
-            VALUES (\(bind: userID), \(bind: token), \(bind: "phone app"), \(bind: 1_000_000_000))
-            """).run()
-    }
-
     private func get(_ app: Application, _ base: String, _ path: String,
         token: String? = nil) async throws -> ClientResponse {
         try await app.client.get(URI(string: base + path)) { request in

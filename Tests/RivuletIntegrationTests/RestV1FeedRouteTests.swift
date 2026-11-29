@@ -61,7 +61,7 @@ import Vapor
 /// assertion that the answer carries no document, because the client does not read a body for a 204 —
 /// a patch that wrote one for that status could not reach these pins, so only the status half of each
 /// is falsifiable here.
-@Suite struct RestV1FeedRouteTests {
+@Suite struct RestV1FeedRouteTests: RestV1Suite {
     init() {
         TestLogging.bootstrapOnce()
     }
@@ -325,13 +325,6 @@ import Vapor
             """).run()
     }
 
-    func insertKey(_ connection: any Database, userID: Int, token: String) async throws {
-        try await RawSQL.sql(on: connection).raw("""
-            INSERT INTO api_keys (user_id, token, description, created_at)
-            VALUES (\(bind: userID), \(bind: token), \(bind: "phone app"), \(bind: 1_000_000_000))
-            """).run()
-    }
-
     func feedTitle(_ storage: SQLiteStorage, userID: Int, id: Int) async throws -> String? {
         try await storage.withConnection { connection in
             try await FeedRepository(connection).fetch(userID: userID, id: id)?.title
@@ -378,21 +371,5 @@ import Vapor
         }
 
         var calls: [Int] { recorded }
-    }
-
-    func request(_ app: Application, _ base: String, method: HTTPMethod, path: String,
-        body: String = "") async throws -> ClientResponse {
-        try await app.client.send(method, to: URI(string: base + path)) { request in
-            request.headers.add(name: "X-Auth-Token", value: token)
-            if !body.isEmpty {
-                request.headers.add(name: "Content-Type", value: "application/json")
-                request.body = .init(string: body)
-            }
-        }
-    }
-
-    func body(of response: ClientResponse) throws -> String {
-        let body = try #require(response.body)
-        return String(decoding: body.readableBytesView, as: UTF8.self)
     }
 }

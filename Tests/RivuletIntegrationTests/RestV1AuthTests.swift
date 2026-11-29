@@ -177,12 +177,4 @@ import Testing
             """).first()
         return try #require(row).decode(column: "id", as: Int.self)
     }
-
-    private func insertKey(_ connection: any Database, userID: Int, token: String,
-        description: String) async throws {
-        try await sqlDatabase(connection).raw("""
-            INSERT INTO api_keys (user_id, token, description, created_at)
-            VALUES (\(bind: userID), \(bind: token), \(bind: description), \(bind: 1_000_000_000))
-            """).run()
-    }
 }
