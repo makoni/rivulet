@@ -125,7 +125,8 @@ non-zero exit status — everything else lives in `RivuletApp`.
   all, and a hit ends the command with nothing written; the command prints the value it stored.
   Migrations run when the flag is on, as the other commands have them gated.
 - The rest: `create-api-key` (a REST v1 key), the feed commands `add`, `remove` and `list`, the OPML
-  commands `import` and `export`, and the maintenance commands `backup` and `vacuum`. The README has
+  commands `import` and `export`, and the maintenance commands `backup`, `vacuum` and `cleanup` (the
+  retention pass once with the `CLEANUP_ARCHIVE_*` values, then exit). The README has
   the full table.
 
 `--help` lists every command and, like `version`, works without configuration.

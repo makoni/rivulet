@@ -11,6 +11,8 @@ Each item is one issue. The order below is the suggested order of work.
 - Issue 110 — the Miniflux REST v1 subset and API keys, worked as stage 10.
 - Issue 117 — the process test harness reports a child that exits before it starts serving as that
   exit, not as "no serve event" (`ServeProcessTests`).
+- Issue 131 — `serve` runs the retention pass every `CLEANUP_FREQUENCY_HOURS`, and
+  `rivulet cleanup` runs it once (`CadenceLoopTests`, `ServeWiringTests`, `CleanupCommandTests`).
 
 ## Features that can be finished and tested locally
 

@@ -624,6 +624,8 @@ validators: the three read as a positive number require at least one, while the 
 zero because for them zero is off, and `POLLING_FREQUENCY` is the reference's minute type.
 - A job that fails does not stop the rest, which is the worker's rule, and the migrations run when
 `RUN_MIGRATIONS` is on, as the reference CLI runs them before dispatching a command.
+- `rivulet cleanup` is the port of the reference's `-run-cleanup-tasks` flag, and it runs only the
+  archive step, because this port has no web sessions to remove.
 
 **What differs.**
 

@@ -24,7 +24,7 @@ import RivuletCore
         let expected = [
             "serve", "migrate", "version",
             "create-admin", "add", "remove", "list",
-            "import", "export", "refresh", "status",
+            "import", "export", "refresh", "cleanup", "status",
             "integration-credentials", "backup", "vacuum",
         ]
         // The group help lists one command per line, starting with its name.

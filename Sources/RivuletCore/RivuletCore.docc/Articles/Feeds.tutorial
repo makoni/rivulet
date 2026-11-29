@@ -11,6 +11,7 @@
     rivulet import feeds.opml --user alice
     rivulet export --file feeds.opml --user alice
     rivulet refresh
+    rivulet cleanup
     rivulet status --json
     ```
 
@@ -28,6 +29,8 @@
 
     Each feed refresh is one SQLite write transaction. Entries that disappear from a feed are kept,
     and an archived entry is not added back when the feed still lists it. Search uses SQLite's FTS5
-    full-text index.
+    full-text index. Old entries are archived by the retention pass `serve` runs every
+    `CLEANUP_FREQUENCY_HOURS` (read entries after `CLEANUP_ARCHIVE_READ_DAYS`, unread after
+    `CLEANUP_ARCHIVE_UNREAD_DAYS`, starred entries never); `rivulet cleanup` runs it once.
   }
 }

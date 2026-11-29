@@ -47,6 +47,7 @@ A small, single-binary RSS/Atom reader for a personal server:
 | `rivulet migrate` | Creates or updates the SQLite schema |
 | `rivulet version` | Prints the version |
 | `rivulet refresh` | Refreshes the feeds that are due once, then exits |
+| `rivulet cleanup` | Runs the retention pass once (archives old entries per `CLEANUP_ARCHIVE_*`), then exits |
 | `rivulet status` | Shows each feed's last fetch, errors and next check, plus totals; `--json` for machine-readable output |
 | `rivulet create-admin` | Creates the admin account (and its default category) |
 | `rivulet integration-credentials` | Sets the account's Fever and Google Reader login pairs |
