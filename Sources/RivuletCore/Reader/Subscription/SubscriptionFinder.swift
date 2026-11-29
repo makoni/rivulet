@@ -1,22 +1,32 @@
 // SPDX-FileCopyrightText: Copyright The Miniflux Authors. All rights reserved.
-// SPDX-License-Identifier: Apache-2.0 Ported from Miniflux internal/reader/subscription/finder.go
-// (`FindSubscriptions`) (Apache-2.0); adapted for Swift/SQLite.
+// SPDX-License-Identifier: Apache-2.0
+// Ported from Miniflux internal/reader/subscription/finder.go (`FindSubscriptions`) (Apache-2.0);
+// adapted for Swift/SQLite.
 
 import Foundation
 
-/// The order is the reference's for the two steps this port has. The response is read before the
-/// body, so a status failure is reported before anything is scanned; the format is decided from the
-/// bytes before any token is read, and for a document that is already a feed the answer is the URL
-/// the response came from, which is the reference's `EffectiveURL()` and not the URL the call was
-/// given — the two are different answers for a document that was redirected. Only after that does
-/// the scan read the document, and the base it resolves against is the URL this call was given,
-/// which is what the reference answers when the document has no `<base href>` or when that value
-/// is not absolute: its read of that tag is trimmed and used only when it is absolute, and that
-/// read is not ported; its canonical step does not change the base the scan is given. What the
-/// reference has and this port does not — the `<base href>` read, the canonical URL, the YouTube,
-/// GitHub and RSS-Bridge handlers, the well-known paths — is recorded in `docs/parity.md`, as is
-/// the fact that the reference's subscription value also carries a title and a format that nothing
-/// in this port uses.
+/// Finds the feed URLs a page offers, in the reference's order.
+///
+/// First the page is fetched, and then:
+///
+/// 1. If the document is already a feed, the answer is the URL the response came from — a different
+///    answer from the URL this call was given for a page that was redirected.
+/// 2. The base is the `href` of the first `<base>` in the head when that value is absolute, and the
+///    website URL otherwise.
+/// 3. From here on the website URL is the canonical one: the `href` of the first canonical link in
+///    the head, resolved against the base, or the URL this call was given when the head has no such
+///    link.
+/// 4. A YouTube URL answers the feeds its path names, and a GitHub URL answers the feeds its path
+///    names; both build the URLs rather than fetch them. If either answers something, that is the
+///    answer, and the scan does not run.
+/// 5. Otherwise the scan reads the `link` elements the document offers, resolving them against the
+///    base.
+///
+/// The reference has two steps this port does not: RSS-Bridge, which has no setting to read here, and
+/// the well-known feed paths, which is a later task. A URL the parse cannot read answers nothing here,
+/// where the reference reports it to its caller as `error.invalid_site_url`. Both are recorded in
+/// `docs/parity.md`, as is the fact that the reference's subscription value also carries a title and a
+/// format that nothing in this port uses.
 public struct SubscriptionFinder: Sendable {
     private let fetcher: Fetcher
     private let builder: FetchRequestBuilder
@@ -27,12 +37,12 @@ public struct SubscriptionFinder: Sendable {
         self.builder = FetchRequestBuilder(options: options)
     }
 
-    /// The feed urls the document offers, in the order the tokens arrive.
+    /// The feed URLs the page offers, in the order the steps above answer them.
     ///
-    /// - Parameter websiteURL: The url the request was for, which is also the base the scan
-    ///   resolves against.
-    /// - Throws: the failure the response reports, which is what the reference hands its caller
-    ///   and what the handler answers 500 for.
+    /// - Parameter websiteURL: The URL the request was for, which is the website URL the canonical
+    ///   step starts from and the base the scan resolves against when the head names no other base.
+    /// - Throws: the failure the response reports, which is what the reference hands its caller and
+    ///   what the handler answers 500 for.
     public func findFeedURLs(from websiteURL: String) async throws -> [String] {
         let response = try await fetcher.fetch(builder.build(url: websiteURL,
             userAgent: builder.options.userAgent))
@@ -41,7 +51,17 @@ public struct SubscriptionFinder: Sendable {
         let detected = FeedFormatDetector.detect(response.body)
         if detected.format != .unknown { return [response.effectiveURL.absoluteString] }
 
+        let baseURL = SubscriptionDocumentLinks.baseURL(document: response.body,
+            contentType: response.contentType, websiteURL: websiteURL)
+        let canonicalURL = SubscriptionDocumentLinks.canonicalURL(document: response.body,
+            contentType: response.contentType, websiteURL: websiteURL, baseURL: baseURL)
+
+        let youTubeFeeds = SubscriptionSiteFeeds.youTube(canonicalURL)
+        if !youTubeFeeds.isEmpty { return youTubeFeeds }
+        let gitHubFeeds = SubscriptionSiteFeeds.gitHub(canonicalURL)
+        if !gitHubFeeds.isEmpty { return gitHubFeeds }
+
         return SubscriptionDocumentLinks.feedURLs(document: response.body,
-            contentType: response.contentType, documentURL: websiteURL)
+            contentType: response.contentType, documentURL: baseURL)
     }
 }
