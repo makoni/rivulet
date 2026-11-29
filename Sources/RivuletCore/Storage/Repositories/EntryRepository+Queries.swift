@@ -114,10 +114,17 @@ extension EntryRepository {
     private enum SearchFilter {
         /// No search filter.
         case none
-        /// A MATCH expression built from the user's terms.
-        case matching(String)
+        /// A ranked MATCH expression built from the user's terms, read through the
+        /// FTS join.
+        case match(String)
+        /// A query with a group of negated terms only, which FTS5 cannot express
+        /// as a `MATCH` on its own: the entry matches when it answers the
+        /// expression of the groups with a positive term, or when it carries none
+        /// of the terms of one negation-only group. Each half is a subquery, so
+        /// the listing joins no FTS relation and ranks nothing.
+        case anyOf(including: String?, excluding: [String])
         /// The input contains no searchable term (for example only quotes).
-        case noTerms
+        case nothing
 
         /// Classifies the raw search text.
         init(_ search: String?) {
@@ -125,17 +132,47 @@ extension EntryRepository {
                 self = .none
                 return
             }
-            if let expression = EntryQuery.ftsExpression(for: text) {
-                self = .matching(expression)
-            } else {
-                self = .noTerms
+            switch EntryQuery.ftsSearch(for: text) {
+            case .match(let expression):
+                self = .match(expression)
+            case .anyOf(let including, let excluding):
+                self = .anyOf(including: including, excluding: excluding)
+            case .nothing:
+                self = .nothing
             }
         }
 
         /// Whether the listing joins and ranks the FTS index.
         var isMatching: Bool {
-            if case .matching = self { return true }
+            if case .match = self { return true }
             return false
+        }
+
+        /// The `WHERE` condition for the search, or `nil` when there is no filter.
+        /// Every expression is bound, never written into the text of the query.
+        var condition: SQLQueryString? {
+            switch self {
+            case .none:
+                return nil
+            case .match(let expression):
+                return "entries_fts MATCH \(bind: expression)"
+            case .anyOf(let including, let excluding):
+                var parts: [SQLQueryString] = []
+                if let including {
+                    parts.append(
+                        "e.id IN (SELECT rowid FROM entries_fts WHERE entries_fts MATCH \(bind: including))"
+                    )
+                }
+                for expression in excluding {
+                    parts.append(
+                        "e.id NOT IN (SELECT rowid FROM entries_fts WHERE entries_fts MATCH \(bind: expression))"
+                    )
+                }
+                return "(" + parts.joined(separator: SQLRaw(" OR ")) + ")"
+            case .nothing:
+                // Match nothing instead of silently dropping the filter.
+                return "1 = 0"
+            }
         }
     }
 
@@ -161,14 +198,8 @@ extension EntryRepository {
         }
 
         var conditions = filterConditions(for: query)
-        switch search {
-        case .none:
-            break
-        case .matching(let expression):
-            conditions.append("entries_fts MATCH \(bind: expression)")
-        case .noTerms:
-            // Match nothing instead of silently dropping the filter.
-            conditions.append("1 = 0")
+        if let condition = search.condition {
+            conditions.append(condition)
         }
         sql += " WHERE " + conditions.joined(separator: SQLRaw(" AND "))
 

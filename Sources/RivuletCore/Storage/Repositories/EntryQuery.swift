@@ -61,12 +61,22 @@ public struct EntryQuery: Sendable, Equatable {
 
     /// Full-text search over titles and the plain text extracted at write time.
     ///
-    /// Bare words must all match and double quotes group a phrase (the common
-    /// subset of the reference's `websearch_to_tsquery`); every term is
-    /// re-quoted, so FTS5 operators in user input are searched as text. `nil`
-    /// and the empty string mean "do not search" (the reference only skips the
-    /// empty string); any other input is translated, so whitespace-only input
-    /// or a lone quote has no searchable term and matches nothing.
+    /// The `websearch_to_tsquery` operators of the reference (issue #100) are
+    /// read as operators: `or` — in any case — between two operands is the OR
+    /// operator, and it binds loosest, so the query is an OR of AND-groups
+    /// (`a b or c` is `(a AND b) OR c`). An `or` with no operand on one side is an
+    /// ordinary word, and a negated term counts as an operand on either side. A
+    /// `-` directly before a word or a quoted phrase negates the term inside its
+    /// group, and a `-` inside a word is part of the word. Every term is written
+    /// as an FTS5 string, so the rest of the FTS5 syntax (`AND`, `NOT`, `NEAR`,
+    /// `*`) is searched as text and a malformed query can never make SQLite fail.
+    /// A group with no positive term cannot be a `MATCH` expression (FTS5 has no
+    /// unary NOT), so an entry matches when it answers the expression of the
+    /// groups that have a positive term, or when it carries none of that group's
+    /// terms; such a query is unranked. `nil` and the empty string mean "do not
+    /// search" (the reference only skips the empty string); any other input is
+    /// translated, so whitespace-only input or a lone quote has no searchable term
+    /// and matches nothing.
     public var search: String?
 
     /// Ordering; search results are ranked by relevance first (see
@@ -145,44 +155,6 @@ public struct EntryQuery: Sendable, Equatable {
     /// The offset the SQL layer applies; negative values mean zero.
     var effectiveOffset: Int {
         max(offset, 0)
-    }
-}
-
-extension EntryQuery {
-    /// Translates `search` into an FTS5 `MATCH` expression, or `nil` when the
-    /// input has no searchable term.
-    ///
-    /// Bare words are joined with `AND` and double quotes group a phrase, which
-    /// covers the common `websearch_to_tsquery` behaviour of the reference.
-    /// Each term is quoted again, so FTS5 syntax (`AND`, `OR`, `NEAR`, `-`,
-    /// `*`, unbalanced quotes) is searched as text and a malformed query can
-    /// never make SQLite fail.
-    static func ftsExpression(for search: String) -> String? {
-        var terms: [String] = []
-        var current = ""
-        var inQuotes = false
-
-        func finishTerm() {
-            let term = current.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !term.isEmpty {
-                terms.append(term)
-            }
-            current = ""
-        }
-
-        for character in search {
-            if character == "\"" {
-                inQuotes.toggle()
-            } else if character.isWhitespace && !inQuotes {
-                finishTerm()
-            } else {
-                current.append(character)
-            }
-        }
-        finishTerm()
-
-        guard !terms.isEmpty else { return nil }
-        return terms.map { "\"\($0)\"" }.joined(separator: " AND ")
     }
 }
 

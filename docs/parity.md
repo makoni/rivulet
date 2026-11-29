@@ -1275,6 +1275,29 @@ port has one value — the committed constant — so the pin reads it as data.
 | Commit and build date | `vcs.revision` — the first 8 characters when the value is at least 8, otherwise the whole value — and `vcs.time`, each with the fallback wording `Unknown (built outside VCS)` | none: SwiftPM carries no VCS build info, and Swift's compiler flag carries a name rather than a value, while the reference's value comes from a linker flag, so the build has nothing to stamp and no rule to read | Unported, so nothing to pin; the port's command has no commit or date half |
 | The version command | `-version` prints the version alone, and `-info` prints version, commit, build date, Go version, compiler, arch and OS | `rivulet version` prints `rivulet <version>` as one line, and there is no info command | The port's own wording, pinned by `CommandLineTests`; the reference's info command is not ported |
 
+## Entry search (stage 9)
+
+`WithSearchQuery` reads the search text with PostgreSQL's `websearch_to_tsquery`; this port reads the
+operators that function defines (issue #100), and the rest of the input stays text because every term
+is written as an FTS5 string.
+
+**Matching the reference.**
+
+| Case | Reference | Rivulet | Impact |
+| --- | --- | --- | --- |
+| An `or` between two operands | the OR operator, and OR binds loosest (`tsearch_op_priority`: NOT 4, phrase 3, AND 2, OR 1), so the query is an OR of AND-groups: `a b or c` reads `(a AND b) OR c`, and the documentation example `"fat rat" or cat dog` reads `(fat AND rat) OR (cat AND dog)` | the same: the groups are joined with ` OR `, and a group of more than one term is parenthesized | `EntrySearchExpressionTests`: `orSeparatesTheQueryIntoGroups` (in any case, keeping the case of the words), `orBindsLooserThanTheImplicitAnd`; the rows by `EntrySearchTests`: `anOrGroupMatchesEitherTerm` |
+| An `or` with no operand on one side — at the start, at the end, or beside another `or` | an ordinary word: `or cat` reads `or AND cat`, `cat or` reads `cat AND or` | the same | `anOrOutsideTheTwoOperandsIsAnOrdinaryWord` (which pins `cat or or dog` as `cat OR (or AND dog)`: the first `or` is flanked, the second is the operand it links to) |
+| `-` directly before a word or a quoted phrase | the term is negated inside its own AND-group, a negated term counting as an operand on either side, so `a -b or c` reads `(a AND NOT b) OR c` | the same, and the phrase case is read through the quote toggle | `aDashBeforeATermNegatesIt`, `aNegatedTermExcludesTheEntriesContainingIt`, `aPositiveGroupOrANegationOnlyGroupFollowsTheRequestedOrder` |
+| A `-` inside a word, double quotes, and the rest of the syntax (`AND`, `NOT`, `NEAR`, `*`) | text | text | `aDashInsideAWordIsPartOfTheWord`, `ftsSyntaxIsTreatedAsText` (its expectation is the operator reading, which is what changed for this issue) |
+
+**Known differences.**
+
+| Case | Reference | Rivulet | Impact |
+| --- | --- | --- | --- |
+| The tokenizer | PostgreSQL's dictionaries: stemming and stop words per language | the FTS5 tokenizer, which has neither | `cats` and `cat` are two tokens here, so the reference finds `cat` in an entry whose only form is `cats` and this port does not, which the pins read as the port's side |
+| A group with no positive term, for example `-cat` | `websearch_to_tsquery` answers its own tsquery for such input, and the whole query is ranked | FTS5 cannot read a `MATCH` that is negation alone, so the port answers every entry that does not carry any of that group's terms, as the issue states, through a `NOT IN` subquery | The port's rule, pinned by `aGroupOfNegatedTermsOnlyIsAnsweredAsAnExclusion` and `anExclusionOnlySearchAnswersEveryEntryWithoutTheTerm`; a query with such a group is not ranked, since only a `MATCH` against the index ranks, so it follows the requested order (`aPositiveGroupOrANegationOnlyGroupFollowsTheRequestedOrder`) |
+| Ranking | `ts_rank` against the dictionary, with the recency term, appended after the requested sort | `bm25()` with the 2.5:1 weights, relevance first, no recency term, as the reference notes record | The row order can differ for the same document; the port pins its own order (`searchKeepsRelevanceAheadOfThePublicationDate`) |
+
 ## REST v1 api keys (stage 10)
 
 **Known differences.** The reference's behavior on this path is recorded in
