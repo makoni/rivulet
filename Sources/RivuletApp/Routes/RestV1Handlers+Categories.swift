@@ -3,7 +3,9 @@
 import RivuletCore
 import Vapor
 
-/// The handlers the routes give the six category paths this stage registers.
+/// The handlers the routes give the seven category paths this stage registers; the listing the consumer
+/// declares for a category is answered by `categoryEntries`, which lives with the entry handlers, and the
+/// eighth path the consumer declares has no pattern in the reference.
 ///
 /// The order each handler runs in is the reference's: the segment read, the row read, the body read,
 /// the rule block, the write. Two handlers answer a request that fails two halves with the answer of
@@ -196,6 +198,43 @@ extension RestV1Handlers {
         do {
             try await storage.withConnection { connection in
                 try await CategoryRepository(connection).delete(userID: userID, id: categoryID)
+            }
+        } catch {
+            return answer(status: .internalServerError, message: String(describing: error),
+                headers: headers)
+        }
+        return RestV1Response.noContent(headers: headers)
+    }
+
+    /// `markCategoryAsReadHandler`: the pair is read before the write, and the write answers 204. The
+    /// write reaches the statement only for the row the guard read, and it marks through this account's
+    /// feeds, which is the pair's other half.
+    func markCategoryAsRead(request: Request, userID: Int) async throws -> Response {
+        let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
+
+        let categoryID = RestV1RouteParam.integer(request.parameters.get("categoryID") ?? "")
+        if categoryID == 0 {
+            return answer(status: .badRequest, message: "invalid category ID", headers: headers)
+        }
+
+        let found: Bool
+        do {
+            found = try await storage.withConnection { connection in
+                try await CategoryRepository(connection).fetch(userID: userID, id: categoryID) != nil
+            }
+        } catch {
+            return answer(status: .internalServerError, message: String(describing: error),
+                headers: headers)
+        }
+        guard found else {
+            return answer(status: .notFound, message: "resource not found", headers: headers)
+        }
+
+        do {
+            try await storage.withConnection { connection in
+                try await EntryRepository(connection)
+                    .markCategoryAsRead(userID: userID, categoryID: categoryID,
+                        before: Int(Date.now.timeIntervalSince1970))
             }
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),

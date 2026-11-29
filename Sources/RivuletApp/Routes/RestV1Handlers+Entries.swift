@@ -3,7 +3,8 @@
 import RivuletCore
 import Vapor
 
-/// The handlers the routes give the five entry paths this stage registers.
+/// The handlers the routes give the six entry paths this stage registers, one of them registered with
+/// the category group because the consumer declares it as a category path.
 ///
 /// The order each handler runs in is the reference's: the segment read, the query rules, the two
 /// guarded reads, the filter, the listing. The rule names the answers carry are the names this port
@@ -26,6 +27,20 @@ extension RestV1Handlers {
             return answer(status: .badRequest, message: "invalid feed ID", headers: headers)
         }
         return try await findEntries(request: request, userID: userID, pathFeedID: feedID, pathCategoryID: 0)
+    }
+
+    /// `getCategoryEntriesHandler`: the segment is read before the query rules run, so a request that
+    /// fails both answers the segment's answer, and the segment is the category the listing defaults to
+    /// when the query carries none.
+    func categoryEntries(request: Request, userID: Int) async throws -> Response {
+        let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
+
+        let categoryID = RestV1RouteParam.integer(request.parameters.get("categoryID") ?? "")
+        if categoryID == 0 {
+            return answer(status: .badRequest, message: "invalid category ID", headers: headers)
+        }
+        return try await findEntries(request: request, userID: userID, pathFeedID: 0,
+            pathCategoryID: categoryID)
     }
 
     /// `getEntryHandler` through `getEntryFromBuilder`: the segment is read before anything is read

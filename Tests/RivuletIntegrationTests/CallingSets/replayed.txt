@@ -68,7 +68,7 @@ capy-reader/POST /v1/categories | the route pin, on the path the pattern registe
 capy-reader/PUT /v1/categories/{categoryID} | the route pin, on the path the pattern registers
 capy-reader/DELETE /v1/categories/{categoryID} | the route pin, on the path the pattern registers
 capy-reader/GET /v1/categories/{categoryID}/feeds | the route pin, on the path the pattern registers
-capy-reader/GET /v1/categories/{categoryID}/entries | not replayed here: the port registers no route for this path
-capy-reader/PUT /v1/categories/{categoryID}/mark-all-as-read | not replayed here: the port registers no route for this path
-capy-reader/GET /v1/icons/{iconID} | not replayed here: the port registers no route for this path
+capy-reader/GET /v1/categories/{categoryID}/entries | the route pin, RestV1CategoryRouteTests.theCategoryEntriesListingAnswersOnlyTheEntriesOfTheCategoryItIsGiven
+capy-reader/PUT /v1/categories/{categoryID}/mark-all-as-read | the route pin, RestV1CategoryRouteTests.theMarkWriteAnswersNoContentForTheRowsOfTheCategoryAndAccountItIsGiven
+capy-reader/GET /v1/icons/{iconID} | the route pin, RestV1IconRouteTests.theIconReadAnswersTheThreeKeysInOrderForTheIconOfTheAccountThatUsesIt
 capy-reader/GET /v1/me | the route pin, on the path the pattern registers

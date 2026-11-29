@@ -107,6 +107,30 @@ public struct IconRepository {
         return try await fetch(id: try row.decode(column: "id", as: Int.self))
     }
 
+    /// `IconByUserAndIconID`: the icon row is answered only when a feed of this account points at it,
+    /// read for the pair `(user_id, icon_id)`, so a stored row another account's feed uses is not this
+    /// account's icon and answers nothing, as the reference's join answers for a row it finds no mapping
+    /// for. The mapping is the one this port keeps on the feed row, which `docs/parity.md` records as the
+    /// divergence from the reference's `feed_icons` table.
+    ///
+    /// - Parameters:
+    ///   - userID: The account the answer is read for.
+    ///   - iconID: The icon the answer is read for.
+    /// - Returns: The icon row, or `nil`.
+    public func iconForUser(userID: Int, iconID: Int) async throws -> Icon? {
+        let row = try await RawSQL.sql(on: database).raw("""
+            SELECT icons.id FROM icons
+            WHERE icons.id = \(bind: iconID)
+                AND EXISTS (
+                    SELECT 1 FROM feeds
+                    WHERE feeds.user_id = \(bind: userID) AND feeds.icon_id = \(bind: iconID)
+                )
+            LIMIT 1
+            """).first()
+        guard let row else { return nil }
+        return try await fetch(id: try row.decode(column: "id", as: Int.self))
+    }
+
     /// Points the feed row at `iconID`, replacing the icon it had.
     ///
     /// The reference's `StoreFeedIcon` (`internal/storage/icon.go`) deletes the feed's row
