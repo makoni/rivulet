@@ -578,9 +578,15 @@ seam, because `docs/testing.md` forbids a test that waits, so the real implement
 not pinned either and lands with the process-level harness, where the wiring that starts the loop
 for `serve` and the signal that asks it to stop are read.
 
-The reference runs a second ticker for the cleanup tasks (`cleanupScheduler`), which this port has
-no loop for: retention is pinned as storage rules by `RetentionTests`, and nothing runs it on a
-cadence here.
+The reference runs a second ticker for the cleanup tasks (`cleanupScheduler`), on a goroutine of its
+own, so a pass can run while a refresh batch is running. The port has no ticker: `CadenceLoop` checks
+after each tick whether `config.cleanup.frequency` has passed since the last pass, or since the loop
+started, so the first pass is one frequency after the loop started, as with the reference's ticker,
+a pass never overlaps a tick, and a pass runs at the polling granularity rather than on its own clock — it can land at a tick boundary
+later than the reference's ticker would put it, and a pass that fails is reported and the loop goes
+on, which is the reference's `slog.Error` before the next firing. Retention itself
+stays pinned as storage rules by `RetentionTests`; `CadenceLoopTests` pin the cadence of the pass and
+`ServeWiringTests` pin that the wiring builds the step from the values the environment names.
 
 ### The serve wiring and the signal path
 

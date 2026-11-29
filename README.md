@@ -27,7 +27,8 @@ A small, single-binary RSS/Atom reader for a personal server:
 - **Feed aggregation** — scheduled fetching with conditional requests (ETag / Last-Modified), RSS /
   Atom / RDF / JSON Feed parsing, HTML sanitization, feed icons.
 - **SQLite storage** — one database file in WAL mode with FTS5 full-text search, backups and
-  vacuum (the retention pass exists but is not scheduled yet, issue #131). No external database service.
+  vacuum (the retention pass runs on the cadence `serve` sets with `CLEANUP_FREQUENCY_HOURS`). No
+  external database service.
 - **Client APIs** — Google Reader API (`/accounts/ClientLogin`, `/reader/api/0`), Fever API
   (`/fever`) and the subset of the Miniflux REST v1 API (`/v1`) that Capy Reader uses, so existing
   native clients can connect. The acceptance clients are NetNewsWire, FeedFlow, NewsFlash, Reeder

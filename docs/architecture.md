@@ -37,7 +37,7 @@ Sources/
 │   ├── Storage/            # Fluent models, repositories and raw SQLKit queries
 │   ├── Reader/             # fetcher (+ address resolver seam and address policy), parser, dates,
 │   │                       # charset, sanitizer, OPML, the icon finder, the subscription scan
-│   ├── Scheduler/          # refresh loop (retention is a storage-layer job, not yet scheduled)
+│   ├── Scheduler/          # refresh loop plus the retention pass it runs on the cleanup frequency
 │   ├── Integration/        # the Fever api_key derivation and the Google Reader contract rules —
 │   │                       # the item-id forms, the stream branches, the tag read, the `ts` rule
 │   └── Validation/         # user-name, password and duplicate-name rules, in the reference's order
@@ -210,8 +210,8 @@ validated before the fallback (an empty value is an error, like upstream); boole
   is `docs/backup-restore.md`.
 - Retention is a driver (`Retention.run` over `RetentionPolicy`), not a timer: it mirrors the
   reference's two `ArchiveEntries` passes, one transaction each, with the reference guards and
-  defaults. Nothing schedules it yet — `serve` runs only the refresh loop (issue 131); per-feed
-  policies are not MVP.
+  defaults. `serve` schedules it through the cadence loop's cleanup step, which runs it once the
+  configured frequency has passed; per-feed policies are not MVP.
 - `Seeding` builds deterministic feed/entry corpora in one transaction (recursive CTE) for
   benchmarks and the opt-in heavy suite.
 

@@ -13,6 +13,8 @@ import Testing
 ///
 /// What these pins can fail on, each checked by patching the rule and reverting: that the interval
 /// the loop is built with is the value the environment names, not the default; that the wiring runs
+/// the retention pass only once the cleanup frequency the environment names has passed, not at the
+/// start; that the wiring runs
 /// nothing when the first decision answers stop; that every job of an in-flight tick runs before
 /// the hook, which is the hook running after the loop returns; that the batch values the
 /// environment names reach the dispatch through the wiring, not through the defaults; and that a
@@ -130,6 +132,41 @@ import Testing
         }
     }
 
+    @Test func theWiringArchivesAnOldReadEntryOnceTheCleanupFrequencyHasPassed() async throws {
+        try await withMigratedStorage { _, storage in
+            let recorder = Recorder()
+            // The clock answers 61 process-days past the entry the pin seeds, so the entry is past
+            // the 60-day cutoff whenever the pass runs, and the second answer is 25 hours past the
+            // first — past the 24-hour frequency the configuration reads by default. The pin can fail
+            // on the wiring building no pass, on the pass reading the process clock rather than the
+            // one it is handed, or on a frequency that is not the value the environment names; that
+            // the pass waits for the frequency rather than running at the start is pinned by
+            // `CadenceLoopTests`, since here the entry is already past the cutoff at the first answer.
+            let start = nowInSeconds() + 61 * 86_400
+            let clock = SequenceClock(instants: [start, start + 25 * 3600])
+
+            let userID = try await seedAccount(storage, username: "alice")
+            let category = try await seedCategoryFor(storage, userID: userID)
+            let entryID = try await storage.withConnection { connection in
+                let feedID = try await seedFeed(connection, userID: userID, categoryID: category,
+                    url: "http://host.test/cleanup-archived")
+                return try await seedEntry(connection, userID: userID, feedID: feedID,
+                    hash: "cleanup-entry", status: .read)
+            }
+
+            let wiring = try makeWiring(storage: storage, env: ["POLLING_FREQUENCY": "90"],
+                pattern: 2, recorder: recorder, clock: clock)
+            _ = try await wiring.run()
+
+            try await storage.withConnection { connection in
+                let entry = try await EntryRepository(connection).fetch(id: entryID)
+                let tombstones = try await tombstoneCount(connection)
+                #expect(entry == nil, "the pass archived the entry older than the cutoff: \(entry)")
+                #expect(tombstones == 1, "the tombstone the pass wrote for the archived entry")
+            }
+        }
+    }
+
     // MARK: - Setup
 
     private enum Event: Equatable, Sendable {
@@ -205,8 +242,25 @@ import Testing
         }
     }
 
+    /// Answers the instants the pin names in turn, repeating the last one, so the pin can say which
+    /// check the pass ran against. The wiring reads this one clock for the tick and for the cleanup
+    /// check, which is what the pin reads as the frequency passing between two iterations.
+    private final class SequenceClock: Clock, @unchecked Sendable {
+        private let instants: [Int]
+        private var answers = 0
+
+        init(instants: [Int]) {
+            self.instants = instants
+        }
+
+        func now() -> Int {
+            defer { answers += 1 }
+            return instants[min(answers, instants.count - 1)]
+        }
+    }
+
     private func makeWiring(storage: SQLiteStorage, env: [String: String], pattern: Int,
-        recorder: Recorder, hookThrows: Bool = false) throws -> ServeWiring {
+        recorder: Recorder, hookThrows: Bool = false, clock: any Clock = SystemClock()) throws -> ServeWiring {
         // The config value the pins read is the one the wiring hands the seams; the storage is the
         // test's own, so the database path the config names is not read by any pin.
         var fullEnv = env
@@ -215,7 +269,7 @@ import Testing
         return ServeWiring(config: config, storage: storage,
             cadence: PatternCadence(keeps: pattern, recorder: recorder),
             runner: RecordingRunner(recorder: recorder),
-            hook: RecordingHook(recorder: recorder, throwsError: hookThrows))
+            hook: RecordingHook(recorder: recorder, throwsError: hookThrows), clock: clock)
     }
 
     private func seedAccount(_ storage: SQLiteStorage, username: String) async throws -> Int {
