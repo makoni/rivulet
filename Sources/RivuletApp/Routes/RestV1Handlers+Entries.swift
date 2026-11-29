@@ -121,99 +121,135 @@ extension RestV1Handlers {
     private func findEntries(request: Request, userID: Int, pathFeedID: Int, pathCategoryID: Int)
         async throws -> Response {
         let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
-        let query = GoogleReaderQuery(query: request.url.query ?? "")
+        let queryString = request.url.query ?? ""
+        let query = GoogleReaderQuery(query: queryString)
 
-        for status in query.list(named: "status") {
-            if let rule = EntryValidation.validate(status: status) {
-                return answer(status: .badRequest, message: rule.rawValue, headers: headers)
-            }
-        }
-
-        let order = query.string(named: "order", default: "published_at")
-        if let rule = EntryValidation.validate(order: order) {
+        let values = findEntriesValues(from: query)
+        if let rule = values.rule {
             return answer(status: .badRequest, message: rule.rawValue, headers: headers)
         }
 
-        let direction = query.string(named: "direction", default: "asc")
-        if let rule = EntryValidation.validate(direction: direction) {
-            return answer(status: .badRequest, message: rule.rawValue, headers: headers)
-        }
-
-        let limit = query.integer(named: "limit", default: 100)
-        let offset = query.integer(named: "offset", default: 0)
-        if let rule = EntryValidation.validate(offset: offset, limit: limit) {
-            return answer(status: .badRequest, message: rule.rawValue, headers: headers)
-        }
-
-        // The two guards, in the reference's order, each reading the account the handler was given.
-        let categoryID = query.integer(named: "category_id", default: pathCategoryID)
-        if categoryID > 0 {
-            let found: Bool
-            do {
-                found = try await storage.withConnection { connection in
-                    try await CategoryRepository(connection).categoryExists(userID: userID,
-                        categoryID: categoryID)
-                }
-            } catch {
-                return answer(status: .internalServerError, message: String(describing: error),
-                    headers: headers)
-            }
-            if !found {
-                return answer(status: .badRequest, message: "invalid category ID", headers: headers)
-            }
-        }
-
-        let feedID = query.integer(named: "feed_id", default: pathFeedID)
-        if feedID > 0 {
-            let found: Bool
-            do {
-                found = try await storage.withConnection { connection in
-                    try await FeedRepository(connection).feedExists(userID: userID, id: feedID)
-                }
-            } catch {
-                return answer(status: .internalServerError, message: String(describing: error),
-                    headers: headers)
-            }
-            if !found {
-                return answer(status: .badRequest, message: "invalid feed ID", headers: headers)
-            }
-        }
-
-        var entryQuery = EntryQuery(
-            userID: userID,
-            feedID: feedID == 0 ? nil : feedID,
-            categoryID: categoryID == 0 ? nil : categoryID,
-            statuses: query.list(named: "status").compactMap { EntryStatus(rawValue: $0) },
-            sort: EntrySort(field: order == "id" ? .id : .publishedAt,
-                direction: direction == "desc" ? .descending : .ascending),
-            limit: limit,
-            offset: offset
-        )
-
-        // `configureFilters` applies the filter only when the name is present and the value parses, so
-        // a value the parse fails on applies nothing rather than the default.
-        if query.has(named: "starred"), let starred = RestV1Query.optionalBoolean(named: "starred",
-            from: request.url.query ?? "") {
-            entryQuery.starred = starred
-        }
-
-        // Bound as a constant before the read, because the read runs in concurrently-executing code.
-        let built = entryQuery
-
-        let page: (total: Int, rows: [Entry])
         do {
-            page = try await storage.withConnection { connection in
-                let entries = EntryRepository(connection)
-                let rows = try await entries.list(built)
-                return (try await entries.count(built), rows)
+            // The two guards, in the reference's order, each reading the account the handler was given.
+            let categoryID = query.integer(named: "category_id", default: pathCategoryID)
+            if categoryID > 0 {
+                guard try await findEntriesCategoryExists(categoryID: categoryID, userID: userID) else {
+                    return answer(status: .badRequest, message: "invalid category ID", headers: headers)
+                }
             }
+
+            let feedID = query.integer(named: "feed_id", default: pathFeedID)
+            if feedID > 0 {
+                guard try await findEntriesFeedExists(feedID: feedID, userID: userID) else {
+                    return answer(status: .badRequest, message: "invalid feed ID", headers: headers)
+                }
+            }
+
+            let built = findEntriesRequest(values: values, query: query, queryString: queryString,
+                userID: userID, feedID: feedID, categoryID: categoryID)
+
+            let page = try await findEntriesPage(built)
+            return RestV1Response.response(status: .ok,
+                document: RestV1Shape.entriesPageDocument(total: page.total, entries: page.rows),
+                headers: headers)
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),
                 headers: headers)
         }
+    }
 
-        return RestV1Response.response(status: .ok,
-            document: RestV1Shape.entriesPageDocument(total: page.total, entries: page.rows),
-            headers: headers)
+    /// The values the consumer's query gives `findEntries`, and the first rule they break, in the
+    /// reference's order.
+    private struct FindEntriesValues {
+        /// The statuses the query carries, in the order the pairs came in.
+        let statuses: [String]
+
+        /// The order and the direction, each resolved to its default.
+        let order: String
+        let direction: String
+
+        /// The page, resolved to its defaults.
+        let limit: Int
+        let offset: Int
+
+        /// The first rule the values fail on, or `nil` when they fail none.
+        let rule: EntryValidationRule?
+    }
+
+    /// Reads the query values, then applies the four rules in the reference's order and names the first
+    /// one the input fails on.
+    private func findEntriesValues(from query: GoogleReaderQuery) -> FindEntriesValues {
+        let statuses = query.list(named: "status")
+        let order = query.string(named: "order", default: "published_at")
+        let direction = query.string(named: "direction", default: "asc")
+        let limit = query.integer(named: "limit", default: 100)
+        let offset = query.integer(named: "offset", default: 0)
+
+        for status in statuses {
+            if let rule = EntryValidation.validate(status: status) {
+                return FindEntriesValues(statuses: statuses, order: order, direction: direction,
+                    limit: limit, offset: offset, rule: rule)
+            }
+        }
+        if let rule = EntryValidation.validate(order: order) {
+            return FindEntriesValues(statuses: statuses, order: order, direction: direction,
+                limit: limit, offset: offset, rule: rule)
+        }
+        if let rule = EntryValidation.validate(direction: direction) {
+            return FindEntriesValues(statuses: statuses, order: order, direction: direction,
+                limit: limit, offset: offset, rule: rule)
+        }
+        return FindEntriesValues(statuses: statuses, order: order, direction: direction,
+            limit: limit, offset: offset, rule: EntryValidation.validate(offset: offset, limit: limit))
+    }
+
+    /// The category guard's read for the account the handler was given.
+    private func findEntriesCategoryExists(categoryID: Int, userID: Int) async throws -> Bool {
+        try await storage.withConnection { connection in
+            try await CategoryRepository(connection).categoryExists(userID: userID,
+                categoryID: categoryID)
+        }
+    }
+
+    /// The feed guard's read for the account the handler was given.
+    private func findEntriesFeedExists(feedID: Int, userID: Int) async throws -> Bool {
+        try await storage.withConnection { connection in
+            try await FeedRepository(connection).feedExists(userID: userID, id: feedID)
+        }
+    }
+
+    /// Builds the storage request from the values the query gave, with the zero ids read as nothing, and
+    /// applies the filter the consumer sends.
+    ///
+    /// `configureFilters` applies the filter only when the name is present and the value parses, so a
+    /// value the parse fails on applies nothing rather than the default.
+    private func findEntriesRequest(values: FindEntriesValues, query: GoogleReaderQuery, queryString: String,
+        userID: Int, feedID: Int, categoryID: Int) -> EntryQuery {
+        var entryQuery = EntryQuery(
+            userID: userID,
+            feedID: feedID == 0 ? nil : feedID,
+            categoryID: categoryID == 0 ? nil : categoryID,
+            statuses: values.statuses.compactMap { EntryStatus(rawValue: $0) },
+            sort: EntrySort(field: values.order == "id" ? .id : .publishedAt,
+                direction: values.direction == "desc" ? .descending : .ascending),
+            limit: values.limit,
+            offset: values.offset
+        )
+
+        if query.has(named: "starred"), let starred = RestV1Query.optionalBoolean(named: "starred",
+            from: queryString) {
+            entryQuery.starred = starred
+        }
+        return entryQuery
+    }
+
+    /// The listing and the count, in the reference's order.
+    private func findEntriesPage(_ query: EntryQuery) async throws -> (total: Int, rows: [Entry]) {
+        // Bound as a constant before the read, because the read runs in concurrently-executing code.
+        try await storage.withConnection { connection in
+            let entries = EntryRepository(connection)
+            let rows = try await entries.list(query)
+            return (try await entries.count(query), rows)
+        }
     }
 }
