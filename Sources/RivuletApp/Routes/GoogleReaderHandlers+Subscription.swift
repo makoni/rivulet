@@ -81,46 +81,67 @@ extension GoogleReaderHandlers {
         let title = form.value(named: "t")
         switch form.value(named: "ac") {
         case "subscribe":
-            // Every failure of this branch is the 500, including the rule the validation reports,
-            // which the port names rather than the reference's string.
-            do {
-                _ = try await subscribe(feedURL: streams[0].id, category: destination, title: title,
-                    userID: userID)
-            } catch {
-                return GoogleReaderResponse.serverError(String(describing: error))
-            }
+            return await editSubscribe(streams[0], title: title, destination: destination, userID: userID)
         case "unsubscribe":
-            do {
-                try await unsubscribe(streams, userID: userID)
-            } catch {
-                return GoogleReaderResponse.serverError(String(describing: error))
-            }
+            return await editUnsubscribe(streams, userID: userID)
         case "edit":
-            if !title.isEmpty {
-                do {
-                    try await rename(streams[0], title: title, userID: userID)
-                } catch let failure as SubscriptionError {
-                    return GoogleReaderResponse.badRequest(failure.description)
-                } catch {
-                    return GoogleReaderResponse.serverError(String(describing: error))
-                }
-            }
-
-            if form.has(named: "a") {
-                guard destination.type == .label else {
-                    return GoogleReaderResponse.badRequest(Self.destinationMessage)
-                }
-                do {
-                    try await move(streams[0], destination: destination, userID: userID)
-                } catch let failure as SubscriptionError {
-                    return GoogleReaderResponse.badRequest(failure.description)
-                } catch {
-                    return GoogleReaderResponse.serverError(String(describing: error))
-                }
-            }
+            return await editAction(form: form, stream: streams[0], title: title,
+                destination: destination, userID: userID)
         default:
             return GoogleReaderResponse.badRequest(
                 "googlereader: unrecognized action \(form.value(named: "ac"))")
+        }
+    }
+
+    /// The `subscribe` branch of `edit`, which answers `OK` or the 500 for the whole branch.
+    private func editSubscribe(_ stream: GoogleReaderStream, title: String,
+        destination: GoogleReaderStream, userID: Int) async -> Response {
+        // Every failure of this branch is the 500, including the rule the validation reports,
+        // which the port names rather than the reference's string.
+        do {
+            _ = try await subscribe(feedURL: stream.id, category: destination, title: title,
+                userID: userID)
+        } catch {
+            return GoogleReaderResponse.serverError(String(describing: error))
+        }
+        return GoogleReaderResponse.text("OK")
+    }
+
+    /// The `unsubscribe` branch of `edit`, which answers `OK` or the 500 for the whole branch.
+    private func editUnsubscribe(_ streams: [GoogleReaderStream], userID: Int) async -> Response {
+        do {
+            try await unsubscribe(streams, userID: userID)
+        } catch {
+            return GoogleReaderResponse.serverError(String(describing: error))
+        }
+        return GoogleReaderResponse.text("OK")
+    }
+
+    /// The `edit` branch of `edit`: the rename runs before the move, and the presence test and the
+    /// label guard run before the move read. A read error answers 400, every other failure the 500.
+    private func editAction(form: GoogleReaderForm, stream: GoogleReaderStream, title: String,
+        destination: GoogleReaderStream, userID: Int) async -> Response {
+        if !title.isEmpty {
+            do {
+                try await rename(stream, title: title, userID: userID)
+            } catch let failure as SubscriptionError {
+                return GoogleReaderResponse.badRequest(failure.description)
+            } catch {
+                return GoogleReaderResponse.serverError(String(describing: error))
+            }
+        }
+
+        if form.has(named: "a") {
+            guard destination.type == .label else {
+                return GoogleReaderResponse.badRequest(Self.destinationMessage)
+            }
+            do {
+                try await move(stream, destination: destination, userID: userID)
+            } catch let failure as SubscriptionError {
+                return GoogleReaderResponse.badRequest(failure.description)
+            } catch {
+                return GoogleReaderResponse.serverError(String(describing: error))
+            }
         }
 
         return GoogleReaderResponse.text("OK")
