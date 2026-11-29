@@ -39,6 +39,12 @@ Each item is one issue. The order below is the suggested order of work.
   `aControlByteInAHeaderValueEndsTheWholeRead`, `aByteAtOrAbove0x80InAHeaderValueIsPartOfTheValue`).
 - Issue 131 — `serve` runs the retention pass every `CLEANUP_FREQUENCY_HOURS`, and
   `rivulet cleanup` runs it once (`CadenceLoopTests`, `ServeWiringTests`, `CleanupCommandTests`).
+- Issue 105 — the scraper rules applied during a refresh: the crawler gate on the scrape, the feed's
+  user agent on the scrape request, the content-type rule, the same-site rule, the selectors applied to
+  the document, the head's `<base href>`, and the entry-update gate the crawler flag decides
+  (`RefreshScraperTests`; the table by `ScraperRulesTests`). Readability is not ported, so a crawler
+  feed whose rules do not apply to the page keeps the content the feed carried, as `docs/parity.md`
+  records.
 - Issue 100 — the search operators `websearch_to_tsquery` reads: `or` between two operands is the OR
   operator and binds loosest, so the query is an OR of AND-groups (`a b or c` is `(a AND b) OR c`), an
   unflanked `or` is an ordinary word, and a `-` directly before a word or a quoted phrase negates the
@@ -57,21 +63,20 @@ Each item is one issue. The order below is the suggested order of work.
 1. Issue 99 — media proxy: the four configuration variables Miniflux reads, and the URL rewrite.
 2. Issue 101 — per-feed retention policies (a deliberate addition; Miniflux has none).
 3. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
-4. Issue 105 — scraper rules as CSS selectors; today `scraperRules` is read from OPML and not applied.
 
 ## Features whose final check needs an outside service
 
 The behaviour is tested against stub servers; a round trip with the real service is a manual check.
 
-5. Issue 107 — five integration providers.
-6. Issue 108 — OIDC authentication.
-7. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
+4. Issue 107 — five integration providers.
+5. Issue 108 — OIDC authentication.
+6. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
    the commands.
 
 ## Release
 
-8. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
+7. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
    which runs an integration and waits for issue 107 (see stage 10).
-9. Issue 111 — versioned migrations, starting with the first release.
-10. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-11. Issue 130 — the release checklist: the manual client, build and deployment checks.
+8. Issue 111 — versioned migrations, starting with the first release.
+9. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+10. Issue 130 — the release checklist: the manual client, build and deployment checks.
