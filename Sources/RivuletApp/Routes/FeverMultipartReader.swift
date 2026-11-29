@@ -63,16 +63,23 @@ struct FeverMultipartReader {
     /// The part headers up to the empty line that ends them: the first Content-Disposition and the
     /// first Content-Transfer-Encoding. Nothing when `readMIMEHeader` reports a ProtocolError for a
     /// line. `Header.Get` takes the first value with a name, so this name keeps the first line it reads.
+    /// The block is read without its line terminator whatever that terminator is, as `readLineSlice`
+    /// reads it, so it does not follow the reader's `ending`; the part content and the delimiter lines
+    /// do. The block ends at the line that is empty once that terminator is dropped.
     mutating func readHeaders() -> (disposition: String, encoding: String)? {
         var disposition = ""
         var encoding = ""
         var firstLine = true
         while let read = line() {
-            if read == ending { break }
+            // `readLineSlice` drops the terminator before `readMIMEHeader` looks at the line, whether
+            // the line ended with `CRLF` or a bare `LF`, and the empty line left by that drop ends the
+            // block.
+            let bareLine = Self.withoutTerminator(read)
+            if bareLine.isEmpty { break }
             // `readMIMEHeader` checks the first line of the block for a leading space or tab before it
             // reads it; a later line beginning with one is a continuation, which this read does not
             // fold into the line before it.
-            if firstLine && (read.hasPrefix(" ") || read.hasPrefix("\t")) { return nil }
+            if firstLine && (bareLine.hasPrefix(" ") || bareLine.hasPrefix("\t")) { return nil }
             firstLine = false
             // `readMIMEHeader` reports a ProtocolError for a line with no colon, and
             // `ReadForm` returns it, so the whole body read fails rather than this line
@@ -80,8 +87,7 @@ struct FeverMultipartReader {
             // `readContinuedLineSlice` reads the header line without its terminator and `trim`
             // takes the spaces and tabs from both ends of it, and `readMIMEHeader` then takes the
             // leading ones from the value.
-            let headerLine = FeverMultipartRead.trimmedLWS(
-                read.hasSuffix(ending) ? read.dropLast(ending.count) : read)
+            let headerLine = FeverMultipartRead.trimmedLWS(bareLine)
             guard let colon = headerLine.firstIndex(of: ":") else { return nil }
             let key = headerLine[headerLine.startIndex..<colon]
             let rawValue = headerLine[headerLine.index(after: colon)...]
@@ -95,6 +101,14 @@ struct FeverMultipartReader {
             }
         }
         return (disposition, encoding)
+    }
+
+    /// `readLineSlice`: the line as textproto reads it, with the terminator taken off whether the line
+    /// ended with `CRLF` or a bare `LF`. `CRLF` is one `Character` in Swift, so both forms are named
+    /// here, and a run that ends without a terminator is the line as it is.
+    private static func withoutTerminator(_ read: Substring) -> Substring {
+        if read.last == "\r\n" || read.last == "\n" { return read.dropLast() }
+        return read
     }
 
     /// `validHeaderFieldByte`: the RFC 7230 token bytes — the digits, the letters and the fifteen

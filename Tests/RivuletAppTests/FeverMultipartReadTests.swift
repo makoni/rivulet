@@ -22,7 +22,10 @@ import Testing
 /// read — the block's initial line starting with a space or a tab, a line with no colon, an empty key,
 /// a key byte outside the token set, a control byte in a value, while a key with a space before the
 /// colon is read without canonicalization and a byte at or above 0x80 in a value is part of it;
-/// the part value is the bytes as written, which a patch that applied the percent-decoding rule
+/// the header block is read without its line terminator whatever the terminator is, which a patch
+/// that stripped only the reader's own ending fails on, and the empty line that ends the block is the
+/// one left after that terminator is dropped; the part value is the bytes as written, which a patch
+/// that applied the percent-decoding rule
 /// fails on, and a line ending can be a bare `LF`, which a patch that required `CRLF` fails on; the
 /// order per name is the urlencoded body pairs, then the query pairs, then the
 /// parts, with the method deciding whether an urlencoded body is read at all; and the
@@ -178,6 +181,34 @@ import Testing
         let form = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
             body: "--x\r\n Content-Disposition: form-data; name=a\r\n\r\nfirst\r\n--x--\r\n")
         #expect(form.values(named: "a") == [], "the leading space on the initial line ends the read")
+
+        // `isSpace` names the tab as well as the space, so the same check answers the ProtocolError for
+        // a leading tab: a patch that looked only for the space read this body.
+        let tab = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
+            body: "--x\r\n\tContent-Disposition: form-data; name=a\r\n\r\nfirst\r\n"
+                + "--x\r\nContent-Disposition: form-data; name=b\r\n\r\nsecond\r\n--x--\r\n")
+        #expect(tab.values(named: "a") == [], "the leading tab on the initial line ends the read")
+        #expect(tab.values(named: "b") == [], "the whole read fails on that line")
+    }
+
+    @Test func aHeaderLineEndingWithABareLFInACRLFBodyIsRead() {
+        // `readLineSlice` drops the line terminator whether it is `CRLF` or a bare `LF` before
+        // `readMIMEHeader` validates the line, so this header line is read and the part is read.
+        let form = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
+            body: "--x\r\nContent-Disposition: form-data; name=a\n\r\nvalue-a\r\n"
+                + "--x\r\nContent-Disposition: form-data; name=b\r\n\r\nvalue-b\r\n--x--\r\n")
+        #expect(form.values(named: "a") == ["value-a"], "the reference's answer for this body")
+        #expect(form.values(named: "b") == ["value-b"], "and the read goes on past that line")
+    }
+
+    @Test func aBareLFBlankLineEndsTheHeaderBlock() {
+        // textproto ends the block on the empty line it reads after the terminator is dropped, so the
+        // part content starts after this bare `LF` and the part is read.
+        let form = FeverForm(method: "GET", contentType: "multipart/form-data; boundary=x", query: "",
+            body: "--x\r\nContent-Disposition: form-data; name=a\r\n\nvalue-a\r\n"
+                + "--x\r\nContent-Disposition: form-data; name=b\r\n\r\nvalue-b\r\n--x--\r\n")
+        #expect(form.values(named: "a") == ["value-a"], "the reference's answer for this body")
+        #expect(form.values(named: "b") == ["value-b"], "and the read goes on past that block")
     }
 
     @Test func anEmptyHeaderKeyEndsTheWholeRead() {
