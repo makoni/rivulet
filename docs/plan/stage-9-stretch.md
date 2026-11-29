@@ -32,14 +32,17 @@ Each item is one issue. The order below is the suggested order of work.
   `aControlByteInAHeaderValueEndsTheWholeRead`, `aByteAtOrAbove0x80InAHeaderValueIsPartOfTheValue`).
 - Issue 131 — `serve` runs the retention pass every `CLEANUP_FREQUENCY_HOURS`, and
   `rivulet cleanup` runs it once (`CadenceLoopTests`, `ServeWiringTests`, `CleanupCommandTests`).
-- Issue 100 — the search operators `websearch_to_tsquery` reads: `or` links two terms into one group,
-  binding tighter than the implicit AND, and a `-` directly before a word or a quoted phrase negates
-  the term (`EntrySearchExpressionTests`: `orLinksTermsIntoOneGroup`,
-  `orBindsTighterThanTheImplicitAnd`, `severalOrsJoinOneGroup`, `aDashBeforeATermNegatesIt`,
-  `aDashInsideAWordIsPartOfTheWord`, `anOrWithNothingToLinkAndALoneDashAreIgnored`,
-  `anExclusionOnlyQueryAnswersNoExpressionButAnExclusion`; the rows through `EntrySearchTests`:
-  `anOrGroupMatchesEitherTermAndStaysRanked`, `aNegatedTermExcludesTheEntriesContainingIt`,
-  `anExclusionOnlySearchAnswersEveryEntryWithoutTheTerm`). The saved-searches half of the issue is
+- Issue 100 — the search operators `websearch_to_tsquery` reads: `or` between two operands is the OR
+  operator and binds loosest, so the query is an OR of AND-groups (`a b or c` is `(a AND b) OR c`), an
+  unflanked `or` is an ordinary word, and a `-` directly before a word or a quoted phrase negates the
+  term inside its group (`EntrySearchExpressionTests`: `orSeparatesTheQueryIntoGroups`,
+  `orBindsLooserThanTheImplicitAnd`, `anOrOutsideTheTwoOperandsIsAnOrdinaryWord`,
+  `aDashBeforeATermNegatesIt`, `aDashInsideAWordIsPartOfTheWord`,
+  `aGroupOfNegatedTermsOnlyIsAnsweredAsAnExclusion`, `inputWithoutSearchableTermsMatchesNothing`; the
+  rows through `EntrySearchTests`: `anOrGroupMatchesEitherTerm`, `aNegatedTermExcludesTheEntriesContainingIt`,
+  `anExclusionOnlySearchAnswersEveryEntryWithoutTheTerm`,
+  `aPositiveGroupOrANegationOnlyGroupFollowsTheRequestedOrder`). The negation-only groups are answered
+  through subqueries, unranked, because FTS5 has no unary NOT. The saved-searches half of the issue is
   not done: Miniflux 2.3.3 has no saved searches, so there is nothing to port.
 
 ## Features that can be finished and tested locally

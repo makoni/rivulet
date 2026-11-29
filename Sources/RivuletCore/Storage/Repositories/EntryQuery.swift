@@ -62,17 +62,21 @@ public struct EntryQuery: Sendable, Equatable {
     /// Full-text search over titles and the plain text extracted at write time.
     ///
     /// The `websearch_to_tsquery` operators of the reference (issue #100) are
-    /// read as operators: `or` — in any case — links the positive term before
-    /// it and the positive term after it into one group, and a `-` directly
-    /// before a word or a quoted phrase excludes the entries containing it.
-    /// Every term is written as an FTS5 string, so the rest of the FTS5 syntax
-    /// (`AND`, `NOT`, `NEAR`, `*`) is searched as text and a malformed query can
-    /// never make SQLite fail. An `or` that has nothing to link, and a lone `-`,
-    /// are ignored. A query of negated terms and no positive term answers every
-    /// entry that does not contain any of them. `nil` and the empty string mean
-    /// "do not search" (the reference only skips the empty string); any other
-    /// input is translated, so whitespace-only input or a lone quote has no
-    /// searchable term and matches nothing.
+    /// read as operators: `or` — in any case — between two operands is the OR
+    /// operator, and it binds loosest, so the query is an OR of AND-groups
+    /// (`a b or c` is `(a AND b) OR c`). An `or` with no operand on one side is an
+    /// ordinary word, and a negated term counts as an operand on either side. A
+    /// `-` directly before a word or a quoted phrase negates the term inside its
+    /// group, and a `-` inside a word is part of the word. Every term is written
+    /// as an FTS5 string, so the rest of the FTS5 syntax (`AND`, `NOT`, `NEAR`,
+    /// `*`) is searched as text and a malformed query can never make SQLite fail.
+    /// A group with no positive term cannot be a `MATCH` expression (FTS5 has no
+    /// unary NOT), so an entry matches when it answers the expression of the
+    /// groups that have a positive term, or when it carries none of that group's
+    /// terms; such a query is unranked. `nil` and the empty string mean "do not
+    /// search" (the reference only skips the empty string); any other input is
+    /// translated, so whitespace-only input or a lone quote has no searchable term
+    /// and matches nothing.
     public var search: String?
 
     /// Ordering; search results are ranked by relevance first (see

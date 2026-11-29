@@ -176,15 +176,17 @@ Hash: SHA-256 hex (`internal/crypto`); uniqueness per feed: `UNIQUE(feed_id, has
   carries a sort; a date-first order would defeat search) and does not port the recency component:
   `ts_rank` and `bm25()` have different scales, so a fixed age term can dominate `bm25()`'s tiny
   scores for common terms and vanish against its larger scores for rare ones. User input is
-  read as the operators the reference reads (issue #100): `or` (any case) links the term before
-  it and the term after it into one group, binding tighter than the implicit `AND` (`a b or c` is
-  `a AND (b OR c)`), and a `-` directly before a word or a quoted phrase negates the term; an `or` at
-  the start, at the end or beside another `or` is ignored, and one beside a negated term is ignored here
-  where the reference links it (`docs/parity.md`), as is a lone `-`,
-  while a `-` inside a word (`e-mail`) is part of the word. Every term is written as an FTS5 string, so
-  the rest of the FTS5 syntax (`AND`, `NOT`, `NEAR`, `*`) is searched as text, and double quotes group
-  a phrase. A query of negated terms and no positive term cannot be a `MATCH` expression (FTS5 has no
-  unary NOT), so it answers every entry that does not contain any of those terms, unranked. `nil` and
+  read as the operators the reference reads (issue #100): `or` (any case) between two operands is the
+  OR operator, and OR binds loosest, so the query is an OR of AND-groups — `a b or c` is
+  `(a AND b) OR c`, and `"fat rat" or cat dog` is `"fat rat" OR (cat AND dog)`; an `or` with no operand
+  on one side is an ordinary word (`or cat` is `or AND cat`, `cat or` is `cat AND or`), and a negated
+  term counts as an operand on either side (`a or -b` is `a OR (NOT b)`). A `-` directly before a word
+  or a quoted phrase negates the term inside its group, as is a lone `-`, while a `-` inside a word
+  (`e-mail`) is part of the word. Every term is written as an FTS5 string, so the rest of the FTS5
+  syntax (`AND`, `NOT`, `NEAR`, `*`) is searched as text, and double quotes group a phrase. A group with
+  no positive term cannot be a `MATCH` expression (FTS5 has no unary NOT), so the entry matches when it
+  answers the expression of the groups that have a positive term, or when it carries none of that
+  group's terms; such a query is answered through subqueries and is unranked. `nil` and
   the empty string mean no filter (the reference skips only `""`); any other input
   is translated, and input without a term (whitespace, a lone quote) matches nothing.
 - `WithLimit(0)`, negative values and values above `MaxEntryLimit` (1000) are clamped to 1000; no

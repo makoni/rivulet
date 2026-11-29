@@ -8,11 +8,14 @@ import Testing
 /// The reference searches a PostgreSQL `tsvector` with `websearch_to_tsquery`
 /// and ranks by `ts_rank`; Rivulet searches the FTS5 index over `title` and
 /// `content_text` and ranks by `bm25()`. These tests pin the behaviour the
-/// storage layer promises: every term of an AND group must match, an `or` group
-/// matches either term, a negated term excludes the entries containing it, the
-/// search is scoped by the same filters as a listing, relevance wins over the
-/// requested order, and the FTS5 syntax outside the two `websearch_to_tsquery`
-/// operators (issue #100) is never interpreted as syntax.
+/// storage layer promises: the query is an OR of AND-groups (OR binds loosest),
+/// every term of a group must match, a negated term excludes the entries
+/// containing it, a group of negated terms only answers every entry that carries
+/// none of its terms, the search is scoped by the same filters as a listing,
+/// relevance wins over the requested order on the ranked path, and the FTS5
+/// syntax outside the two `websearch_to_tsquery` operators (issue #100) is never
+/// interpreted as syntax. Ranking is pinned on the ranked path only: a query with
+/// a negation-only group is answered through subqueries, which cannot rank.
 @Suite struct EntrySearchTests {
     @Test func searchMatchesEveryTermInTitlesAndPlainText() async throws {
         try await withMigratedStorage { _, storage in
@@ -195,9 +198,12 @@ import Testing
 
                 // Quoted phrases are preserved.
                 #expect(try await entries.listIDs(search("\"server side\"")) == [id])
-                // FTS5 keywords are searched as words, not interpreted.
+                // FTS5 keywords are searched as words, not interpreted: `AND` is not
+                // an operator the reference reads, and in "AND OR" the `or` has no
+                // operand after it, so it is an ordinary word too and both words of
+                // the content have to match.
                 #expect(try await entries.listIDs(search("AND")) == [id])
-                #expect(Set(try await entries.listIDs(search("AND OR"))) == [id])
+                #expect(try await entries.listIDs(search("AND OR")) == [id])
                 // An unmatched quote is treated as a phrase and cannot fail the query.
                 #expect(try await entries.listIDs(search("\"server side")) == [id])
                 // A query with no searchable term matches nothing.
@@ -207,7 +213,7 @@ import Testing
         }
     }
 
-    @Test func anOrGroupMatchesEitherTermAndStaysRanked() async throws {
+    @Test func anOrGroupMatchesEitherTerm() async throws {
         try await withMigratedStorage { _, storage in
             try await storage.withConnection { connection in
                 let feed = try await seedFeed(connection)
@@ -244,15 +250,75 @@ import Testing
                     EntryQuery(userID: feed.userID, search: text)
                 }
 
-                // Each side matches on its own, and the group finds an entry carrying
-                // either term, which the AND rule alone would not.
+                // Each side matches on its own, and the OR of the two groups finds an
+                // entry carrying either term, which the AND rule alone would not.
                 #expect(Set(try await entries.listIDs(search("cats"))) == [both, catsOnly])
                 #expect(Set(try await entries.listIDs(search("dogs"))) == [both, dogsOnly])
                 #expect(Set(try await entries.listIDs(search("cats or dogs"))) == [both, catsOnly, dogsOnly])
-                // The group is still ranked through the same join: the rows come back,
-                // nothing fails.
-                let ranked = try await entries.list(search("cats or dogs"))
-                #expect(Set(ranked.compactMap(\.id)) == [both, catsOnly, dogsOnly])
+                // A set comparison cannot show ranking, so these pins show membership
+                // only; the row order on the ranked path is pinned by the ranking
+                // tests above, and the unranked path by the order in
+                // `aPositiveGroupOrANegationOnlyGroupFollowsTheRequestedOrder`.
+            }
+        }
+    }
+
+    @Test func aPositiveGroupOrANegationOnlyGroupFollowsTheRequestedOrder() async throws {
+        try await withMigratedStorage { _, storage in
+            try await storage.withConnection { connection in
+                let feed = try await seedFeed(connection)
+                let cats = try await seedEntry(
+                    connection,
+                    userID: feed.userID,
+                    feedID: feed.feedID,
+                    hash: "cats",
+                    title: "Only cats",
+                    content: "<p>cats</p>",
+                    publishedAt: 100
+                )
+                // It carries the negated term, but it matches the positive group, so
+                // the OR half answers it and the exclusion half does not take it away.
+                let catsAndDogs = try await seedEntry(
+                    connection,
+                    userID: feed.userID,
+                    feedID: feed.feedID,
+                    hash: "both",
+                    title: "Cats and dogs",
+                    content: "<p>cats dogs</p>",
+                    publishedAt: 200
+                )
+                _ = try await seedEntry(
+                    connection,
+                    userID: feed.userID,
+                    feedID: feed.feedID,
+                    hash: "dogs",
+                    title: "Only dogs",
+                    content: "<p>dogs</p>",
+                    publishedAt: 300
+                )
+                // Carries neither term, so it answers the negation-only half.
+                let birds = try await seedEntry(
+                    connection,
+                    userID: feed.userID,
+                    feedID: feed.feedID,
+                    hash: "birds",
+                    title: "Only birds",
+                    content: "<p>birds</p>",
+                    publishedAt: 400
+                )
+                let entries = EntryRepository(connection)
+
+                func search(_ text: String) -> EntryQuery {
+                    EntryQuery(userID: feed.userID, search: text)
+                }
+
+                // An entry matching the positive group, and every entry without the
+                // negated group's term, are both returned. The order is the requested
+                // one, not relevance, because a query with a negation-only group is
+                // answered through subqueries that cannot rank: the weakest match
+                // comes first because it was published first.
+                #expect(try await entries.listIDs(search("cats or -dogs")) == [cats, catsAndDogs, birds])
+                #expect(try await entries.count(search("cats or -dogs")) == 3)
             }
         }
     }
