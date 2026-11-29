@@ -73,6 +73,22 @@ enum Atom10Adapter {
         let groups = MediaRules.elements(item, local: "group")
         let id = text(item, local: "id", namespace: FeedNamespaces.atom)
 
+        entryURL(feed: feed, id: id, links: links, into: &entry)
+        entryContent(item, groups: groups, into: &entry)
+        entryTitle(item, into: &entry)
+        entryLanguage(item, feed: feed, into: &entry)
+        entryAuthor(item, feedAuthors: feedAuthors, into: &entry)
+        entry.date = date(item: item, now: now)
+        entryTags(item, feedTags: feedTags, into: &entry)
+        entryCommentsURL(links, into: &entry)
+        entryHash(id, links: links, into: &entry)
+        entry.enclosures = enclosures(item: item, groups: groups, links: links, siteURL: feed.siteURL)
+
+        return entry
+    }
+
+    /// The entry URL, resolved against the site URL.
+    private static func entryURL(feed: ParsedFeed, id: String, links: [AtomLink], into entry: inout ParsedEntry) {
         entry.url = AtomLink.originalLink(links)
         if !entry.url.isEmpty {
             if let absolute = try? URLResolution.resolveToAbsolute(base: feed.siteURL, relative: entry.url) {
@@ -83,49 +99,63 @@ enum Atom10Adapter {
             // With no link the ID is used when it is an absolute URL, otherwise the site URL.
             entry.url = URLRules.isAbsoluteURL(id) ? id : feed.siteURL
         }
+    }
 
+    /// `content`, then `summary`, then the media group description.
+    private static func entryContent(_ item: XMLElement, groups: [XMLElement], into entry: inout ParsedEntry) {
         entry.content = body(field(item, local: "content", namespace: FeedNamespaces.atom))
         if entry.content.isEmpty {
             entry.content = body(field(item, local: "summary", namespace: FeedNamespaces.atom))
             if entry.content.isEmpty { entry.content = MediaRules.firstDescription(scope: item, groups: groups) }
         }
+    }
 
+    /// The title, which falls back to the truncated content and then to the URL.
+    private static func entryTitle(_ item: XMLElement, into entry: inout ParsedEntry) {
         entry.title = title(field(item, local: "title", namespace: FeedNamespaces.atom))
         if entry.title.isEmpty {
             entry.title = TruncateHTML.truncate(entry.content, limit: 100)
             if entry.title.isEmpty { entry.title = entry.url }
         }
+    }
 
-        // `xml:lang` applies to the whole subtree it is declared on, so an entry without its own
-        // value inherits the feed's; here that is the adapter's own fallback rather than a walk up
-        // the tree.
+    /// `xml:lang` applies to the whole subtree it is declared on, so an entry without its own
+    /// value inherits the feed's; here that is the adapter's own fallback rather than a walk up
+    /// the tree.
+    private static func entryLanguage(_ item: XMLElement, feed: ParsedFeed, into entry: inout ParsedEntry) {
         entry.language = Language.normalize(xmlLang(item))
         if entry.language.isEmpty { entry.language = feed.language }
+    }
 
+    /// The entry's own people, falling back to the feed's.
+    private static func entryAuthor(_ item: XMLElement, feedAuthors: [AtomPerson], into entry: inout ParsedEntry) {
         var names = SortedNames()
         for person in AtomPerson.read(from: item, namespace: FeedNamespaces.atom) { names.insert(person.personName) }
         let authors = names.names.isEmpty ? namesFor(feedAuthors) : names.names
         entry.author = authors.joined(separator: ", ")
+    }
 
-        entry.date = date(item: item, now: now)
+    /// The entry's categories, falling back to the feed's.
+    private static func entryTags(_ item: XMLElement, feedTags: [String], into entry: inout ParsedEntry) {
         entry.tags = categoryNames(item, namespace: FeedNamespaces.atom)
         if entry.tags.isEmpty { entry.tags = feedTags }
+    }
 
-        // A link with this relation and no type is the assumed Atom type, which the gate does not
-        // accept; only an absolute URL is kept. See https://tools.ietf.org/html/rfc4685#section-4.
+    /// A link with this relation and no type is the assumed Atom type, which the gate does not
+    /// accept; only an absolute URL is kept. See https://tools.ietf.org/html/rfc4685#section-4.
+    private static func entryCommentsURL(_ links: [AtomLink], into entry: inout ParsedEntry) {
         let comments = AtomLink.firstLinkWithRelationAndType(links, relation: "replies",
             contentTypes: ["text/html", "application/xhtml+xml"])
         if URLRules.isAbsoluteURL(comments) { entry.commentsURL = comments }
+    }
 
+    /// The hash of the first value that is not empty, as the reference reads it.
+    private static func entryHash(_ id: String, links: [AtomLink], into entry: inout ParsedEntry) {
         for value in [id, AtomLink.originalLink(links)] {
             if value.isEmpty { continue }
             entry.hash = Hashes.sha256(value)
             break
         }
-
-        entry.enclosures = enclosures(item: item, groups: groups, links: links, siteURL: feed.siteURL)
-
-        return entry
     }
 
     // MARK: - The two ways the Text construct is read

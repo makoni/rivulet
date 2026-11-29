@@ -63,6 +63,21 @@ enum RDFAdapter {
         // The link is trimmed before anything reads it, and the hash reads that same trimmed value.
         let itemLink = trimmed(text(item, local: "link"))
 
+        entryURL(itemLink, feed: feed, into: &entry)
+        entryTitle(item, into: &entry)
+        entry.content = firstNonEmpty([text(item, local: "encoded", namespace: FeedNamespaces.contentModule),
+            text(item, local: "description")])
+        entry.hash = Hashes.sha256(hashValue(item, itemLink: itemLink))
+        entryDate(item, now: now, into: &entry)
+        entryAuthor(item, channel: channel, into: &entry)
+        entryLanguage(item, feed: feed, into: &entry)
+
+        return entry
+    }
+
+    /// The entry URL: the site URL when there is no link, otherwise the link resolved against it,
+    /// otherwise the link as it was read.
+    private static func entryURL(_ itemLink: String, feed: ParsedFeed, into entry: inout ParsedEntry) {
         if itemLink.isEmpty {
             entry.url = feed.siteURL
         } else if let absolute = try? URLResolution.resolveToAbsolute(base: feed.siteURL, relative: itemLink) {
@@ -70,9 +85,11 @@ enum RDFAdapter {
         } else {
             entry.url = itemLink
         }
+    }
 
-        // The item title is read first, so it wins over `dc:title`, which is the other way round from
-        // RSS, and the value is decoded once on top of what the tokenizer decoded.
+    /// The item title is read first, so it wins over `dc:title`, which is the other way round from
+    /// RSS, and the value is decoded once on top of what the tokenizer decoded.
+    private static func entryTitle(_ item: XMLElement, into entry: inout ParsedEntry) {
         for value in [text(item, local: "title", namespace: FeedNamespaces.rss10),
                       text(item, local: "title", namespace: FeedNamespaces.dublinCore)] {
             let candidate = trimmed(value)
@@ -81,29 +98,33 @@ enum RDFAdapter {
             break
         }
         if entry.title.isEmpty { entry.title = entry.url }
+    }
 
-        entry.content = firstNonEmpty([text(item, local: "encoded", namespace: FeedNamespaces.contentModule),
-            text(item, local: "description")])
-
-        // The hash reads the values as the tokens read them, not as the title chain trims them, and the
-        // link it reads is the one before it is resolved.
-        let hashValue = itemLink.isEmpty
+    /// The hash reads the values as the tokens read them, not as the title chain trims them, and the
+    /// link it reads is the one before it is resolved.
+    private static func hashValue(_ item: XMLElement, itemLink: String) -> String {
+        itemLink.isEmpty
             ? text(item, local: "title", namespace: FeedNamespaces.rss10) + text(item, local: "description")
             : itemLink
-        entry.hash = Hashes.sha256(hashValue)
+    }
 
+    /// The date, falling back to the clock when the value is empty or cannot be read.
+    private static func entryDate(_ item: XMLElement, now: ParsedDate, into entry: inout ParsedEntry) {
         let dublinCoreDate = text(item, local: "date", namespace: FeedNamespaces.dublinCore)
         entry.date = dublinCoreDate.isEmpty ? now : (try? FeedDateParser.parse(dublinCoreDate)) ?? now
+    }
 
+    /// The item's author, falling back to the channel's.
+    private static func entryAuthor(_ item: XMLElement, channel: XMLElement?, into entry: inout ParsedEntry) {
         let creator = firstNonEmpty([text(item, local: "creator", namespace: FeedNamespaces.dublinCore),
             text(channel, local: "creator", namespace: FeedNamespaces.dublinCore)])
         if !creator.isEmpty { entry.author = StripTags.strip(creator) }
+    }
 
-        // Items are part of the channel's content, so an entry inherits the channel language.
+    /// Items are part of the channel's content, so an entry inherits the channel language.
+    private static func entryLanguage(_ item: XMLElement, feed: ParsedFeed, into entry: inout ParsedEntry) {
         entry.language = Language.normalize(text(item, local: "language", namespace: FeedNamespaces.dublinCore))
         if entry.language.isEmpty { entry.language = feed.language }
-
-        return entry
     }
 
     // MARK: - Reading the tree

@@ -17,19 +17,41 @@ public enum GoogleReaderRoutes {
         let auth = GoogleReaderAuth(storage: storage)
         let handlers = GoogleReaderHandlers(storage: storage, finder: finder)
 
-        application.post("accounts", "ClientLogin") { request in
-            try await Self.clientLogin(request, auth: auth, hasher: hasher)
-        }
+        registerLogin(on: application, auth: auth, hasher: hasher)
 
         let protected = application.grouped("reader", "api", "0")
 
+        registerToken(on: protected, auth: auth)
+        registerTagWrites(on: protected, auth: auth, handlers: handlers)
+        registerTagReads(on: protected, auth: auth, handlers: handlers)
+        registerSubscriptions(on: protected, auth: auth, handlers: handlers, baseURL: baseURL)
+        registerStreamWrites(on: protected, auth: auth, handlers: handlers, baseURL: baseURL)
+        registerCatchAll(on: protected, auth: auth)
+    }
+
+    // MARK: - The route groups
+
+    /// `ClientLogin`, the only route on this path without the auth wrapper.
+    private static func registerLogin(on application: Application, auth: GoogleReaderAuth,
+        hasher: BcryptHasher) {
+        application.post("accounts", "ClientLogin") { request in
+            try await Self.clientLogin(request, auth: auth, hasher: hasher)
+        }
+    }
+
+    /// The token endpoint.
+    private static func registerToken(on protected: RoutesBuilder, auth: GoogleReaderAuth) {
         // `tokenHandler` writes the value the transport read gave, as bare text. Its own
         // `IsAuthenticated` guard is the answer the auth path already gives, so it is not repeated
         // here.
         protected.get("token", use: auth.withAuth { _, _, token in
             GoogleReaderResponse.text(token)
         })
+    }
 
+    /// The tag writes, registered before the reads as the reference's mux has them.
+    private static func registerTagWrites(on protected: RoutesBuilder, auth: GoogleReaderAuth,
+        handlers: GoogleReaderHandlers) {
         // The reference registers the exact paths it implements before its subtree pattern, so the
         // most specific pattern wins. The handler names the endpoints this piece implements.
         protected.post("edit-tag", use: auth.withAuth { request, userID, _ in
@@ -41,13 +63,22 @@ public enum GoogleReaderRoutes {
         protected.post("disable-tag", use: auth.withAuth { request, userID, _ in
             try await handlers.disableTag(form: try auth.form(for: request), userID: userID)
         })
+    }
+
+    /// The tag and account reads.
+    private static func registerTagReads(on protected: RoutesBuilder, auth: GoogleReaderAuth,
+        handlers: GoogleReaderHandlers) {
         protected.get("tag", "list", use: auth.withAuth { request, userID, _ in
             try await handlers.tagList(query: request.url.query ?? "", userID: userID)
         })
         protected.get("user-info", use: auth.withAuth { _, userID, _ in
             try await handlers.userInfo(userID: userID)
         })
+    }
 
+    /// The subscription endpoints.
+    private static func registerSubscriptions(on protected: RoutesBuilder, auth: GoogleReaderAuth,
+        handlers: GoogleReaderHandlers, baseURL: URL) {
         // The three subscription endpoints, registered as the exact paths the reference's mux has
         // them. The first is the GET that applies the output check; the other two read the merged
         // form.
@@ -60,6 +91,11 @@ public enum GoogleReaderRoutes {
         protected.post("subscription", "quickadd", use: auth.withAuth { request, userID, _ in
             try await handlers.quickAdd(form: try auth.form(for: request), userID: userID)
         })
+    }
+
+    /// The stream reads and writes, which follow the subscriptions in the order the reference has them.
+    private static func registerStreamWrites(on protected: RoutesBuilder, auth: GoogleReaderAuth,
+        handlers: GoogleReaderHandlers, baseURL: URL) {
         protected.get("stream", "items", "ids", use: auth.withAuth { request, userID, _ in
             try await handlers.streamItemIDs(query: request.url.query ?? "", userID: userID)
         })
@@ -71,7 +107,10 @@ public enum GoogleReaderRoutes {
         protected.post("mark-all-as-read", use: auth.withAuth { request, userID, _ in
             try await handlers.markAllAsRead(form: try auth.form(for: request), userID: userID)
         })
+    }
 
+    /// The catch-all routes, which must stay registered last so an exact path still wins.
+    private static func registerCatchAll(on protected: RoutesBuilder, auth: GoogleReaderAuth) {
         // The catch-all answer for an endpoint that is not implemented. The exact path is matched
         // on its own, and the subpath match is what the reference's subtree pattern answers for, as
         // `docs/parity.md` records.
