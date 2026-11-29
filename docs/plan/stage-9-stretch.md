@@ -8,6 +8,11 @@ Each item is one issue. The order below is the suggested order of work.
 
 - Issue 98 — a multipart part declaring `Content-Transfer-Encoding: quoted-printable` is decoded as
   Go's MIME reader decodes it (`FeverMultipartReadTests`).
+- Issue 103 — `rivulet import` takes an `http(s)` URL as the reference's import-from-URL form does,
+  read through the port's fetcher (`OPMLCommandTests`:
+  `anImportFromAURLWritesTheRowsTheFetchedDocumentNames`,
+  `anImportFromAURLThatAnswersAnErrorStatusWritesNothing`,
+  `anImportFromAPrivateAddressIsRefusedByDefault`, `theURLIsTrimmed`).
 - Issue 110 — the Miniflux REST v1 subset and API keys, worked as stage 10.
 - Issue 117 — the process test harness reports a child that exits before it starts serving as that
   exit, not as "no serve event" (`ServeProcessTests`).
@@ -20,26 +25,25 @@ Each item is one issue. The order below is the suggested order of work.
 2. Issue 100 — search: query operators, and saved searches.
 3. Issue 101 — per-feed retention policies (a deliberate addition; Miniflux has none).
 4. Issue 102 — feed discovery beyond the `<link rel="alternate">` scan.
-5. Issue 103 — OPML import from a URL.
-6. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
-7. Issue 105 — scraper rules as CSS selectors; today `scraperRules` is read from OPML and not applied.
-8. Issue 106 — adaptive scheduling from the observed update frequency.
-9. Issue 125 — the multipart header-line read reports only a missing colon; Go also rejects a colon at
+5. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
+6. Issue 105 — scraper rules as CSS selectors; today `scraperRules` is read from OPML and not applied.
+7. Issue 106 — adaptive scheduling from the observed update frequency.
+8. Issue 125 — the multipart header-line read reports only a missing colon; Go also rejects a colon at
    position 0 and a line of two bytes or fewer.
 
 ## Features whose final check needs an outside service
 
 The behaviour is tested against stub servers; a round trip with the real service is a manual check.
 
-10. Issue 107 — five integration providers.
-11. Issue 108 — OIDC authentication.
-12. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
+9. Issue 107 — five integration providers.
+10. Issue 108 — OIDC authentication.
+11. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
     the commands.
 
 ## Release
 
-13. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
+12. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
     which runs an integration and waits for issue 107 (see stage 10).
-14. Issue 111 — versioned migrations, starting with the first release.
-15. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-16. Issue 130 — the release checklist: the manual client, build and deployment checks.
+13. Issue 111 — versioned migrations, starting with the first release.
+14. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+15. Issue 130 — the release checklist: the manual client, build and deployment checks.

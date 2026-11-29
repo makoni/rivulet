@@ -27,10 +27,23 @@ import RivuletApp
 /// subscription branch through `type` answers the same records here; and the import pin's record
 /// carries its title as its url, so the pin that names which field the create path is given stays
 /// on the import suite. The fields the rows carry are the handler mapping, pinned there. What these
-/// pins cannot fail on: the wordings of the lines and of the reported failures; the rules the runs
+/// pins cannot fail on: the wordings of the lines and of the reported failures (except the two URL
+/// pins, which read the fetch failure's message to tell it from a file-read failure); the rules the runs
 /// only reach, which `FeedCommandAccount` and the storage suite pin; the time the export run stamps
 /// in the date field, which is the time the run happens at and not something a pin can name; and
 /// the migrations gate, which the command pins have read since stage 6.
+///
+/// The URL pins are the fetch half of the same import run, against a server started for this test
+/// only on port 0: that an argument read as an `http(s)` URL goes to the fetcher rather than to the
+/// file read, so the rows are the ones the fetched document names and the line names the URL the run
+/// read; that the answer a failing status carries is reported before its bytes reach the import path,
+/// which a patch that imported the body of an error status fails by writing rows; that the
+/// private-network guard the fetcher applies is the one that refuses the loopback address when the
+/// hatch is off — a patch that checked the address after the connection would still answer for the
+/// path, so the pins read the arrivals as well as the failure; and that the argument is trimmed
+/// before either read, which a patch that read the padded value as a path fails. What these pins
+/// cannot fail on: the fetcher's own timeouts and size cap, pinned on the fetch suite, and the
+/// import path past the bytes it is handed, pinned on the import suite.
 @Suite struct OPMLCommandTests {
     init() {
         TestLogging.bootstrapOnce()
@@ -157,6 +170,119 @@ import RivuletApp
         }
     }
 
+    @Test func anImportFromAURLWritesTheRowsTheFetchedDocumentNames() async throws {
+        try await withMigratedStorage { database, storage in
+            try await FetchTestSupport.withServer(behaviors: ["/feeds.opml": answer(opml)]) { server in
+                let userID = try await storage.withConnection { connection in
+                    try await seedUser(connection, username: "alice")
+                }
+
+                // The two outlines are the records the fetched document names; the run reads the
+                // document through the fetcher, so the loopback address needs the hatch on.
+                let outcome = try await runCommand(databasePath: database.path,
+                    arguments: ["import", server.url("/feeds.opml").absoluteString, "--user", "alice"],
+                    environment: ["FETCHER_ALLOW_PRIVATE_NETWORKS": "true"])
+                #expect(!outcome.failed, "the run: \(outcome.output)")
+                #expect(outcome.output.contains(server.url("/feeds.opml").absoluteString),
+                    "the line names the URL the run read, not a path: \(outcome.output)")
+
+                try await storage.withConnection { connection in
+                    let written = try await feedRows(connection)
+                    #expect(written.map { $0.url } ==
+                        ["https://fetched.example/a", "https://fetched.example/b"],
+                        "both outlines of the fetched document became rows: \(written)")
+                    #expect(written.allSatisfy { $0.userID == userID },
+                        "the rows are the account the run resolved: \(written)")
+                }
+            }
+        }
+    }
+
+    @Test func anImportFromAURLThatAnswersAnErrorStatusWritesNothing() async throws {
+        try await withMigratedStorage { database, storage in
+            try await FetchTestSupport.withServer(
+                behaviors: ["/missing.opml": answer(opml, status: 404)]) { server in
+                try await storage.withConnection { connection in
+                    _ = try await seedUser(connection, username: "alice")
+                }
+
+                let console = TestConsole()
+                do {
+                    try await RivuletCLI.run(console: console,
+                        environment: ["DATABASE_URL": database.path,
+                                      "FETCHER_ALLOW_PRIVATE_NETWORKS": "true"],
+                        arguments: ["rivulet", "import", server.url("/missing.opml").absoluteString,
+                                    "--user", "alice"])
+                    Issue.record("a document the fetch answers an error status for must fail the run")
+                } catch {
+                    #expect(String(describing: error).contains("resource not found"),
+                        "the fetch failure the run reports: \(error)")
+                }
+
+                try await storage.withConnection { connection in
+                    let written = try await feedRows(connection)
+                    #expect(written.isEmpty, "the run that failed writes nothing")
+                }
+            }
+        }
+    }
+
+    @Test func anImportFromAPrivateAddressIsRefusedByDefault() async throws {
+        try await withMigratedStorage { database, storage in
+            try await FetchTestSupport.withServer(behaviors: ["/feeds.opml": answer(opml)]) { server in
+                try await storage.withConnection { connection in
+                    _ = try await seedUser(connection, username: "alice")
+                }
+
+                let console = TestConsole()
+                do {
+                    try await RivuletCLI.run(console: console, environment: ["DATABASE_URL": database.path],
+                        arguments: ["rivulet", "import", server.url("/feeds.opml").absoluteString,
+                                    "--user", "alice"])
+                    Issue.record("a loopback address must fail the run when the hatch is off")
+                } catch {
+                    #expect(String(describing: error).contains("private network"),
+                        "the guard the fetcher applies is its own: \(error)")
+                }
+
+                // A refusal that connected would still answer for the path, so the arrival is read
+                // as well as the failure.
+                #expect(server.received(for: "/feeds.opml").isEmpty,
+                    "the refusal reached no request: \(console.output)")
+                try await storage.withConnection { connection in
+                    let written = try await feedRows(connection)
+                    #expect(written.isEmpty, "the run that failed writes nothing")
+                }
+            }
+        }
+    }
+
+    @Test func theURLIsTrimmed() async throws {
+        try await withMigratedStorage { database, storage in
+            try await FetchTestSupport.withServer(behaviors: ["/feeds.opml": answer(opml)]) { server in
+                try await storage.withConnection { connection in
+                    _ = try await seedUser(connection, username: "alice")
+                }
+
+                // The reference trims the argument before it decides which read the value goes to;
+                // the padded value is a path nothing on the filesystem answers for, so a run that
+                // read it untrimmed fails here rather than fetching.
+                let url = server.url("/feeds.opml").absoluteString
+                let outcome = try await runCommand(databasePath: database.path,
+                    arguments: ["import", "  \(url)  ", "--user", "alice"],
+                    environment: ["FETCHER_ALLOW_PRIVATE_NETWORKS": "true"])
+                #expect(!outcome.failed, "the run: \(outcome.output)")
+                #expect(outcome.output.contains(url) && !outcome.output.contains("  \(url)"),
+                    "the line names the trimmed value: \(outcome.output)")
+
+                try await storage.withConnection { connection in
+                    let written = try await feedRows(connection)
+                    #expect(written.count == 2, "the run imported the document: \(written)")
+                }
+            }
+        }
+    }
+
     private struct FeedRow: Sendable {
         let userID: Int
         let url: String
@@ -179,5 +305,24 @@ import RivuletApp
         let path = directory + "/feeds.opml"
         try content.write(toFile: path, atomically: true, encoding: .utf8)
         return path
+    }
+
+    /// A document with two subscription records under one category outline, so the pins read the
+    /// records the fetched bytes named rather than the shape of the document.
+    private var opml: String {
+        """
+        <opml version="2.0"><head><title>x</title></head><body>
+        <outline text="Tech" title="Tech">
+        <outline text="First" title="https://fetched.example/a" \
+        xmlUrl="https://fetched.example/a" htmlUrl="https://fetched.example/a" type="rss"/>
+        <outline text="Second" title="https://fetched.example/b" \
+        xmlUrl="https://fetched.example/b" htmlUrl="https://fetched.example/b" type="rss"/>
+        </outline></body></opml>
+        """
+    }
+
+    private func answer(_ body: String, status: Int = 200) -> StubFeedServer.Behavior {
+        StubFeedServer.Behavior(status: status, headers: ["Content-Type": "text/xml"],
+            body: Data(body.utf8))
     }
 }
