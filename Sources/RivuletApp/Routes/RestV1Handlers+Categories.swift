@@ -102,62 +102,72 @@ extension RestV1Handlers {
             return answer(status: .badRequest, message: "invalid category ID", headers: headers)
         }
 
-        let category: Category?
         do {
-            category = try await storage.withConnection { connection in
-                try await CategoryRepository(connection).fetch(userID: userID, id: categoryID)
+            let category = try await updateCategoryRow(userID: userID, id: categoryID)
+            guard let category, let categoryID = category.id else {
+                return answer(status: .notFound, message: "resource not found", headers: headers)
             }
+
+            let modification: RequestBody.CategoryModification
+            do {
+                modification = try RequestBody.categoryModification(request.body.string ?? "")
+            } catch {
+                return answer(status: .badRequest, message: String(describing: error), headers: headers)
+            }
+
+            let duplicate = try await updateCategoryTitleExists(modification,
+                categoryID: categoryID, userID: userID)
+            if let rule = CategoryValidation.validate(title: modification.title,
+                titleIsDuplicate: duplicate) {
+                return answer(status: .badRequest, message: rule.rawValue, headers: headers)
+            }
+
+            // `Patch`: a field the request did not carry is left as the row has it, and the document is
+            // written from the patched row, not from the row as it was read.
+            updateCategoryPatch(modification, to: category)
+            let document = try await updateCategoryDocument(category, userID: userID,
+                categoryID: categoryID)
+            return RestV1Response.response(status: .created, document: document, headers: headers)
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),
                 headers: headers)
         }
-        guard let category, let categoryID = category.id else {
-            return answer(status: .notFound, message: "resource not found", headers: headers)
-        }
+    }
 
-        let modification: RequestBody.CategoryModification
-        do {
-            modification = try RequestBody.categoryModification(request.body.string ?? "")
-        } catch {
-            return answer(status: .badRequest, message: String(describing: error), headers: headers)
+    /// Reads the row the patch applies to, or `nil` when the account has no row for the segment's id.
+    private func updateCategoryRow(userID: Int, id: Int) async throws -> Category? {
+        try await storage.withConnection { connection in
+            try await CategoryRepository(connection).fetch(userID: userID, id: id)
         }
+    }
 
-        // The block runs only when the request carries a title, and the empty check runs before the
-        // duplicate read, so the read is reached only by an input that passes the first rule.
-        var duplicate = false
-        if let title = modification.title, !title.isEmpty {
-            do {
-                duplicate = try await storage.withConnection { connection in
-                    try await CategoryRepository(connection).anotherTitleExists(userID: userID,
-                        categoryID: categoryID, title: title)
-                }
-            } catch {
-                return answer(status: .internalServerError, message: String(describing: error),
-                    headers: headers)
-            }
+    /// The duplicate read: the block runs only when the request carries a title, and the empty check
+    /// runs before the duplicate read, so the read is reached only by an input that passes the first
+    /// rule; a title the request did not carry answers nothing.
+    private func updateCategoryTitleExists(_ modification: RequestBody.CategoryModification,
+        categoryID: Int, userID: Int) async throws -> Bool {
+        guard let title = modification.title, !title.isEmpty else { return false }
+        return try await storage.withConnection { connection in
+            try await CategoryRepository(connection).anotherTitleExists(userID: userID,
+                categoryID: categoryID, title: title)
         }
-        if let rule = CategoryValidation.validate(title: modification.title,
-            titleIsDuplicate: duplicate) {
-            return answer(status: .badRequest, message: rule.rawValue, headers: headers)
-        }
+    }
 
-        // `Patch`: a field the request did not carry is left as the row has it, and the document is
-        // written from the patched row, not from the row as it was read.
+    /// `Patch`: a field the request did not carry is left as the row has it.
+    private func updateCategoryPatch(_ modification: RequestBody.CategoryModification,
+        to category: Category) {
         if let title = modification.title { category.title = title }
         if let hideGlobally = modification.hideGlobally { category.hideGlobally = hideGlobally }
+    }
 
-        let document: JSONValue
-        do {
-            try await storage.withConnection { connection in
-                try await CategoryRepository(connection).update(userID: userID, id: categoryID,
-                    title: category.title, hideGlobally: category.hideGlobally)
-            }
-            document = RestV1Shape.categoryDocument(category, counts: nil)
-        } catch {
-            return answer(status: .internalServerError, message: String(describing: error),
-                headers: headers)
+    /// Writes the patched row and builds the answer document from the patched row.
+    private func updateCategoryDocument(_ category: Category, userID: Int, categoryID: Int)
+        async throws -> JSONValue {
+        try await storage.withConnection { connection in
+            try await CategoryRepository(connection).update(userID: userID, id: categoryID,
+                title: category.title, hideGlobally: category.hideGlobally)
+            return RestV1Shape.categoryDocument(category, counts: nil)
         }
-        return RestV1Response.response(status: .created, document: document, headers: headers)
     }
 
     /// `removeCategoryHandler`: the pair is read before the write, and the write answers 204.

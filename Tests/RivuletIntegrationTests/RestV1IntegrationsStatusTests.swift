@@ -21,13 +21,13 @@ import Vapor
 /// has nothing to pin on this port; the 404 branch the handler has for a row its read does not find,
 /// which no request this suite can build reaches because the read that hands the handler the id read the
 /// same row; and the storage failure the read can answer with, which this suite cannot trigger.
-@Suite struct RestV1IntegrationsStatusTests {
+@Suite struct RestV1IntegrationsStatusTests: RestV1Suite {
     init() {
         TestLogging.bootstrapOnce()
     }
 
     private let storedHash = "$2a$10$hOrIpoEkDKAMFrOt2/k1yeyHBaZKOwK8zEg9JVchReOAtQZ5mEeFu"
-    private let token = "key-for-alice"
+    let token = "key-for-alice"
 
     @Test func thePathAnswersTheOneKeyDocumentTheResponseStructDeclares() async throws {
         try await withServedApp { storage, app, base in
@@ -63,30 +63,5 @@ import Vapor
             #expect(try body(of: response) == "{\"has_integrations\":false}",
                 "the rule this port has, which is not the credential pair the row carries")
         }
-    }
-
-    // MARK: - Rows and requests
-
-    private func insertKey(_ connection: any Database, userID: Int, token: String) async throws {
-        try await RawSQL.sql(on: connection).raw("""
-            INSERT INTO api_keys (user_id, token, description, created_at)
-            VALUES (\(bind: userID), \(bind: token), \(bind: "phone app"), \(bind: 1_000_000_000))
-            """).run()
-    }
-
-    private func request(_ app: Application, _ base: String, method: HTTPMethod, path: String,
-        body: String = "") async throws -> ClientResponse {
-        try await app.client.send(method, to: URI(string: base + path)) { request in
-            request.headers.add(name: "X-Auth-Token", value: token)
-            if !body.isEmpty {
-                request.headers.add(name: "Content-Type", value: "application/json")
-                request.body = .init(string: body)
-            }
-        }
-    }
-
-    private func body(of response: ClientResponse) throws -> String {
-        let body = try #require(response.body)
-        return String(decoding: body.readableBytesView, as: UTF8.self)
     }
 }

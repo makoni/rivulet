@@ -127,30 +127,4 @@ import Testing
                 now: now)
         }
     }
-
-    private func seedGraph(_ storage: SQLiteStorage, username: String) async throws
-        -> (userID: Int, categoryID: Int) {
-        try await storage.withConnection { connection in
-            let userID = try await seedUser(connection, username: username)
-            let categoryID = try await seedCategory(connection, userID: userID, title: "Tech")
-            return (userID, categoryID)
-        }
-    }
-
-    private func seedRow(_ storage: SQLiteStorage, _ graph: (userID: Int, categoryID: Int),
-        url: String) async throws -> Int {
-        try await storage.withConnection { connection in
-            try await seedFeed(connection, userID: graph.userID, categoryID: graph.categoryID,
-                url: url)
-        }
-    }
-
-    /// One stored entry through the repository, so the read sees the rows the rule counts.
-    private func putEntry(_ storage: SQLiteStorage,
-        _ graph: (userID: Int, categoryID: Int), feedID: Int, publishedAt: Int) async throws {
-        _ = try await storage.withConnection { connection in
-            try await seedEntry(connection, userID: graph.userID, feedID: feedID,
-                hash: "e\(publishedAt)", publishedAt: publishedAt)
-        }
-    }
 }

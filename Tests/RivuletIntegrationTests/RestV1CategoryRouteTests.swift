@@ -46,13 +46,13 @@ import Vapor
 /// feeds half writes, which the feeds suite pins; and for the delete pin the assertion that the answer
 /// carries no document, because the client does not read a body for a 204 — a patch that wrote one for
 /// that status could not reach this pin, so only the status half of it is falsifiable here.
-@Suite struct RestV1CategoryRouteTests {
+@Suite struct RestV1CategoryRouteTests: RestV1Suite {
     init() {
         TestLogging.bootstrapOnce()
     }
 
     private let storedHash = "$2a$10$hOrIpoEkDKAMFrOt2/k1yeyHBaZKOwK8zEg9JVchReOAtQZ5mEeFu"
-    private let token = "key-for-alice"
+    let token = "key-for-alice"
 
     @Test func thePlainListAnswersTheOrderTheReadAnswersIn() async throws {
         try await withServedApp { storage, app, base in
@@ -384,41 +384,9 @@ import Vapor
         return id
     }
 
-    private func seedEntry(_ connection: any Database, userID: Int, feedID: Int, hash: String,
-        status: String) async throws {
-        try await RawSQL.sql(on: connection).raw("""
-            INSERT INTO entries (user_id, feed_id, hash, status, published_at, created_at, updated_at)
-            VALUES (\(bind: userID), \(bind: feedID), \(bind: hash), \(bind: status),
-                \(bind: 1_000_000_000), \(bind: 1_000_000_000), \(bind: 1_000_000_000))
-            """).run()
-    }
-
-    private func insertKey(_ connection: any Database, userID: Int, token: String) async throws {
-        try await RawSQL.sql(on: connection).raw("""
-            INSERT INTO api_keys (user_id, token, description, created_at)
-            VALUES (\(bind: userID), \(bind: token), \(bind: "phone app"), \(bind: 1_000_000_000))
-            """).run()
-    }
-
     private func categoryTitle(_ storage: SQLiteStorage, userID: Int, id: Int) async throws -> String? {
         try await storage.withConnection { connection in
             try await CategoryRepository(connection).fetch(userID: userID, id: id)?.title
         }
-    }
-
-    private func request(_ app: Application, _ base: String, method: HTTPMethod, path: String,
-        body: String = "") async throws -> ClientResponse {
-        try await app.client.send(method, to: URI(string: base + path)) { request in
-            request.headers.add(name: "X-Auth-Token", value: token)
-            if !body.isEmpty {
-                request.headers.add(name: "Content-Type", value: "application/json")
-                request.body = .init(string: body)
-            }
-        }
-    }
-
-    private func body(of response: ClientResponse) throws -> String {
-        let body = try #require(response.body)
-        return String(decoding: body.readableBytesView, as: UTF8.self)
     }
 }

@@ -184,68 +184,100 @@ struct DateInputReader {
 
     /// Reads a numeric offset as Go's offset case does, and returns it in seconds.
     mutating func readOffset(kind: DateChunkKind) -> Int? {
-        let zeros = Array("00".utf8)
-        var sign: UInt8 = 0
-        var hour = zeros
-        var minute = zeros
-        var second = zeros
-
-        switch kind {
-        case .iso8601ColonOffset, .numericColonOffset:
-            guard remainingCount >= 6, bytes[3] == Self.colon else {
-                return nil
-            }
-            sign = bytes[0]
-            hour = Array(bytes[1..<3])
-            minute = Array(bytes[4..<6])
-            consume(6)
-        case .numericShortOffset, .iso8601ShortOffset:
-            guard remainingCount >= 3 else {
-                return nil
-            }
-            sign = bytes[0]
-            hour = Array(bytes[1..<3])
-            consume(3)
-        case .iso8601ColonSecondsOffset, .numericColonSecondsOffset:
-            guard remainingCount >= 9, bytes[3] == Self.colon, bytes[6] == Self.colon else {
-                return nil
-            }
-            sign = bytes[0]
-            hour = Array(bytes[1..<3])
-            minute = Array(bytes[4..<6])
-            second = Array(bytes[7..<9])
-            consume(9)
-        case .iso8601SecondsOffset, .numericSecondsOffset:
-            guard remainingCount >= 7 else {
-                return nil
-            }
-            sign = bytes[0]
-            hour = Array(bytes[1..<3])
-            minute = Array(bytes[3..<5])
-            second = Array(bytes[5..<7])
-            consume(7)
-        default:
-            guard remainingCount >= 5 else {
-                return nil
-            }
-            sign = bytes[0]
-            hour = Array(bytes[1..<3])
-            minute = Array(bytes[3..<5])
-            consume(5)
+        guard let parts = readOffsetParts(for: kind) else {
+            return nil
         }
-
         // The offset fields go through `getnum`, not `atoi`, so a sign inside them is not a match.
-        guard let hourValue = Self.digitPair(hour), let minuteValue = Self.digitPair(minute),
-            let secondValue = Self.digitPair(second) else {
+        guard let hourValue = Self.digitPair(parts.hour), let minuteValue = Self.digitPair(parts.minute),
+            let secondValue = Self.digitPair(parts.second) else {
             return nil
         }
         var offset = (hourValue * 60 + minuteValue) * 60 + secondValue
-        if sign == Self.minus {
+        if parts.sign == Self.minus {
             offset = -offset
-        } else if sign != Self.plus {
+        } else if parts.sign != Self.plus {
             return nil
         }
         return offset
+    }
+
+    /// Which bytes the sign and each offset field take for the pattern kind.
+    private mutating func readOffsetParts(for kind: DateChunkKind) -> OffsetParts? {
+        switch kind {
+        case .iso8601ColonOffset, .numericColonOffset:
+            return readColonParts()
+        case .numericShortOffset, .iso8601ShortOffset:
+            return readShortParts()
+        case .iso8601ColonSecondsOffset, .numericColonSecondsOffset:
+            return readColonSecondsParts()
+        case .iso8601SecondsOffset, .numericSecondsOffset:
+            return readSecondsParts()
+        default:
+            return readDefaultParts()
+        }
+    }
+
+    /// `±HH:MM`: the hour and the minute, with a colon between them.
+    private mutating func readColonParts() -> OffsetParts? {
+        guard remainingCount >= 6, bytes[3] == Self.colon else {
+            return nil
+        }
+        let parts = OffsetParts(sign: bytes[0], hour: Array(bytes[1..<3]),
+            minute: Array(bytes[4..<6]), second: Self.offsetZeros)
+        consume(6)
+        return parts
+    }
+
+    /// `±HH`: the hour alone, so the other fields stay at the `00` default.
+    private mutating func readShortParts() -> OffsetParts? {
+        guard remainingCount >= 3 else {
+            return nil
+        }
+        let parts = OffsetParts(sign: bytes[0], hour: Array(bytes[1..<3]),
+            minute: Self.offsetZeros, second: Self.offsetZeros)
+        consume(3)
+        return parts
+    }
+
+    /// `±HH:MM:SS`: the three fields, each behind a colon.
+    private mutating func readColonSecondsParts() -> OffsetParts? {
+        guard remainingCount >= 9, bytes[3] == Self.colon, bytes[6] == Self.colon else {
+            return nil
+        }
+        let parts = OffsetParts(sign: bytes[0], hour: Array(bytes[1..<3]),
+            minute: Array(bytes[4..<6]), second: Array(bytes[7..<9]))
+        consume(9)
+        return parts
+    }
+
+    /// `±HHMMSS`: the three fields run together.
+    private mutating func readSecondsParts() -> OffsetParts? {
+        guard remainingCount >= 7 else {
+            return nil
+        }
+        let parts = OffsetParts(sign: bytes[0], hour: Array(bytes[1..<3]),
+            minute: Array(bytes[3..<5]), second: Array(bytes[5..<7]))
+        consume(7)
+        return parts
+    }
+
+    /// `±HHMM`: the hour and the minute, with the second left at the `00` default.
+    private mutating func readDefaultParts() -> OffsetParts? {
+        guard remainingCount >= 5 else {
+            return nil
+        }
+        let parts = OffsetParts(sign: bytes[0], hour: Array(bytes[1..<3]),
+            minute: Array(bytes[3..<5]), second: Self.offsetZeros)
+        consume(5)
+        return parts
+    }
+
+    /// The sign byte and the three offset field slices, as Go's offset case takes them.
+    private struct OffsetParts {
+        let sign: UInt8
+        let hour: [UInt8]
+        let minute: [UInt8]
+        let second: [UInt8]
     }
 
     /// `parseSignedOffset`: the length of a signed hour offset, which is zero for a bad one.
@@ -361,4 +393,5 @@ struct DateInputReader {
     private static let minus = UInt8(ascii: "-")
     private static let letterT = UInt8(ascii: "T")
     private static let digitZero = UInt8(ascii: "0")
+    private static let offsetZeros = Array("00".utf8)
 }

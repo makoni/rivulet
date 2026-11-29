@@ -37,28 +37,35 @@ extension GoogleReaderHandlers {
         }
 
         do {
-            return try await storage.withConnection { connection in
-                let categories = CategoryRepository(connection)
-                guard let category = try await categories.byTitle(userID: userID, title: source.id),
-                    let categoryID = category.id else {
-                    return GoogleReaderResponse.notFound()
-                }
-
-                let duplicate = try await categories.anotherTitleExists(userID: userID,
-                    categoryID: categoryID, title: destination.id)
-                if let rule = CategoryValidation.validate(title: destination.id,
-                    titleIsDuplicate: duplicate) {
-                    // The port names the rule rather than the locale string, so the message is the
-                    // rule name; the reference writes what its key translates to, which is recorded
-                    // in `docs/reference-notes.md`.
-                    return GoogleReaderResponse.badRequest(rule.rawValue)
-                }
-
-                try await categories.setTitle(userID: userID, categoryID: categoryID, title: destination.id)
-                return GoogleReaderResponse.text("OK")
-            }
+            return try await renameTagStorage(source: source, destination: destination, userID: userID)
         } catch {
             return GoogleReaderResponse.serverError(String(describing: error))
+        }
+    }
+
+    /// The storage half of `renameTag`: the source read, then the duplicate read, then the rule, then
+    /// the write, in that order.
+    private func renameTagStorage(source: GoogleReaderStream, destination: GoogleReaderStream,
+        userID: Int) async throws -> Response {
+        try await storage.withConnection { connection in
+            let categories = CategoryRepository(connection)
+            guard let category = try await categories.byTitle(userID: userID, title: source.id),
+                let categoryID = category.id else {
+                return GoogleReaderResponse.notFound()
+            }
+
+            let duplicate = try await categories.anotherTitleExists(userID: userID,
+                categoryID: categoryID, title: destination.id)
+            if let rule = CategoryValidation.validate(title: destination.id,
+                titleIsDuplicate: duplicate) {
+                // The port names the rule rather than the locale string, so the message is the
+                // rule name; the reference writes what its key translates to, which is recorded
+                // in `docs/reference-notes.md`.
+                return GoogleReaderResponse.badRequest(rule.rawValue)
+            }
+
+            try await categories.setTitle(userID: userID, categoryID: categoryID, title: destination.id)
+            return GoogleReaderResponse.text("OK")
         }
     }
 

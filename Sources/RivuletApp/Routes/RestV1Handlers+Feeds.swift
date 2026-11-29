@@ -74,63 +74,71 @@ extension RestV1Handlers {
             return answer(status: .badRequest, message: String(describing: error), headers: headers)
         }
 
-        // "Make the feed category optional for clients who don't support categories": the fallback runs
-        // before the rule block, so a request that carries a zero category reaches the category rule with
-        // the row the fallback read.
-        var categoryID = creation.categoryID
-        if categoryID == 0 {
-            do {
-                let fallback = try await storage.withConnection { connection in
-                    try await CategoryRepository(connection).first(userID: userID)
-                }
-                categoryID = fallback?.id ?? 0
-            } catch {
-                return answer(status: .internalServerError, message: String(describing: error),
-                    headers: headers)
-            }
-        }
-
-        // The two reads the rule block consults are reached only by an input that passes the rules
-        // before them, which is the reference's order: the mandatory guard, the absolute-URL rule, then
-        // the duplicate read, then the category read.
-        let url = creation.feedURL
-        let resolvedCategoryID = categoryID
-        var duplicate = false
-        var categoryExists = false
-        if !url.isEmpty && resolvedCategoryID > 0 && URLRules.isAbsoluteURL(url) {
-            do {
-                duplicate = try await storage.withConnection { connection in
-                    try await FeedRepository(connection).feedURLExists(userID: userID, url: url)
-                }
-                if !duplicate {
-                    categoryExists = try await storage.withConnection { connection in
-                        try await CategoryRepository(connection).categoryExists(userID: userID,
-                            categoryID: resolvedCategoryID)
-                    }
-                }
-            } catch {
-                return answer(status: .internalServerError, message: String(describing: error),
-                    headers: headers)
-            }
-        }
-        if let rule = FeedValidation.validate(url: url, categoryID: resolvedCategoryID,
-            urlIsAbsolute: URLRules.isAbsoluteURL(url), feedURLExists: duplicate,
-            categoryExists: categoryExists) {
-            return answer(status: .badRequest, message: rule.rawValue, headers: headers)
-        }
-
-        let feed: Feed
         do {
-            feed = try await storage.withConnection { connection in
-                try await FeedRepository(connection).create(userID: userID,
-                    categoryID: resolvedCategoryID, url: url)
+            // "Make the feed category optional for clients who don't support categories": the fallback runs
+            // before the rule block, so a request that carries a zero category reaches the category rule with
+            // the row the fallback read.
+            let resolvedCategoryID = try await createFeedCategoryID(creation: creation, userID: userID)
+
+            // The two reads the rule block consults are reached only by an input that passes the rules
+            // before them, which is the reference's order: the mandatory guard, the absolute-URL rule, then
+            // the duplicate read, then the category read.
+            let reads = try await createFeedRuleReads(creation: creation, categoryID: resolvedCategoryID,
+                userID: userID)
+            if let rule = FeedValidation.validate(url: creation.feedURL, categoryID: resolvedCategoryID,
+                urlIsAbsolute: URLRules.isAbsoluteURL(creation.feedURL), feedURLExists: reads.duplicate,
+                categoryExists: reads.categoryExists) {
+                return answer(status: .badRequest, message: rule.rawValue, headers: headers)
             }
+
+            let feed = try await createFeedRow(userID: userID, categoryID: resolvedCategoryID,
+                url: creation.feedURL)
+            return RestV1Response.response(status: .created,
+                document: RestV1Shape.feedCreationDocument(feed), headers: headers)
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),
                 headers: headers)
         }
-        return RestV1Response.response(status: .created,
-            document: RestV1Shape.feedCreationDocument(feed), headers: headers)
+    }
+
+    /// Resolves the category the create writes: the value the request carried, or the account's first row
+    /// when it carried zero.
+    private func createFeedCategoryID(creation: RequestBody.FeedCreation, userID: Int)
+        async throws -> Int {
+        if creation.categoryID != 0 { return creation.categoryID }
+        let fallback = try await storage.withConnection { connection in
+            try await CategoryRepository(connection).first(userID: userID)
+        }
+        return fallback?.id ?? 0
+    }
+
+    /// The two reads the create rule block consults, in the reference's order: the duplicate read, then the
+    /// category read.
+    private func createFeedRuleReads(creation: RequestBody.FeedCreation, categoryID: Int, userID: Int)
+        async throws -> (duplicate: Bool, categoryExists: Bool) {
+        guard !creation.feedURL.isEmpty && categoryID > 0
+            && URLRules.isAbsoluteURL(creation.feedURL) else {
+            return (false, false)
+        }
+
+        let duplicate = try await storage.withConnection { connection in
+            try await FeedRepository(connection).feedURLExists(userID: userID, url: creation.feedURL)
+        }
+        guard !duplicate else { return (duplicate, false) }
+
+        let categoryExists = try await storage.withConnection { connection in
+            try await CategoryRepository(connection).categoryExists(userID: userID,
+                categoryID: categoryID)
+        }
+        return (duplicate, categoryExists)
+    }
+
+    /// Writes the row for the create path.
+    private func createFeedRow(userID: Int, categoryID: Int, url: String) async throws -> Feed {
+        try await storage.withConnection { connection in
+            try await FeedRepository(connection).create(userID: userID,
+                categoryID: categoryID, url: url)
+        }
     }
 
     /// `updateFeedHandler`: the segment, then the body, then the row, then the rule block, then the
@@ -150,82 +158,83 @@ extension RestV1Handlers {
             return answer(status: .badRequest, message: String(describing: error), headers: headers)
         }
 
-        let feed: Feed?
         do {
-            feed = try await storage.withConnection { connection in
-                try await FeedRepository(connection).fetch(userID: userID, id: feedID)
+            let feed = try await updateFeedRow(feedID: feedID, userID: userID)
+            guard let feed else {
+                return answer(status: .notFound, message: "resource not found", headers: headers)
             }
+
+            let duplicate = try await updateFeedURLExists(modification, feedID: feedID, userID: userID)
+            let categoryExists = try await updateFeedCategoryExists(modification, userID: userID)
+
+            if let rule = FeedValidation.validateModification(feedURL: modification.feedURL,
+                siteURL: modification.siteURL, title: modification.title,
+                categoryID: modification.categoryID,
+                feedURLIsAbsolute: URLRules.isAbsoluteURL(modification.feedURL ?? ""),
+                siteURLIsAbsolute: URLRules.isAbsoluteURL(modification.siteURL ?? ""),
+                anotherFeedURLExists: duplicate, categoryExists: categoryExists) {
+                return answer(status: .badRequest, message: rule.rawValue, headers: headers)
+            }
+
+            updateFeedPatch(modification, to: feed)
+            let document = try await updateFeedDocument(feed: feed, feedID: feedID, userID: userID)
+            return RestV1Response.response(status: .created, document: document, headers: headers)
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),
                 headers: headers)
         }
-        guard let feed else {
-            return answer(status: .notFound, message: "resource not found", headers: headers)
-        }
+    }
 
-        var duplicate = false
-        if let url = modification.feedURL, !url.isEmpty {
-            do {
-                duplicate = try await storage.withConnection { connection in
-                    try await FeedRepository(connection).anotherFeedURLExists(userID: userID,
-                        feedID: feedID, url: url)
-                }
-            } catch {
-                return answer(status: .internalServerError, message: String(describing: error),
-                    headers: headers)
-            }
+    /// Reads the row the update modifies, or `nil` when the account has no row for the segment's id.
+    private func updateFeedRow(feedID: Int, userID: Int) async throws -> Feed? {
+        try await storage.withConnection { connection in
+            try await FeedRepository(connection).fetch(userID: userID, id: feedID)
         }
+    }
 
-        // The category read is reached only for a field the request carried, which is what the rule
-        // block's shape means: a field the request did not carry is nothing, not a value to read for.
-        var categoryExists = true
-        if let categoryID = modification.categoryID {
-            do {
-                categoryExists = try await storage.withConnection { connection in
-                    try await CategoryRepository(connection).categoryExists(userID: userID,
-                        categoryID: categoryID)
-                }
-            } catch {
-                return answer(status: .internalServerError, message: String(describing: error),
-                    headers: headers)
-            }
+    /// The duplicate read, reached only for a url the request carried.
+    private func updateFeedURLExists(_ modification: RequestBody.FeedModification, feedID: Int, userID: Int)
+        async throws -> Bool {
+        guard let url = modification.feedURL, !url.isEmpty else { return false }
+        return try await storage.withConnection { connection in
+            try await FeedRepository(connection).anotherFeedURLExists(userID: userID, feedID: feedID,
+                url: url)
         }
+    }
 
-        if let rule = FeedValidation.validateModification(feedURL: modification.feedURL,
-            siteURL: modification.siteURL, title: modification.title,
-            categoryID: modification.categoryID,
-            feedURLIsAbsolute: URLRules.isAbsoluteURL(modification.feedURL ?? ""),
-            siteURLIsAbsolute: URLRules.isAbsoluteURL(modification.siteURL ?? ""),
-            anotherFeedURLExists: duplicate, categoryExists: categoryExists) {
-            return answer(status: .badRequest, message: rule.rawValue, headers: headers)
+    /// The category read is reached only for a field the request carried, which is what the rule block's
+    /// shape means: a field the request did not carry is nothing, not a value to read for.
+    private func updateFeedCategoryExists(_ modification: RequestBody.FeedModification, userID: Int)
+        async throws -> Bool {
+        guard let categoryID = modification.categoryID else { return true }
+        return try await storage.withConnection { connection in
+            try await CategoryRepository(connection).categoryExists(userID: userID,
+                categoryID: categoryID)
         }
+    }
 
-        // `Patch`: a field the request did not carry is left as the row has it, and the reset runs
-        // before the write, so the document reads the values the reset left.
+    /// `Patch`: a field the request did not carry is left as the row has it, and the reset runs before the
+    /// write, so the document reads the values the reset left.
+    private func updateFeedPatch(_ modification: RequestBody.FeedModification, to feed: Feed) {
         if let url = modification.feedURL { feed.url = url }
         if let siteURL = modification.siteURL { feed.siteURL = siteURL }
         if let title = modification.title { feed.title = title }
         if let categoryID = modification.categoryID { feed.categoryID = categoryID }
         feed.resetErrorCounter()
+    }
 
-        let document: JSONValue
-        do {
-            // The reference reads the row again after the write and answers that read, so the document
-            // is built from the row as it is after the write.
-            document = try await storage.withConnection { connection in
-                let repository = FeedRepository(connection)
-                try await repository.save(feed: feed)
-                let written = try await repository.fetch(userID: userID, id: feedID)
-                guard let written else {
-                    return RestV1Shape.feedDocument(feed)
-                }
-                return RestV1Shape.feedDocument(written)
+    /// Writes the row and builds the answer document. The reference reads the row again after the write
+    /// and answers that read, so the document is built from the row as it is after the write.
+    private func updateFeedDocument(feed: Feed, feedID: Int, userID: Int) async throws -> JSONValue {
+        try await storage.withConnection { connection in
+            let repository = FeedRepository(connection)
+            try await repository.save(feed: feed)
+            let written = try await repository.fetch(userID: userID, id: feedID)
+            guard let written else {
+                return RestV1Shape.feedDocument(feed)
             }
-        } catch {
-            return answer(status: .internalServerError, message: String(describing: error),
-                headers: headers)
+            return RestV1Shape.feedDocument(written)
         }
-        return RestV1Response.response(status: .created, document: document, headers: headers)
     }
 
     /// `removeFeedHandler`: the pair is read before the write, and the write answers 204.

@@ -19,10 +19,26 @@ public enum RestV1Routes {
         let auth = RestV1Auth(storage: storage, hasher: hasher)
         let handlers = RestV1Handlers(storage: storage, runner: runner)
 
+        registerMe(on: application, auth: auth, handlers: handlers)
+        registerCategories(on: application, auth: auth, handlers: handlers)
+        registerFeeds(on: application, auth: auth, handlers: handlers)
+        registerEntries(on: application, auth: auth, handlers: handlers)
+        registerIntegrations(on: application, auth: auth, handlers: handlers)
+    }
+
+    // MARK: - The route groups
+
+    /// The account path.
+    private static func registerMe(on application: Application, auth: RestV1Auth,
+        handlers: RestV1Handlers) {
         application.grouped("v1").get("me", use: auth.withAuth { request, userID in
             try await handlers.me(request: request, userID: userID)
         })
+    }
 
+    /// The category paths, in the order the consumer declares them.
+    private static func registerCategories(on application: Application, auth: RestV1Auth,
+        handlers: RestV1Handlers) {
         // The six category paths the consumer declares. The reference's mux has no GET pattern for
         // `GET /v1/categories/{categoryID}`, so no route is registered for it here either: the answer
         // for that path is the router's, which is what the pin for it reads.
@@ -41,7 +57,11 @@ public enum RestV1Routes {
         application.grouped("v1").get("categories", ":categoryID", "feeds", use: auth.withAuth { request, userID in
             try await handlers.categoryFeeds(request: request, userID: userID)
         })
+    }
 
+    /// The feed paths, in the order the consumer declares them.
+    private static func registerFeeds(on application: Application, auth: RestV1Auth,
+        handlers: RestV1Handlers) {
         // The eight feed paths the consumer declares, one pattern per path with the method written on
         // it, as the reference's mux has them.
         application.grouped("v1").get("feeds", use: auth.withAuth { request, userID in
@@ -69,7 +89,11 @@ public enum RestV1Routes {
             use: auth.withAuth { request, userID in
                 try await handlers.markFeedAsRead(request: request, userID: userID)
             })
+    }
 
+    /// The entry paths, in the order the consumer declares them.
+    private static func registerEntries(on application: Application, auth: RestV1Auth,
+        handlers: RestV1Handlers) {
         // The five entry paths the consumer declares, in the order the reference's mux has them.
         application.grouped("v1").get("feeds", ":feedID", "entries", use: auth.withAuth { request, userID in
             try await handlers.feedEntries(request: request, userID: userID)
@@ -87,7 +111,11 @@ public enum RestV1Routes {
             use: auth.withAuth { request, userID in
                 try await handlers.toggleStarred(request: request, userID: userID)
             })
+    }
 
+    /// The integrations path.
+    private static func registerIntegrations(on application: Application, auth: RestV1Auth,
+        handlers: RestV1Handlers) {
         // The one integrations path the consumer declares.
         application.grouped("v1").get("integrations", "status", use: auth.withAuth { request, userID in
             try await handlers.integrationsStatus(request: request, userID: userID)

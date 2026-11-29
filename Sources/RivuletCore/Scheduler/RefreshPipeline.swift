@@ -81,7 +81,7 @@ public struct RefreshPipeline: Sendable {
         let weeklyCount = nextCheck.mode == .entryFrequency
             ? try await feeds.weeklyEntryCount(userID: userID, feedID: feedID, now: checkedAt)
             : 0
-        var nextCheckAt = nextCheck.nextCheckAt(now: checkedAt, weeklyCount: weeklyCount,
+        let nextCheckAt = nextCheck.nextCheckAt(now: checkedAt, weeklyCount: weeklyCount,
             refreshDelay: .zero)
 
         guard let url = URL(string: feed.url) else {
@@ -89,24 +89,50 @@ public struct RefreshPipeline: Sendable {
             try await recordFailure(feeds, feedID, error, nextCheckAt, checkedAt)
             return .recorded(error)
         }
-        let state = FeedFetchState(feedID: feedID, url: url, etag: feed.etag,
+        let state = fetchState(feedID: feedID, feed: feed, url: url)
+
+        switch try await fetchAttempt(feeds, state, feedID, forceRefresh: forceRefresh,
+            nextCheckAt, checkedAt) {
+        case .failure(let error):
+            return .recorded(error)
+        case .success(let response):
+            return try await handleResponse(connection, feeds, feed, state, response, userID,
+                feedID, weeklyCount, siteURL, nextCheckAt, checkedAt,
+                forceRefresh: forceRefresh)
+        }
+    }
+
+    /// The fetch state as the row holds it, for the request builder and the conditional check.
+    private func fetchState(feedID: Int, feed: Feed, url: URL) -> FeedFetchState {
+        FeedFetchState(feedID: feedID, url: url, etag: feed.etag,
             lastModified: feed.lastModified, userAgent: feed.userAgent,
             ignoreHTTPCache: feed.ignoreHTTPCache, fetchViaProxy: feed.fetchViaProxy)
+    }
 
+    /// The fetch attempt, ending with the failure record when the transport fails.
+    private func fetchAttempt(_ feeds: FeedRepository, _ state: FeedFetchState, _ feedID: Int,
+        forceRefresh: Bool, _ nextCheckAt: Int, _ checkedAt: Int) async throws
+        -> Result<FetchResponse, any Error & Sendable> {
         // A transport failure is recorded like the status failures below: the reference records
         // every fetch error through the same statement.
-        let response: FetchResponse
         do {
             let request = try FetchRequestBuilder(options: options).build(feed: state,
                 forceRefresh: forceRefresh)
-            response = try await fetcher.fetch(request)
+            return .success(try await fetcher.fetch(request))
         } catch let error as FetchError {
             try await recordFailure(feeds, feedID, error, nextCheckAt, checkedAt)
-            return .recorded(error)
+            return .failure(error)
         }
+    }
 
+    /// What the answer produces: the decision, in the reference's order.
+    private func handleResponse(_ connection: any Database, _ feeds: FeedRepository, _ feed: Feed,
+        _ state: FeedFetchState, _ response: FetchResponse, _ userID: Int, _ feedID: Int,
+        _ weeklyCount: Int, _ siteURL: String, _ nextCheckAt: Int, _ checkedAt: Int,
+        forceRefresh: Bool) async throws -> TransactionResult {
         // The reference recomputes the schedule for a rate-limited answer before it reports the
         // failure, so the `Retry-After` delay can move the schedule on the failure path.
+        var nextCheckAt = nextCheckAt
         if response.isRateLimited {
             nextCheckAt = nextCheck.nextCheckAt(now: checkedAt, weeklyCount: weeklyCount,
                 refreshDelay: response.retryAfter(now: checkedAt))

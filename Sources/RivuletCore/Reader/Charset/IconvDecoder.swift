@@ -67,21 +67,7 @@ enum IconvDecoder {
             if result != -1 {
                 break
             }
-            switch errno {
-            case EILSEQ:
-                // An invalid sequence: replace the byte `iconv` stopped at, then step over it,
-                // because glibc does not advance the input pointer on this error.
-                output.append(contentsOf: replacement)
-                source = source?.advanced(by: 1)
-                sourceLeft -= 1
-            case EINVAL:
-                // An incomplete sequence at the end of the input.
-                output.append(contentsOf: replacement)
-                sourceLeft = 0
-            case E2BIG:
-                // The output buffer is full: the flush above took it and the next call refills it.
-                break
-            default:
+            if applyError(errno, &source, &sourceLeft, into: &output, replacement: replacement) {
                 return nil
             }
             if sourceLeft == consumedBefore {
@@ -90,6 +76,34 @@ enum IconvDecoder {
             }
         }
         return String(decoding: output, as: UTF8.self)
+    }
+
+    /// What one reported error means for the next pass: false to keep going, true for no result.
+    private static func applyError(
+        _ error: Int32,
+        _ source: inout UnsafeMutablePointer<CChar>?,
+        _ sourceLeft: inout Int,
+        into output: inout [UInt8],
+        replacement: [UInt8]
+    ) -> Bool {
+        switch error {
+        case EILSEQ:
+            // An invalid sequence: replace the byte `iconv` stopped at, then step over it,
+            // because glibc does not advance the input pointer on this error.
+            output.append(contentsOf: replacement)
+            source = source?.advanced(by: 1)
+            sourceLeft -= 1
+        case EINVAL:
+            // An incomplete sequence at the end of the input.
+            output.append(contentsOf: replacement)
+            sourceLeft = 0
+        case E2BIG:
+            // The output buffer is full: the flush above took it and the next call refills it.
+            break
+        default:
+            return true
+        }
+        return false
     }
 
     private static func flush(

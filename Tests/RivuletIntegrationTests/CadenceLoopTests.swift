@@ -342,15 +342,6 @@ import Testing
         return (CadenceLoop(scheduler: scheduler, cadence: cadence, interval: interval), recorder)
     }
 
-    private func seedGraph(_ storage: SQLiteStorage, username: String) async throws
-        -> (userID: Int, categoryID: Int) {
-        try await storage.withConnection { connection in
-            let userID = try await seedUser(connection, username: username)
-            let categoryID = try await seedCategory(connection, userID: userID, title: "Tech")
-            return (userID, categoryID)
-        }
-    }
-
     private func seedRow(_ storage: SQLiteStorage, _ graph: (userID: Int, categoryID: Int),
         url: String, nextCheckAt: Int) async throws -> Int {
         try await storage.withConnection { connection in

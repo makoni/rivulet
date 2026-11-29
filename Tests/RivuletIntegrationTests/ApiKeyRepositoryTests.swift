@@ -179,17 +179,6 @@ import Testing
         let lastUseIsNull: Int
     }
 
-    /// A key row put in through SQL, so a value the port would not write itself can be a stored
-    /// row: a row seeded through the repository writes what it is given, so the case rules the pins
-    /// read would not show.
-    private func insertKey(_ connection: any Database, userID: Int, token: String,
-        description: String) async throws {
-        try await sqlDatabase(connection).raw("""
-            INSERT INTO api_keys (user_id, token, description, created_at)
-            VALUES (\(bind: userID), \(bind: token), \(bind: description), \(bind: 1_000_000_000))
-            """).run()
-    }
-
     private func storedKey(_ connection: any Database, userID: Int) async throws -> StoredKey? {
         let row = try await sqlDatabase(connection).raw("""
             SELECT token, description, last_used_at IS NULL AS last_use_is_null

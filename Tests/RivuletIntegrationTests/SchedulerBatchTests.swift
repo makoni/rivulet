@@ -254,38 +254,6 @@ import Testing
             limitPerHost: limitPerHost)
     }
 
-    /// The expected job for a row, in the order the batch query scans the reference's `model.Job`.
-    private func job(_ feedID: Int, _ graph: (userID: Int, categoryID: Int), _ url: String)
-        -> RefreshJob {
-        RefreshJob(feedID: feedID, userID: graph.userID, feedURL: url)
-    }
-
-    private func seedGraph(_ storage: SQLiteStorage, username: String) async throws
-        -> (userID: Int, categoryID: Int) {
-        try await storage.withConnection { connection in
-            let userID = try await seedUser(connection, username: username)
-            let categoryID = try await seedCategory(connection, userID: userID, title: "Tech")
-            return (userID, categoryID)
-        }
-    }
-
-    /// Seeds one feed row with the values the batch reads. The row is created due at the process
-    /// clock, so every pin that reads due-ness sets its own schedule through the same checkout.
-    private func seedRow(_ storage: SQLiteStorage, _ graph: (userID: Int, categoryID: Int),
-        url: String, nextCheckAt: Int, errorCount: Int = 0, disabled: Bool = false) async throws
-        -> Int {
-        try await storage.withConnection { connection in
-            let feedID = try await seedFeed(connection, userID: graph.userID,
-                categoryID: graph.categoryID, url: url)
-            try await sqlDatabase(connection).raw("""
-                UPDATE feeds SET next_check_at = \(bind: nextCheckAt),
-                    parsing_error_count = \(bind: errorCount), disabled = \(bind: disabled)
-                WHERE id = \(bind: feedID)
-                """).run()
-            return feedID
-        }
-    }
-
     private func batch(_ storage: SQLiteStorage, now: Int, options: SchedulerOptions)
         async throws -> [RefreshJob] {
         try await storage.withConnection { connection in

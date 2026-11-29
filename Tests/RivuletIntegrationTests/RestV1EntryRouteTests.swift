@@ -69,7 +69,7 @@ import Vapor
 /// answer 204 the assertion that the answer carries no document, because the client does not read a
 /// body for a 204 — a patch that wrote one for that status could not reach these pins, so only the
 /// status half of each is falsifiable here.
-@Suite struct RestV1EntryRouteTests {
+@Suite struct RestV1EntryRouteTests: RestV1Suite {
     init() {
         TestLogging.bootstrapOnce()
     }
@@ -411,23 +411,6 @@ import Vapor
             """).run()
     }
 
-    func insertKey(_ connection: any Database, userID: Int, token: String) async throws {
-        try await RawSQL.sql(on: connection).raw("""
-            INSERT INTO api_keys (user_id, token, description, created_at)
-            VALUES (\(bind: userID), \(bind: token), \(bind: "phone app"), \(bind: 1_000_000_000))
-            """).run()
-    }
-
-    func entryStatus(_ storage: SQLiteStorage, userID: Int, hash: String) async throws -> String? {
-        try await storage.withConnection { connection in
-            let row = try await RawSQL.sql(on: connection).raw("""
-                SELECT status FROM entries WHERE user_id = \(bind: userID) AND hash = \(bind: hash)
-                LIMIT 1
-                """).first()
-            return try row?.decode(column: "status", as: String.self)
-        }
-    }
-
     func entryStarred(_ storage: SQLiteStorage, userID: Int, hash: String) async throws -> Bool? {
         try await storage.withConnection { connection in
             let row = try await RawSQL.sql(on: connection).raw("""
@@ -436,21 +419,5 @@ import Vapor
                 """).first()
             return try row?.decode(column: "starred", as: Bool.self)
         }
-    }
-
-    func request(_ app: Application, _ base: String, method: HTTPMethod, path: String,
-        body: String = "") async throws -> ClientResponse {
-        try await app.client.send(method, to: URI(string: base + path)) { request in
-            request.headers.add(name: "X-Auth-Token", value: token)
-            if !body.isEmpty {
-                request.headers.add(name: "Content-Type", value: "application/json")
-                request.body = .init(string: body)
-            }
-        }
-    }
-
-    func body(of response: ClientResponse) throws -> String {
-        let body = try #require(response.body)
-        return String(decoding: body.readableBytesView, as: UTF8.self)
     }
 }

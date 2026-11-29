@@ -37,41 +37,8 @@ extension RivuletCLI {
 
             let rivulet = try await ApplicationFactory.make(config: config)
             do {
-                try await rivulet.storage.prepare()
-                // Verify integrity before migrations or any client request: serving a damaged file
-                // can turn a recoverable backup into a lost database. The check stays after
-                // `prepare()`: observed in testing, running it before the journal-mode change left
-                // the pooled connection locked, so the shutdown checkpoint failed.
-                try await rivulet.storage.quickCheck()
-                rivulet.application.logger.notice("Database integrity check passed")
-                if config.runMigrations {
-                    try await rivulet.application.autoMigrate().get()
-                } else {
-                    rivulet.application.logger.notice("RUN_MIGRATIONS=false: skipping migrations")
-                }
-                try await rivulet.application.asyncBoot()
-
-                var serverContext = CommandContext(console: context.console, input: context.input)
-                serverContext.application = rivulet.application
-                let serveCommand = await rivulet.application.servers.asyncCommand
-
-                // The seams are built before the server command runs, so the signal handler the
-                // source installs is in place while the server starts; the event it joins is the
-                // one that command sets up, so the loop reads it after the command has returned.
-                // The command starts the server and returns, so the loop is what keeps the run
-                // alive: it runs to its end and the hook runs once after it, which is the rule
-                // `ServeWiringTests` pins — the jobs a tick had started run before the shutdown, as
-                // the reference holds it through `pool.Shutdown` in the stop branch.
-                let clock = SystemClock()
-                let pipeline = RefreshPipeline(storage: rivulet.storage, fetcher: rivulet.fetcher,
-                    options: config.fetcher, nextCheck: NextCheckPolicy(), clock: clock)
-                let signalSource = ServerSignalSource(rivulet.application)
-                let wiring = ServeWiring(config: config, storage: rivulet.storage,
-                    cadence: SystemCadence(signalSource: signalSource),
-                    runner: pipeline, hook: ApplicationShutdownHook(rivulet: rivulet))
-
-                try await serveCommand.run(using: &serverContext)
-                try await wiring.run()
+                try await prepareStorage(rivulet, config)
+                try await runServer(context, rivulet, config)
             } catch {
                 // The hook owns the shutdown on the path that reaches it, so this line runs the
                 // teardown for the failure before the hook — the startup reads, the server, or the
@@ -82,6 +49,50 @@ extension RivuletCLI {
                 try? await rivulet.shutdown()
                 throw error
             }
+        }
+
+        /// Prepares the database, checks its integrity, runs the gated migrations and boots, in the
+        /// order the run had them.
+        private func prepareStorage(_ rivulet: RivuletApplication, _ config: Config) async throws {
+            try await rivulet.storage.prepare()
+            // Verify integrity before migrations or any client request: serving a damaged file
+            // can turn a recoverable backup into a lost database. The check stays after
+            // `prepare()`: observed in testing, running it before the journal-mode change left
+            // the pooled connection locked, so the shutdown checkpoint failed.
+            try await rivulet.storage.quickCheck()
+            rivulet.application.logger.notice("Database integrity check passed")
+            if config.runMigrations {
+                try await rivulet.application.autoMigrate().get()
+            } else {
+                rivulet.application.logger.notice("RUN_MIGRATIONS=false: skipping migrations")
+            }
+            try await rivulet.application.asyncBoot()
+        }
+
+        /// Runs the server command and then the loop, in the order the run had them.
+        private func runServer(_ context: CommandContext, _ rivulet: RivuletApplication,
+            _ config: Config) async throws {
+            var serverContext = CommandContext(console: context.console, input: context.input)
+            serverContext.application = rivulet.application
+            let serveCommand = await rivulet.application.servers.asyncCommand
+
+            // The seams are built before the server command runs, so the signal handler the
+            // source installs is in place while the server starts; the event it joins is the
+            // one that command sets up, so the loop reads it after the command has returned.
+            // The command starts the server and returns, so the loop is what keeps the run
+            // alive: it runs to its end and the hook runs once after it, which is the rule
+            // `ServeWiringTests` pins — the jobs a tick had started run before the shutdown, as
+            // the reference holds it through `pool.Shutdown` in the stop branch.
+            let clock = SystemClock()
+            let pipeline = RefreshPipeline(storage: rivulet.storage, fetcher: rivulet.fetcher,
+                options: config.fetcher, nextCheck: NextCheckPolicy(), clock: clock)
+            let signalSource = ServerSignalSource(rivulet.application)
+            let wiring = ServeWiring(config: config, storage: rivulet.storage,
+                cadence: SystemCadence(signalSource: signalSource),
+                runner: pipeline, hook: ApplicationShutdownHook(rivulet: rivulet))
+
+            try await serveCommand.run(using: &serverContext)
+            try await wiring.run()
         }
 
         /// Fails fast on arguments Vapor's `ServeCommand` does not accept, before this command

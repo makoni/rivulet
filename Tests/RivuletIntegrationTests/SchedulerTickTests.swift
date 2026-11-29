@@ -192,36 +192,6 @@ import Testing
         }
     }
 
-    /// The expected job for a row, in the order the batch query scans the reference's `model.Job`.
-    private func job(_ feedID: Int, _ graph: (userID: Int, categoryID: Int), _ url: String)
-        -> RefreshJob {
-        RefreshJob(feedID: feedID, userID: graph.userID, feedURL: url)
-    }
-
-    private func seedGraph(_ storage: SQLiteStorage, username: String) async throws
-        -> (userID: Int, categoryID: Int) {
-        try await storage.withConnection { connection in
-            let userID = try await seedUser(connection, username: username)
-            let categoryID = try await seedCategory(connection, userID: userID, title: "Tech")
-            return (userID, categoryID)
-        }
-    }
-
-    private func seedRow(_ storage: SQLiteStorage, _ graph: (userID: Int, categoryID: Int),
-        url: String, nextCheckAt: Int, errorCount: Int = 0, disabled: Bool = false) async throws
-        -> Int {
-        try await storage.withConnection { connection in
-            let feedID = try await seedFeed(connection, userID: graph.userID,
-                categoryID: graph.categoryID, url: url)
-            try await sqlDatabase(connection).raw("""
-                UPDATE feeds SET next_check_at = \(bind: nextCheckAt),
-                    parsing_error_count = \(bind: errorCount), disabled = \(bind: disabled)
-                WHERE id = \(bind: feedID)
-                """).run()
-            return feedID
-        }
-    }
-
     private func storeValidators(_ storage: SQLiteStorage, feedID: Int, etag: String,
         lastModified: String) async throws {
         try await storage.withConnection { connection in
@@ -230,15 +200,6 @@ import Testing
             feed.lastModified = lastModified
             try await feed.update(on: connection)
         }
-    }
-
-    private func rss(_ entries: [(content: String, url: String)]) -> String {
-        var document = "<rss version=\"2.0\"><channel><title>T</title>"
-        for entry in entries {
-            document += "<item><title>E</title><link>\(entry.url)</link>"
-                + "<description>\(entry.content)</description></item>"
-        }
-        return document + "</channel></rss>"
     }
 
     private func answer(_ body: String) -> StubFeedServer.Behavior {
