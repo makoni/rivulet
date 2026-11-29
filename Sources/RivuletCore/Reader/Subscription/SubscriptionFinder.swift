@@ -93,6 +93,8 @@ public struct SubscriptionFinder: Sendable {
         var answers: [String] = []
         for base in bases {
             for path in Self.knownFeedPaths {
+                // A cancelled discovery sends no further probes.
+                if Task.isCancelled { return answers }
                 guard let fullURL = try? URLResolution.resolveToAbsolute(base: base, relative: path),
                     let request = try? builder.build(url: fullURL, userAgent: builder.options.userAgent),
                     let response = try? await fetcher.fetch(request.withoutRedirects()),

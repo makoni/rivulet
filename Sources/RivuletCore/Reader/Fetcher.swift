@@ -100,7 +100,8 @@ public actor Fetcher {
             }
 
             followed += 1
-            hop = FetchRequest(url: target.absoluteURL, headers: hop.headers, proxyURL: request.proxyURL)
+            hop = FetchRequest(url: target.absoluteURL, headers: hop.headers, proxyURL: request.proxyURL,
+                followsRedirects: request.followsRedirects)
         }
     }
 
