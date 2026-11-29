@@ -1275,6 +1275,30 @@ port has one value — the committed constant — so the pin reads it as data.
 | Commit and build date | `vcs.revision` — the first 8 characters when the value is at least 8, otherwise the whole value — and `vcs.time`, each with the fallback wording `Unknown (built outside VCS)` | none: SwiftPM carries no VCS build info, and Swift's compiler flag carries a name rather than a value, while the reference's value comes from a linker flag, so the build has nothing to stamp and no rule to read | Unported, so nothing to pin; the port's command has no commit or date half |
 | The version command | `-version` prints the version alone, and `-info` prints version, commit, build date, Go version, compiler, arch and OS | `rivulet version` prints `rivulet <version>` as one line, and there is no info command | The port's own wording, pinned by `CommandLineTests`; the reference's info command is not ported |
 
+## Entry search (stage 9)
+
+`WithSearchQuery` reads the search text with PostgreSQL's `websearch_to_tsquery`; this port reads the
+operators that function defines (issue #100), and the rest of the input stays text because every term
+is written as an FTS5 string.
+
+**Matching the reference.**
+
+| Case | Reference | Rivulet | Impact |
+| --- | --- | --- | --- |
+| `or` between two terms | an OR group, and OR binds tighter than the implicit AND, so `a b or c` reads `a AND (b OR c)` | the same | `EntrySearchExpressionTests`: `orLinksTermsIntoOneGroup` (in any case, keeping the case of the words), `orBindsTighterThanTheImplicitAnd`, `severalOrsJoinOneGroup`; the rows by `EntrySearchTests`: `anOrGroupMatchesEitherTermAndStaysRanked` |
+| `-` directly before a word or a quoted phrase | the term is negated | the same, and the phrase case is read through the quote toggle | `aDashBeforeATermNegatesIt`, `aNegatedTermExcludesTheEntriesContainingIt` |
+| An `or` at the start, at the end or beside another `or` | read as nothing | the same, as an `or` with nothing to link | `anOrWithNothingToLinkAndALoneDashAreIgnored` |
+| A `-` inside a word, double quotes, and the rest of the syntax (`AND`, `NOT`, `NEAR`, `*`) | text | text | `aDashInsideAWordIsPartOfTheWord`, `ftsSyntaxIsTreatedAsText` (its expectation is the operator reading, which is what changed for this issue) |
+
+**Known differences.**
+
+| Case | Reference | Rivulet | Impact |
+| --- | --- | --- | --- |
+| An `or` beside a negated term, for example `a -b or c` | linked like any other operand: `a & (!b \| c)` | ignored: a negated term is never part of an OR group, so the query reads `a AND c NOT b` | Rare input; the port's reading is stricter, never wider |
+| The tokenizer | PostgreSQL's dictionaries: stemming and stop words per language | the FTS5 tokenizer, which has neither | `cats` and `cat` are two tokens here, so the reference finds `cat` in an entry whose only form is `cats` and this port does not, which the pins read as the port's side |
+| A query with negated terms and no positive term, for example `-cat` | `websearch_to_tsquery` answers its own tsquery for such input | FTS5 cannot read a `MATCH` that is negation alone, so the port answers every entry that does not carry any of the terms, as the issue states, through a `NOT IN` subquery | The port's rule, pinned by `anExclusionOnlyQueryAnswersNoExpressionButAnExclusion` and `anExclusionOnlySearchAnswersEveryEntryWithoutTheTerm`; such a query is not ranked, since only a `MATCH` against the index ranks |
+| Ranking | `ts_rank` against the dictionary, with the recency term, appended after the requested sort | `bm25()` with the 2.5:1 weights, relevance first, no recency term, as the reference notes record | The row order can differ for the same document; the port pins its own order (`searchKeepsRelevanceAheadOfThePublicationDate`) |
+
 ## REST v1 api keys (stage 10)
 
 **Known differences.** The reference's behavior on this path is recorded in

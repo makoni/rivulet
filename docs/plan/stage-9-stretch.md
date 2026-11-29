@@ -32,31 +32,39 @@ Each item is one issue. The order below is the suggested order of work.
   `aControlByteInAHeaderValueEndsTheWholeRead`, `aByteAtOrAbove0x80InAHeaderValueIsPartOfTheValue`).
 - Issue 131 — `serve` runs the retention pass every `CLEANUP_FREQUENCY_HOURS`, and
   `rivulet cleanup` runs it once (`CadenceLoopTests`, `ServeWiringTests`, `CleanupCommandTests`).
+- Issue 100 — the search operators `websearch_to_tsquery` reads: `or` links two terms into one group,
+  binding tighter than the implicit AND, and a `-` directly before a word or a quoted phrase negates
+  the term (`EntrySearchExpressionTests`: `orLinksTermsIntoOneGroup`,
+  `orBindsTighterThanTheImplicitAnd`, `severalOrsJoinOneGroup`, `aDashBeforeATermNegatesIt`,
+  `aDashInsideAWordIsPartOfTheWord`, `anOrWithNothingToLinkAndALoneDashAreIgnored`,
+  `anExclusionOnlyQueryAnswersNoExpressionButAnExclusion`; the rows through `EntrySearchTests`:
+  `anOrGroupMatchesEitherTermAndStaysRanked`, `aNegatedTermExcludesTheEntriesContainingIt`,
+  `anExclusionOnlySearchAnswersEveryEntryWithoutTheTerm`). The saved-searches half of the issue is
+  not done: Miniflux 2.3.3 has no saved searches, so there is nothing to port.
 
 ## Features that can be finished and tested locally
 
 1. Issue 99 — media proxy: the four configuration variables Miniflux reads, and the URL rewrite.
-2. Issue 100 — search: query operators, and saved searches.
-3. Issue 101 — per-feed retention policies (a deliberate addition; Miniflux has none).
-4. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
-5. Issue 105 — scraper rules as CSS selectors; today `scraperRules` is read from OPML and not applied.
-6. Issue 106 — adaptive scheduling from the observed update frequency.
-7. Issue 125 — the multipart header-line read reports only a missing colon; Go also rejects a colon at
+2. Issue 101 — per-feed retention policies (a deliberate addition; Miniflux has none).
+3. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
+4. Issue 105 — scraper rules as CSS selectors; today `scraperRules` is read from OPML and not applied.
+5. Issue 106 — adaptive scheduling from the observed update frequency.
+6. Issue 125 — the multipart header-line read reports only a missing colon; Go also rejects a colon at
    position 0 and a line of two bytes or fewer.
 
 ## Features whose final check needs an outside service
 
 The behaviour is tested against stub servers; a round trip with the real service is a manual check.
 
-8. Issue 107 — five integration providers.
-9. Issue 108 — OIDC authentication.
-10. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
+7. Issue 107 — five integration providers.
+8. Issue 108 — OIDC authentication.
+9. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
     the commands.
 
 ## Release
 
-11. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
+10. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
     which runs an integration and waits for issue 107 (see stage 10).
-12. Issue 111 — versioned migrations, starting with the first release.
-13. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-14. Issue 130 — the release checklist: the manual client, build and deployment checks.
+11. Issue 111 — versioned migrations, starting with the first release.
+12. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+13. Issue 130 — the release checklist: the manual client, build and deployment checks.

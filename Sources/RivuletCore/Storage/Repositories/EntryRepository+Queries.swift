@@ -116,6 +116,10 @@ extension EntryRepository {
         case none
         /// A MATCH expression built from the user's terms.
         case matching(String)
+        /// A query of negated terms with no positive term: every entry that does
+        /// not contain any of them, read as a subquery because FTS5 has no unary
+        /// NOT. It joins no FTS relation and is not ranked.
+        case excluding(String)
         /// The input contains no searchable term (for example only quotes).
         case noTerms
 
@@ -127,6 +131,8 @@ extension EntryRepository {
             }
             if let expression = EntryQuery.ftsExpression(for: text) {
                 self = .matching(expression)
+            } else if let exclusion = EntryQuery.ftsExclusion(for: text) {
+                self = .excluding(exclusion)
             } else {
                 self = .noTerms
             }
@@ -166,6 +172,12 @@ extension EntryRepository {
             break
         case .matching(let expression):
             conditions.append("entries_fts MATCH \(bind: expression)")
+        case .excluding(let expression):
+            // FTS5 has no unary NOT, so an exclusion-only query reads as "every
+            // entry that does not contain any of these": no join, no ranking.
+            conditions.append(
+                "e.id NOT IN (SELECT rowid FROM entries_fts WHERE entries_fts MATCH \(bind: expression))"
+            )
         case .noTerms:
             // Match nothing instead of silently dropping the filter.
             conditions.append("1 = 0")
