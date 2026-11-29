@@ -302,6 +302,43 @@ import Testing
         #expect(errorOff.scheduler.parsingErrorLimit == 0,
             "POLLING_PARSING_ERROR_LIMIT=0 is off, not an error")
     }
+
+    // MARK: - Cleanup values
+
+    @Test func cleanupValuesComeFromTheEnvironment() throws {
+        let defaults = try Config.load(environment: environment())
+        #expect(defaults.cleanup.frequency == .seconds(24 * 3600))
+        #expect(defaults.cleanup.retention == RetentionPolicy(
+            readEntryAgeDays: 60, unreadEntryAgeDays: 180, batchSize: 10_000))
+
+        let loaded = try Config.load(environment: environment([
+            "CLEANUP_FREQUENCY_HOURS": "6",
+            "CLEANUP_ARCHIVE_READ_DAYS": "30",
+            "CLEANUP_ARCHIVE_UNREAD_DAYS": "90",
+            "CLEANUP_ARCHIVE_BATCH_SIZE": "500",
+        ]))
+        #expect(loaded.cleanup.frequency == .seconds(6 * 3600))
+        #expect(loaded.cleanup.retention == RetentionPolicy(
+            readEntryAgeDays: 30, unreadEntryAgeDays: 90, batchSize: 500))
+    }
+
+    @Test func theCleanupMinimumsAreTheReferenceValidators() throws {
+        // Two of the four have an upstream validator; the two day values have none, so a
+        // negative day is stored as read (see the negative test below).
+        for value in ["CLEANUP_FREQUENCY_HOURS", "CLEANUP_ARCHIVE_BATCH_SIZE"] {
+            let payload = configError(from: environment([value: "0"]))?.invalidValuePayload
+            #expect(payload?.name == value, "expected \(value)=0 to be rejected")
+            #expect(payload?.reason.contains("at least 1") == true, "\(payload?.reason)")
+        }
+    }
+
+    @Test func negativeCleanupDaysAreAccepted() throws {
+        // Upstream has no validator for the day options, and the retention pass skips a
+        // status whose age is negative.
+        let config = try Config.load(environment: environment(["CLEANUP_ARCHIVE_READ_DAYS": "-1"]))
+        #expect(config.cleanup.retention.readEntryAgeDays == -1,
+            "CLEANUP_ARCHIVE_READ_DAYS=-1 is read as a negative age, not an error")
+    }
 }
 
 /// The `.invalidValue` payload when this error is that case (`nil` otherwise).

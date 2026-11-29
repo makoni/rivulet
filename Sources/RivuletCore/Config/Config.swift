@@ -45,6 +45,10 @@ public struct Config: Sendable, Equatable {
     /// reference reads them through `config.Opts`.
     public let scheduler: SchedulerOptions
 
+    /// The values `serve` runs the retention pass with (`CLEANUP_*`), as the reference reads
+    /// them through `config.Opts`.
+    public let cleanup: CleanupOptions
+
     /// Creates a configuration value.
     public init(
         listenAddress: ListenAddress,
@@ -54,7 +58,8 @@ public struct Config: Sendable, Equatable {
         logFormat: LogFormat,
         runMigrations: Bool,
         fetcher: FetcherOptions = FetcherOptions.defaults,
-        scheduler: SchedulerOptions = SchedulerOptions.defaults
+        scheduler: SchedulerOptions = SchedulerOptions.defaults,
+        cleanup: CleanupOptions = CleanupOptions.defaults
     ) {
         self.listenAddress = listenAddress
         self.baseURL = baseURL
@@ -64,6 +69,7 @@ public struct Config: Sendable, Equatable {
         self.runMigrations = runMigrations
         self.fetcher = fetcher
         self.scheduler = scheduler
+        self.cleanup = cleanup
     }
 
     /// Loads the configuration from an environment dictionary.
@@ -98,7 +104,8 @@ public struct Config: Sendable, Equatable {
                 fallback: true
             ),
             fetcher: try FetcherOptions.load(environment: environment),
-            scheduler: try parseSchedulerOptions(environment: environment)
+            scheduler: try parseSchedulerOptions(environment: environment),
+            cleanup: try parseCleanupOptions(environment: environment)
         )
     }
 
@@ -123,6 +130,25 @@ public struct Config: Sendable, Equatable {
             limitPerHost: try parseInteger(variable: "POLLING_LIMIT_PER_HOST",
                 rawValue: environment["POLLING_LIMIT_PER_HOST"], fallback: 0, minimum: 0)
         )
+    }
+
+    /// The cleanup values, with the upstream defaults and the upstream validators: hours and the
+    /// batch size require at least one, while the two day options have no validator upstream, so a
+    /// negative age is read as it is and the retention pass skips that status.
+    private static func parseCleanupOptions(
+        environment: [String: String]
+    ) throws -> CleanupOptions {
+        let hours = try parseInteger(variable: "CLEANUP_FREQUENCY_HOURS",
+            rawValue: environment["CLEANUP_FREQUENCY_HOURS"], fallback: 24, minimum: 1)
+        let readDays = try parseInteger(variable: "CLEANUP_ARCHIVE_READ_DAYS",
+            rawValue: environment["CLEANUP_ARCHIVE_READ_DAYS"], fallback: 60, minimum: Int.min)
+        let unreadDays = try parseInteger(variable: "CLEANUP_ARCHIVE_UNREAD_DAYS",
+            rawValue: environment["CLEANUP_ARCHIVE_UNREAD_DAYS"], fallback: 180, minimum: Int.min)
+        let batchSize = try parseInteger(variable: "CLEANUP_ARCHIVE_BATCH_SIZE",
+            rawValue: environment["CLEANUP_ARCHIVE_BATCH_SIZE"], fallback: 10_000, minimum: 1)
+        return CleanupOptions(frequency: .seconds(hours * 3600),
+            retention: RetentionPolicy(readEntryAgeDays: readDays,
+                unreadEntryAgeDays: unreadDays, batchSize: batchSize))
     }
 
     // MARK: - Parsing helpers

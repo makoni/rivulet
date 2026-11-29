@@ -77,6 +77,10 @@ Configuration is read from environment variables. Only `DATABASE_URL` is require
 | `WORKER_POOL_SIZE` | `16` | Concurrent feed refreshes |
 | `POLLING_PARSING_ERROR_LIMIT` | `3` | Errors after which a feed stops being polled (`0` = no limit) |
 | `POLLING_LIMIT_PER_HOST` | `0` | Feeds from one host picked per batch (`0` = no limit) |
+| `CLEANUP_FREQUENCY_HOURS` | `24` | Hours between retention passes |
+| `CLEANUP_ARCHIVE_READ_DAYS` | `60` | Read entries older than this are archived (negative = never) |
+| `CLEANUP_ARCHIVE_UNREAD_DAYS` | `180` | Unread entries older than this are archived (negative = never) |
+| `CLEANUP_ARCHIVE_BATCH_SIZE` | `10000` | Entries archived per status per pass |
 | `HTTP_CLIENT_TIMEOUT` | `20` | Fetch timeout, in seconds |
 | `HTTP_CLIENT_MAX_BODY_SIZE` | `15` | Largest feed body, in MiB |
 | `HTTP_CLIENT_USER_AGENT` | Rivulet's own | User-Agent sent with fetches |
