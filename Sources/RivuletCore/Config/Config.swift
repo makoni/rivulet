@@ -49,6 +49,10 @@ public struct Config: Sendable, Equatable {
     /// them through `config.Opts`.
     public let cleanup: CleanupOptions
 
+    /// The scheduling policy the refresh path stamps the next check with (`POLLING_SCHEDULER` and
+    /// `SCHEDULER_*`), as the reference reads them through `config.Opts`.
+    public let nextCheck: NextCheckPolicy
+
     /// Creates a configuration value.
     public init(
         listenAddress: ListenAddress,
@@ -59,7 +63,8 @@ public struct Config: Sendable, Equatable {
         runMigrations: Bool,
         fetcher: FetcherOptions = FetcherOptions.defaults,
         scheduler: SchedulerOptions = SchedulerOptions.defaults,
-        cleanup: CleanupOptions = CleanupOptions.defaults
+        cleanup: CleanupOptions = CleanupOptions.defaults,
+        nextCheck: NextCheckPolicy = NextCheckPolicy()
     ) {
         self.listenAddress = listenAddress
         self.baseURL = baseURL
@@ -70,6 +75,7 @@ public struct Config: Sendable, Equatable {
         self.fetcher = fetcher
         self.scheduler = scheduler
         self.cleanup = cleanup
+        self.nextCheck = nextCheck
     }
 
     /// Loads the configuration from an environment dictionary.
@@ -105,7 +111,8 @@ public struct Config: Sendable, Equatable {
             ),
             fetcher: try FetcherOptions.load(environment: environment),
             scheduler: try parseSchedulerOptions(environment: environment),
-            cleanup: try parseCleanupOptions(environment: environment)
+            cleanup: try parseCleanupOptions(environment: environment),
+            nextCheck: try parseNextCheckPolicy(environment: environment)
         )
     }
 
@@ -149,6 +156,40 @@ public struct Config: Sendable, Equatable {
         return CleanupOptions(frequency: .seconds(hours * 3600),
             retention: RetentionPolicy(readEntryAgeDays: readDays,
                 unreadEntryAgeDays: unreadDays, batchSize: batchSize))
+    }
+
+    /// The scheduling policy, with the upstream defaults and the upstream validators: the mode is
+    /// a choice, and each of the five numbers is read as positive — the four intervals as minutes,
+    /// the factor as a plain count — so zero is rejected for all of them.
+    private static func parseNextCheckPolicy(
+        environment: [String: String]
+    ) throws -> NextCheckPolicy {
+        NextCheckPolicy(
+            mode: try parseEnum(NextCheckPolicy.Mode.self,
+                variable: "POLLING_SCHEDULER",
+                value: environment["POLLING_SCHEDULER"],
+                fallback: .roundRobin),
+            roundRobinMinIntervalMinutes: try parseInteger(
+                variable: "SCHEDULER_ROUND_ROBIN_MIN_INTERVAL",
+                rawValue: environment["SCHEDULER_ROUND_ROBIN_MIN_INTERVAL"],
+                fallback: NextCheckPolicy.defaultRoundRobinMinIntervalMinutes, minimum: 1),
+            roundRobinMaxIntervalMinutes: try parseInteger(
+                variable: "SCHEDULER_ROUND_ROBIN_MAX_INTERVAL",
+                rawValue: environment["SCHEDULER_ROUND_ROBIN_MAX_INTERVAL"],
+                fallback: NextCheckPolicy.defaultRoundRobinMaxIntervalMinutes, minimum: 1),
+            entryFrequencyMinIntervalMinutes: try parseInteger(
+                variable: "SCHEDULER_ENTRY_FREQUENCY_MIN_INTERVAL",
+                rawValue: environment["SCHEDULER_ENTRY_FREQUENCY_MIN_INTERVAL"],
+                fallback: NextCheckPolicy.defaultEntryFrequencyMinIntervalMinutes, minimum: 1),
+            entryFrequencyMaxIntervalMinutes: try parseInteger(
+                variable: "SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL",
+                rawValue: environment["SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL"],
+                fallback: NextCheckPolicy.defaultEntryFrequencyMaxIntervalMinutes, minimum: 1),
+            entryFrequencyFactor: try parseInteger(
+                variable: "SCHEDULER_ENTRY_FREQUENCY_FACTOR",
+                rawValue: environment["SCHEDULER_ENTRY_FREQUENCY_FACTOR"],
+                fallback: NextCheckPolicy.defaultEntryFrequencyFactor, minimum: 1)
+        )
     }
 
     // MARK: - Parsing helpers

@@ -339,6 +339,50 @@ import Testing
         #expect(config.cleanup.retention.readEntryAgeDays == -1,
             "CLEANUP_ARCHIVE_READ_DAYS=-1 is read as a negative age, not an error")
     }
+
+    // MARK: - Next-check policy values
+
+    @Test func nextCheckPolicyDefaultsAreTheReferenceValues() throws {
+        let config = try Config.load(environment: environment())
+        #expect(config.nextCheck == NextCheckPolicy(),
+            "the policy is the reference's default: mode round_robin, 60 and 1440, 5 and 1440, factor 1")
+    }
+
+    @Test func nextCheckPolicyValuesComeFromTheEnvironment() throws {
+        let loaded = try Config.load(environment: environment([
+            "POLLING_SCHEDULER": "entry_frequency",
+            "SCHEDULER_ROUND_ROBIN_MIN_INTERVAL": "30",
+            "SCHEDULER_ROUND_ROBIN_MAX_INTERVAL": "600",
+            "SCHEDULER_ENTRY_FREQUENCY_MIN_INTERVAL": "10",
+            "SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL": "720",
+            "SCHEDULER_ENTRY_FREQUENCY_FACTOR": "2",
+        ]))
+        #expect(loaded.nextCheck == NextCheckPolicy(mode: .entryFrequency,
+            roundRobinMinIntervalMinutes: 30, roundRobinMaxIntervalMinutes: 600,
+            entryFrequencyMinIntervalMinutes: 10, entryFrequencyMaxIntervalMinutes: 720,
+            entryFrequencyFactor: 2))
+    }
+
+    @Test func invalidPollingSchedulerFails() {
+        // Upstream validates this one as a choice (`validateChoices`), so it is an error
+        // rather than a fallback, like `LOG_LEVEL`.
+        let payload = configError(from: environment(["POLLING_SCHEDULER": "bogus"]))?.invalidValuePayload
+        #expect(payload?.name == "POLLING_SCHEDULER")
+        #expect(payload?.value == "bogus")
+        #expect(payload?.reason.contains("round_robin") == true, "\(payload?.reason)")
+    }
+
+    @Test func theNextCheckMinimumsAreTheReferenceValidators() throws {
+        // All six values have an upstream validator, and the five numeric ones require at
+        // least one, like the other positive-number options.
+        for value in ["SCHEDULER_ROUND_ROBIN_MIN_INTERVAL", "SCHEDULER_ROUND_ROBIN_MAX_INTERVAL",
+                      "SCHEDULER_ENTRY_FREQUENCY_MIN_INTERVAL", "SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL",
+                      "SCHEDULER_ENTRY_FREQUENCY_FACTOR"] {
+            let payload = configError(from: environment([value: "0"]))?.invalidValuePayload
+            #expect(payload?.name == value, "expected \(value)=0 to be rejected")
+            #expect(payload?.reason.contains("at least 1") == true, "\(payload?.reason)")
+        }
+    }
 }
 
 /// The `.invalidValue` payload when this error is that case (`nil` otherwise).

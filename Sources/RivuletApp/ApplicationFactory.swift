@@ -40,7 +40,7 @@ public enum ApplicationFactory {
             finder: SubscriptionFinder(fetcher: fetcher, options: config.fetcher))
         RestV1Routes.register(on: application, storage: storage, hasher: BcryptHasher(),
             runner: runner ?? RefreshPipeline(storage: storage, fetcher: fetcher,
-                options: config.fetcher, nextCheck: NextCheckPolicy(), clock: SystemClock()))
+                options: config.fetcher, nextCheck: config.nextCheck, clock: SystemClock()))
         return RivuletApplication(application: application, storage: storage, fetcher: fetcher)
     }
 }

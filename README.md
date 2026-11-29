@@ -79,6 +79,12 @@ Configuration is read from environment variables. Only `DATABASE_URL` is require
 | `WORKER_POOL_SIZE` | `16` | Concurrent feed refreshes |
 | `POLLING_PARSING_ERROR_LIMIT` | `3` | Errors after which a feed stops being polled (`0` = no limit) |
 | `POLLING_LIMIT_PER_HOST` | `0` | Feeds from one host picked per batch (`0` = no limit) |
+| `POLLING_SCHEDULER` | `round_robin` | `round_robin`, or `entry_frequency` to poll busy feeds more often |
+| `SCHEDULER_ROUND_ROBIN_MIN_INTERVAL` | `60` | Minutes between checks of a feed (round robin) |
+| `SCHEDULER_ROUND_ROBIN_MAX_INTERVAL` | `1440` | Longest interval when a feed asks for a delay (round robin) |
+| `SCHEDULER_ENTRY_FREQUENCY_MIN_INTERVAL` | `5` | Shortest interval (entry frequency) |
+| `SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL` | `1440` | Longest interval, also used for feeds with no recent entries (entry frequency) |
+| `SCHEDULER_ENTRY_FREQUENCY_FACTOR` | `1` | Multiplies the weekly entry count (entry frequency) |
 | `CLEANUP_FREQUENCY_HOURS` | `24` | Hours between retention passes |
 | `CLEANUP_ARCHIVE_READ_DAYS` | `60` | Read entries older than this are archived (negative = never) |
 | `CLEANUP_ARCHIVE_UNREAD_DAYS` | `180` | Unread entries older than this are archived (negative = never) |
