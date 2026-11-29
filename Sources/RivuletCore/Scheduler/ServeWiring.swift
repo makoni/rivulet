@@ -1,7 +1,7 @@
 // Ported from Miniflux internal/cli/daemon.go `startDaemon` (Apache-2.0); adapted for Swift/SQLite.
 
 /// What `serve` runs: the cadence loop built from the values the environment gives, run to its end,
-/// and the shutdown hook once after it returns.
+/// the retention pass the loop runs between ticks, and the shutdown hook once after it returns.
 ///
 /// The reference builds the pool and the scheduler from `config.Opts` in `startDaemon`
 /// (`internal/cli/daemon.go` at commit `c4d54f87`), starts the scheduler goroutine, and shuts the
@@ -26,12 +26,16 @@ public actor ServeWiring {
     /// which is what the pins read as the environment reaching the loop. - storage: The storage the
     /// batch is read from. - cadence: The seam the loop waits through. - runner: The seam each job
     /// of a tick runs through. - hook: The shutdown the wiring runs once after the loop returns.
+    /// - clock: The clock the tick and the cleanup check read, which is the process clock when the
+    /// caller does not name one.
     public init(config: Config, storage: SQLiteStorage, cadence: any Cadence,
-        runner: any JobRunner, hook: any ShutdownHook) {
-        let clock = SystemClock()
+        runner: any JobRunner, hook: any ShutdownHook, clock: any Clock = SystemClock()) {
         let scheduler = Scheduler(storage: storage, clock: clock, options: config.scheduler, runner: runner)
         loop = CadenceLoop(scheduler: scheduler, cadence: cadence,
-            interval: config.scheduler.pollingFrequency)
+            interval: config.scheduler.pollingFrequency,
+            cleanup: CleanupStep(frequency: config.cleanup.frequency, clock: clock) { now in
+                try await Retention(policy: config.cleanup.retention).run(on: storage, now: now)
+            })
         self.hook = hook
     }
 

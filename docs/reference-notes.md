@@ -37,8 +37,9 @@ Source: `internal/http/server/routes.go`, `internal/http/server/healthcheck.go`.
   fails is logged and the goroutine goes on; there is no rule that stops it, so whether the
   loop runs again is the port's own, recorded in `docs/parity.md`.
 - The same file runs a second ticker for the cleanup tasks on `CLEANUP_FREQUENCY` (default
-  24 h). This port has no loop for it: retention is pinned as storage rules by
-  `RetentionTests`, and nothing runs it on a cadence.
+  24 h). This port has no ticker: the cadence loop runs the pass once its frequency has passed,
+  which `docs/parity.md` records; retention itself is pinned as storage rules by `RetentionTests`,
+  and the cadence of the pass by `CadenceLoopTests`.
 - Batch selection: `internal/storage/batch.go` — next_check_at < now() AND parsing_error_count <
   limit AND disabled IS false ORDER BY next_check_at ASC LIMIT BATCH_SIZE (default 100); optional
   per-host limit (`POLLING_LIMIT_PER_HOST`, default 0 = off). Both zeros are switches: the error

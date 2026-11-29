@@ -578,9 +578,15 @@ seam, because `docs/testing.md` forbids a test that waits, so the real implement
 not pinned either and lands with the process-level harness, where the wiring that starts the loop
 for `serve` and the signal that asks it to stop are read.
 
-The reference runs a second ticker for the cleanup tasks (`cleanupScheduler`), which this port has
-no loop for: retention is pinned as storage rules by `RetentionTests`, and nothing runs it on a
-cadence here.
+The reference runs a second ticker for the cleanup tasks (`cleanupScheduler`), on a goroutine of its
+own, so a pass can run while a refresh batch is running. The port has no ticker: `CadenceLoop` checks
+after each tick whether `config.cleanup.frequency` has passed since the last pass, or since the loop
+started, so the first pass is one frequency after the loop started, as with the reference's ticker,
+a pass never overlaps a tick, and a pass runs at the polling granularity rather than on its own clock — it can land at a tick boundary
+later than the reference's ticker would put it, and a pass that fails is reported and the loop goes
+on, which is the reference's `slog.Error` before the next firing. Retention itself
+stays pinned as storage rules by `RetentionTests`; `CadenceLoopTests` pin the cadence of the pass and
+`ServeWiringTests` pin that the wiring builds the step from the values the environment names.
 
 ### The serve wiring and the signal path
 
@@ -618,6 +624,8 @@ validators: the three read as a positive number require at least one, while the 
 zero because for them zero is off, and `POLLING_FREQUENCY` is the reference's minute type.
 - A job that fails does not stop the rest, which is the worker's rule, and the migrations run when
 `RUN_MIGRATIONS` is on, as the reference CLI runs them before dispatching a command.
+- `rivulet cleanup` is the port of the reference's `-run-cleanup-tasks` flag, and it runs only the
+  archive step, because this port has no web sessions to remove.
 
 **What differs.**
 

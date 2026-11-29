@@ -27,7 +27,8 @@ A small, single-binary RSS/Atom reader for a personal server:
 - **Feed aggregation** — scheduled fetching with conditional requests (ETag / Last-Modified), RSS /
   Atom / RDF / JSON Feed parsing, HTML sanitization, feed icons.
 - **SQLite storage** — one database file in WAL mode with FTS5 full-text search, backups and
-  vacuum (the retention pass exists but is not scheduled yet, issue #131). No external database service.
+  vacuum (the retention pass runs on the cadence `serve` sets with `CLEANUP_FREQUENCY_HOURS`). No
+  external database service.
 - **Client APIs** — Google Reader API (`/accounts/ClientLogin`, `/reader/api/0`), Fever API
   (`/fever`) and the subset of the Miniflux REST v1 API (`/v1`) that Capy Reader uses, so existing
   native clients can connect. The acceptance clients are NetNewsWire, FeedFlow, NewsFlash, Reeder
@@ -46,6 +47,7 @@ A small, single-binary RSS/Atom reader for a personal server:
 | `rivulet migrate` | Creates or updates the SQLite schema |
 | `rivulet version` | Prints the version |
 | `rivulet refresh` | Refreshes the feeds that are due once, then exits |
+| `rivulet cleanup` | Runs the retention pass once (archives old entries per `CLEANUP_ARCHIVE_*`), then exits |
 | `rivulet status` | Shows each feed's last fetch, errors and next check, plus totals; `--json` for machine-readable output |
 | `rivulet create-admin` | Creates the admin account (and its default category) |
 | `rivulet integration-credentials` | Sets the account's Fever and Google Reader login pairs |
@@ -77,6 +79,10 @@ Configuration is read from environment variables. Only `DATABASE_URL` is require
 | `WORKER_POOL_SIZE` | `16` | Concurrent feed refreshes |
 | `POLLING_PARSING_ERROR_LIMIT` | `3` | Errors after which a feed stops being polled (`0` = no limit) |
 | `POLLING_LIMIT_PER_HOST` | `0` | Feeds from one host picked per batch (`0` = no limit) |
+| `CLEANUP_FREQUENCY_HOURS` | `24` | Hours between retention passes |
+| `CLEANUP_ARCHIVE_READ_DAYS` | `60` | Read entries older than this are archived (negative = never) |
+| `CLEANUP_ARCHIVE_UNREAD_DAYS` | `180` | Unread entries older than this are archived (negative = never) |
+| `CLEANUP_ARCHIVE_BATCH_SIZE` | `10000` | Entries archived per status per pass |
 | `HTTP_CLIENT_TIMEOUT` | `20` | Fetch timeout, in seconds |
 | `HTTP_CLIENT_MAX_BODY_SIZE` | `15` | Largest feed body, in MiB |
 | `HTTP_CLIENT_USER_AGENT` | Rivulet's own | User-Agent sent with fetches |

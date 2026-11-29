@@ -19,9 +19,12 @@ import Testing
 /// with; that there is one read per wait and no extra read; that each read answers the instant the
 /// clock gives at that read, not one instant captured at the start; that a failing read is reported
 /// and the loop runs again; that an empty read reports nothing and the loop runs again; that the
-/// loop reads nothing after the seam answers that it stops; and that every job of a tick runs
+/// loop reads nothing after the seam answers that it stops; that every job of a tick runs
 /// before the next read, which is the port's shape, because the reference pushes the batch to a
-/// channel without awaiting it.
+/// channel without awaiting it; that the cleanup pass runs only once the frequency has passed since
+/// the last pass or since the loop started, after the tick of that iteration; and that a failing
+/// pass is reported and the loop goes on, which is the reference's `slog.Error` before the next
+/// firing.
 ///
 /// What these pins cannot fail on: that any time passes — the seam stands in for a sleep, so a pin
 /// can read the interval as the value handed to the seam and nothing about a real interval; the
@@ -31,8 +34,10 @@ import Testing
 /// port's choice; the names the pins read the calls by, which the test writes; that the reference
 /// has no stop rule at all — its ticker goroutine runs until the process exits — so these pins read
 /// only that the loop obeys the seam's answer, and the stop seam itself is the port's own rule
-/// recorded in `docs/parity.md`; the reference's second ticker for the cleanup tasks, which this
-/// port has no loop for and which `RetentionTests` pin as storage rules; the pool cap, which no
+/// recorded in `docs/parity.md`; that the reference's cleanup ticker is its own goroutine and the
+/// port runs the pass inside the cadence loop, which `docs/parity.md` records, so the pins read the
+/// pass through the injected closure rather than through the storage rules `RetentionTests` pin; the
+/// pool cap, which no
 /// test can assert without a timed wait; the real seam implementation, which sleeps and cannot be
 /// observed without one, so it lands with the process harness; the wiring that starts the loop for
 /// `serve` and the signal that asks it to stop, which the process-level suite pins; and the
@@ -239,6 +244,66 @@ import Testing
         }
     }
 
+    @Test func theCleanupRunsOnceTheFrequencyHasPassedAndNotBefore() async throws {
+        try await withMigratedStorage { _, storage in
+            let recorder = Recorder()
+            // The cleanup clock is its own instance, so the instants the pins read are the answers
+            // the step asked for, not the scheduler's reads. Four answers: the one the loop takes
+            // when it starts, then one per iteration, so the pin runs three iterations and the pass
+            // is due at the instant that completes the frequency, not at the one before it.
+            let cleanupClock = SequenceClock(instants: [start, start + 1800, start + 3600, start + 5400])
+            let step = CleanupStep(frequency: Duration.seconds(3600), clock: cleanupClock) { now in
+                recorder.record(.cleanup(now))
+                return (read: 1, unread: 0)
+            }
+
+            let (loop, _) = makeLoop(storage: storage, iterations: 3, recorder: recorder, cleanup: step)
+            let reports = try await loop.run()
+
+            // The pass ran once, against the instant that completed the frequency, and after the
+            // tick of that iteration. A check that read `>` instead of `>=` moved the pass to the
+            // following iteration, and a check that used the interval instead of the frequency ran
+            // it on the first iteration.
+            #expect(recorder.all() == [
+                .wait(intervalSeconds), .read(start + intervalSeconds),
+                .wait(intervalSeconds), .read(start + 2 * intervalSeconds), .cleanup(start + 3600),
+                .wait(intervalSeconds), .read(start + 3 * intervalSeconds),
+                .stop(intervalSeconds),
+            ], "the pass ran after the tick of the iteration that completed the frequency: \(recorder.all())")
+
+            #expect(reports.count == 3, "the reports the loop answered: \(reports)")
+            #expect(reports.allSatisfy { $0.readFailure == nil && $0.cleanupFailure == nil })
+            let passed = try #require(reports[1].cleanup,
+                "the report of the iteration the pass ran in: \(reports)")
+            #expect(passed.read == 1 && passed.unread == 0, "the counts the pass answered with: \(passed)")
+            #expect(reports[0].cleanup == nil && reports[2].cleanup == nil,
+                "the other iterations read the clock and ran nothing: \(reports)")
+        }
+    }
+
+    @Test func aFailingCleanupIsReportedAndTheLoopGoesOn() async throws {
+        try await withMigratedStorage { _, storage in
+            let recorder = Recorder()
+            // Both iterations are past the frequency, so both fail; a loop that stopped on the first
+            // failure answered one report and recorded one call.
+            let cleanupClock = SequenceClock(instants: [start, start + 3600, start + 7200])
+            let step = CleanupStep(frequency: Duration.seconds(3600), clock: cleanupClock) { now in
+                recorder.record(.cleanup(now))
+                throw CleanupPinFailure.passFailed
+            }
+
+            let (loop, _) = makeLoop(storage: storage, iterations: 2, recorder: recorder, cleanup: step)
+            let reports = try await loop.run()
+
+            #expect(reports.count == 2, "the loop went on after the failing pass: \(reports)")
+            #expect(reports.allSatisfy {
+                $0.cleanupFailure as? CleanupPinFailure == CleanupPinFailure.passFailed
+            }, "the failures the reports carry: \(reports)")
+            #expect(cleanupCalls(ArraySlice(recorder.all())) == [start + 3600, start + 7200],
+                "the instants the two failing passes ran against: \(recorder.all())")
+        }
+    }
+
     // MARK: - Setup
 
     private enum Event: Equatable, Sendable {
@@ -246,11 +311,23 @@ import Testing
         case stop(Int)
         case read(Int)
         case job(String)
+        case cleanup(Int)
+    }
+
+    enum CleanupPinFailure: Error, Equatable {
+        case passFailed
     }
 
     private func jobURLs(_ calls: ArraySlice<Event>) -> [String] {
         calls.compactMap { event in
             if case .job(let url) = event { return url }
+            return nil
+        }
+    }
+
+    private func cleanupCalls(_ calls: ArraySlice<Event>) -> [Int] {
+        calls.compactMap { event in
+            if case .cleanup(let instant) = event { return instant }
             return nil
         }
     }
@@ -271,6 +348,24 @@ import Testing
 
         func all() -> [Event] {
             calls
+        }
+    }
+
+    /// Answers the instants the pin names in turn, repeating the last one, so a pin can read which
+    /// instant the cleanup check was made against. It records nothing itself: the pins read the check
+    /// through the pass the step ran, so the cleanup clock stays apart from the clock the scheduler
+    /// reads and the two counts do not mix.
+    private final class SequenceClock: Clock, @unchecked Sendable {
+        private let instants: [Int]
+        private var answers = 0
+
+        init(instants: [Int]) {
+            self.instants = instants
+        }
+
+        func now() -> Int {
+            defer { answers += 1 }
+            return instants[min(answers, instants.count - 1)]
         }
     }
 
@@ -333,13 +428,14 @@ import Testing
         }
     }
 
-    private func makeLoop(storage: SQLiteStorage, iterations: Int) -> (CadenceLoop, Recorder) {
-        let recorder = Recorder()
+    private func makeLoop(storage: SQLiteStorage, iterations: Int, recorder: Recorder = Recorder(),
+        cleanup: CleanupStep? = nil) -> (CadenceLoop, Recorder) {
         let clock = RecordingClock(start: start, recorder: recorder)
         let cadence = RecordingCadence(clock: clock, recorder: recorder, iterations: iterations)
         let scheduler = Scheduler(storage: storage, clock: clock, options: SchedulerOptions.defaults,
             runner: RecordingRunner(recorder: recorder))
-        return (CadenceLoop(scheduler: scheduler, cadence: cadence, interval: interval), recorder)
+        return (CadenceLoop(scheduler: scheduler, cadence: cadence, interval: interval, cleanup: cleanup),
+            recorder)
     }
 
     private func seedRow(_ storage: SQLiteStorage, _ graph: (userID: Int, categoryID: Int),

@@ -37,7 +37,7 @@ Sources/
 │   ├── Storage/            # Fluent models, repositories and raw SQLKit queries
 │   ├── Reader/             # fetcher (+ address resolver seam and address policy), parser, dates,
 │   │                       # charset, sanitizer, OPML, the icon finder, the subscription scan
-│   ├── Scheduler/          # refresh loop (retention is a storage-layer job, not yet scheduled)
+│   ├── Scheduler/          # refresh loop plus the retention pass it runs on the cleanup frequency
 │   ├── Integration/        # the Fever api_key derivation and the Google Reader contract rules —
 │   │                       # the item-id forms, the stream branches, the tag read, the `ts` rule
 │   └── Validation/         # user-name, password and duplicate-name rules, in the reference's order
@@ -125,7 +125,8 @@ non-zero exit status — everything else lives in `RivuletApp`.
   all, and a hit ends the command with nothing written; the command prints the value it stored.
   Migrations run when the flag is on, as the other commands have them gated.
 - The rest: `create-api-key` (a REST v1 key), the feed commands `add`, `remove` and `list`, the OPML
-  commands `import` and `export`, and the maintenance commands `backup` and `vacuum`. The README has
+  commands `import` and `export`, and the maintenance commands `backup`, `vacuum` and `cleanup` (the
+  retention pass once with the `CLEANUP_ARCHIVE_*` values, then exit). The README has
   the full table.
 
 `--help` lists every command and, like `version`, works without configuration.
@@ -210,8 +211,8 @@ validated before the fallback (an empty value is an error, like upstream); boole
   is `docs/backup-restore.md`.
 - Retention is a driver (`Retention.run` over `RetentionPolicy`), not a timer: it mirrors the
   reference's two `ArchiveEntries` passes, one transaction each, with the reference guards and
-  defaults. Nothing schedules it yet — `serve` runs only the refresh loop (issue 131); per-feed
-  policies are not MVP.
+  defaults. `serve` schedules it through the cadence loop's cleanup step, which runs it once the
+  configured frequency has passed; per-feed policies are not MVP.
 - `Seeding` builds deterministic feed/entry corpora in one transaction (recursive CTE) for
   benchmarks and the opt-in heavy suite.
 
