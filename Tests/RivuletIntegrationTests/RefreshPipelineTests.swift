@@ -75,11 +75,9 @@ import Testing
             #expect(try await entryCount(storage, feedID: feedID) == 2)
 
             // The reference updates a known entry when the entry-update gate is open. The forced
-            // path always opens it, and the gate is open on every other path here too: `crawler` is
-            // stored on the feed row but the refresh path does not read it yet, and
-            // `ignore_entry_updates` has no column at all, so the pins cannot show the flag closing
-            // the gate, as `docs/parity.md` records; the forced case is the one that reports the
-            // branch.
+            // path always opens it; this feed does not ask for scraping, so the gate is open on the
+            // other path too, and the forced case is the one that reports the branch. The crawler
+            // flag closing the gate is pinned by `RefreshScraperTests`.
             let forced = try await pipeline.refresh(userID: userID, feedID: feedID,
                 forceRefresh: true)
             #expect(forced.newEntryHashes.isEmpty)

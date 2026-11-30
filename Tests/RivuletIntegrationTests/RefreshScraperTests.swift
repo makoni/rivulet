@@ -10,7 +10,7 @@ import Testing
 /// `internal/reader/handler/handler.go` at commit `c4d54f87`, not this implementation's.
 ///
 /// What these tests can fail on, checked by patching each rule and reverting: the crawler gate on the
-/// scrape, the user agent the scrape request carries, the content-type rule, the same-site rule, the
+/// scrape and its new-entry-or-forced half, the user agent the scrape request carries, the content-type rule, the same-site rule, the
 /// selectors applied to the document, the head's `<base href>` as the sanitizer base and the rule that
 /// keeps only an absolute one, a selector that cannot be read selecting nothing, the scrape failure
 /// that leaves the feed's content in place, and the entry-update gate.
@@ -157,6 +157,33 @@ import Testing
                 #expect(scraped.content.isEmpty)
                 #expect(scraped.baseURL == page)
             }
+        }
+    }
+
+    @Test func aForcedRefreshScrapesAKnownEntryAgainAndUpdatesIt() async throws {
+        // The scrape gate is `entryIsNew || forceRefresh`, and the forced path opens the entry-update
+        // gate too, so a known entry of a crawler feed is scraped again and its row refreshed. The
+        // second document is the same entry with other content, so only a scrape can put the page
+        // text back.
+        try await withCase { server in [
+            "/feed": answer(rss([("<p>First content</p>",
+                server.url("/article").absoluteString)]), headers: [:]),
+            "/changed": answer(rss([("<p>Changed content</p>",
+                server.url("/article").absoluteString)]), headers: [:]),
+            "/article": html("<div class=\"post\"><p>Full text</p></div>"),
+        ]} _: { server, storage, userID, feedID, pipeline in
+            try await setScraperSettings(storage, feedID: feedID, crawler: true, rules: "div.post")
+            _ = try await pipeline.refresh(userID: userID, feedID: feedID)
+            let stored = try #require(await storedRows(storage, feedID: feedID).first)
+
+            try await pointFeedAt(storage, feedID: feedID, url: server.url("/changed").absoluteString)
+            let forced = try await pipeline.refresh(userID: userID, feedID: feedID, forceRefresh: true)
+
+            #expect(server.received(for: "/article").count == 2)
+            #expect(forced.updatedEntryHashes == [stored.hash])
+            let after = try #require(await storedRows(storage, feedID: feedID).first)
+            #expect(after.content.contains("Full text"))
+            #expect(!after.content.contains("Changed content"))
         }
     }
 

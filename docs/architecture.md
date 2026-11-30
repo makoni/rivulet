@@ -36,7 +36,8 @@ Sources/
 │   ├── Config/             # environment → Config, validation
 │   ├── Storage/            # Fluent models, repositories and raw SQLKit queries
 │   ├── Reader/             # fetcher (+ address resolver seam and address policy), parser, dates,
-│   │                       # charset, sanitizer, OPML, the icon finder, the subscription scan
+│   │                       # charset, sanitizer, OPML, the icon finder, the subscription scan,
+│   │                       # the scraper and its predefined rules
 │   ├── Scheduler/          # refresh loop plus the retention pass it runs on the cleanup frequency
 │   ├── Integration/        # the Fever api_key derivation and the Google Reader contract rules —
 │   │                       # the item-id forms, the stream branches, the tag read, the `ts` rule
