@@ -66,7 +66,8 @@ extension RestV1Handlers {
         guard let row = rows.first else {
             return answer(status: .notFound, message: "resource not found", headers: headers)
         }
-        return RestV1Response.response(status: .ok, document: RestV1Shape.entryDocument(row),
+        return RestV1Response.response(status: .ok,
+            document: RestV1Shape.entryDocument(row, content: mediaProxy.rewriteDocument(row.content)),
             headers: headers)
     }
 
@@ -165,7 +166,8 @@ extension RestV1Handlers {
 
             let page = try await findEntriesPage(built)
             return RestV1Response.response(status: .ok,
-                document: RestV1Shape.entriesPageDocument(total: page.total, entries: page.rows),
+                document: RestV1Shape.entriesPageDocument(total: page.total, entries: page.rows,
+                    content: { mediaProxy.rewriteDocument($0.content) }),
                 headers: headers)
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),

@@ -30,8 +30,9 @@ import RivuletApp
 /// because auth found it; the page size, because this port's read for this endpoint has no `LIMIT`
 /// clause at all — the reference's `fetchEntries` has none — so a handler that passed the value `n`
 /// answers to the query could not change the answer, and the pin that names it can only show that
-/// every row the ids name is written; the media proxy, which this port does not have and which
-/// `docs/parity.md` records as a divergence; the inner join on categories, which this port's schema
+/// every row the ids name is written; the media proxy rewrite, which for these pins re-renders a
+/// document with no media link and answers the same text — the rewrite itself is pinned by
+/// `MediaProxyReadTests`; the inner join on categories, which this port's schema
 /// cannot leave unfulfilled; and the order of the two statements that build the enclosures, which
 /// is the reference's choice as well. The document time is pinned by the assertion that compares it
 /// with the time the request ran at; the other whole-document pins read it from the answer, because

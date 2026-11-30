@@ -14,10 +14,12 @@ public enum RestV1Routes {
     ///another method and the answer for a path no pattern registers are recorded in
     ///`docs/parity.md`, and the pin for this prefix reads the router's answer for a path with no
     ///pattern.
+    ///
+    /// `mediaProxy` is the rewrite the entry reads apply to each entry's content.
     public static func register(on application: Application, storage: SQLiteStorage,
-        hasher: BcryptHasher, runner: FeedRefreshRunner) {
+        hasher: BcryptHasher, runner: FeedRefreshRunner, mediaProxy: MediaProxy) {
         let auth = RestV1Auth(storage: storage, hasher: hasher)
-        let handlers = RestV1Handlers(storage: storage, runner: runner)
+        let handlers = RestV1Handlers(storage: storage, runner: runner, mediaProxy: mediaProxy)
 
         registerMe(on: application, auth: auth, handlers: handlers)
         registerCategories(on: application, auth: auth, handlers: handlers)

@@ -39,6 +39,7 @@ Sources/
 │   │                       # charset, sanitizer, OPML, the icon finder, the subscription scan,
 │   │                       # the scraper and its predefined rules
 │   ├── Scheduler/          # refresh loop plus the retention pass it runs on the cleanup frequency
+│   ├── MediaProxy/         # the media link rewrite the client APIs apply, the /proxy/ link check
 │   ├── Integration/        # the Fever api_key derivation and the Google Reader contract rules —
 │   │                       # the item-id forms, the stream branches, the tag read, the `ts` rule
 │   └── Validation/         # user-name, password and duplicate-name rules, in the reference's order
@@ -144,6 +145,8 @@ non-zero exit status — everything else lives in `RivuletApp`.
   list is in `docs/plan/stage-10-rest-v1.md`), authenticated with an `X-Auth-Token` API key or
   basic auth. A `/v1` path with no registered pattern answers the router's 404.
 - `GET /feed-icon/:externalID` — the stored feed icon (`IconRoutes`).
+- `GET /proxy/:digest/:url` — the media proxy (`MediaProxyRoutes`): the media a signed link names,
+  read from its origin through a fetcher with the media proxy's own timeout.
 
 ## Decisions and deviations from Miniflux
 

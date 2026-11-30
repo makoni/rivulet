@@ -16,7 +16,11 @@ public struct RivuletApplication: Sendable {
     /// The fetcher the routes that read a document and the refresh path run through.
     public let fetcher: Fetcher
 
-    /// Shuts down the clients the fetcher is holding, the server, the database pools and the
+    /// The fetcher the media proxy route reads the origin through, with the media proxy's own
+    /// timeout.
+    public let mediaFetcher: Fetcher
+
+    /// Shuts down the clients the two fetchers are holding, the server, the database pools and the
     /// lifecycle handlers.
     ///
     /// Runs a best-effort truncating WAL checkpoint after the clients are closed and before the
@@ -25,6 +29,7 @@ public struct RivuletApplication: Sendable {
     /// never prevents the teardown itself.
     public func shutdown() async throws {
         try await fetcher.shutdown()
+        try await mediaFetcher.shutdown()
 
         do {
             try await storage.checkpoint()

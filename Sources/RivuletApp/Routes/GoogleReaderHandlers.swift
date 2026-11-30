@@ -17,9 +17,13 @@ struct GoogleReaderHandlers: Sendable {
     /// with.
     let finder: SubscriptionFinder
 
-    init(storage: SQLiteStorage, finder: SubscriptionFinder) {
+    /// The rewrite the contents read applies to each entry's content and attachment urls.
+    let mediaProxy: MediaProxy
+
+    init(storage: SQLiteStorage, finder: SubscriptionFinder, mediaProxy: MediaProxy) {
         self.storage = storage
         self.finder = finder
+        self.mediaProxy = mediaProxy
     }
 
     /// `editTagHandler`. The handler reads `a` and `r` from `PostForm`, but the item ids from the

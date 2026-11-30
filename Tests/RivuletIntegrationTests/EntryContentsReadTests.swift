@@ -58,7 +58,7 @@ import Testing
                 #expect(row.url == "https://example.com/item", "the url canonical and alternate use")
                 #expect(row.author == "Entry Author", "the author the item carries")
                 #expect(row.content == "<p>Hello</p>",
-                    "the content as stored, with no media proxy applied")
+                    "the content as stored, before the rewrite the client handlers apply")
                 #expect(row.status == .read, "the status the read part of the categories reads")
                 #expect(row.starred, "the flag the starred part reads")
                 #expect(row.publishedAt == 1_700_000_000, "the column the string form is built from")

@@ -53,6 +53,9 @@ public struct Config: Sendable, Equatable {
     /// `SCHEDULER_*`), as the reference reads them through `config.Opts`.
     public let nextCheck: NextCheckPolicy
 
+    /// The media proxy values (`MEDIA_PROXY_*`), as the reference reads them through `config.Opts`.
+    public let mediaProxy: MediaProxyOptions
+
     /// Creates a configuration value.
     public init(
         listenAddress: ListenAddress,
@@ -64,7 +67,8 @@ public struct Config: Sendable, Equatable {
         fetcher: FetcherOptions = FetcherOptions.defaults,
         scheduler: SchedulerOptions = SchedulerOptions.defaults,
         cleanup: CleanupOptions = CleanupOptions.defaults,
-        nextCheck: NextCheckPolicy = NextCheckPolicy()
+        nextCheck: NextCheckPolicy = NextCheckPolicy(),
+        mediaProxy: MediaProxyOptions = MediaProxyOptions.defaults
     ) {
         self.listenAddress = listenAddress
         self.baseURL = baseURL
@@ -76,6 +80,7 @@ public struct Config: Sendable, Equatable {
         self.scheduler = scheduler
         self.cleanup = cleanup
         self.nextCheck = nextCheck
+        self.mediaProxy = mediaProxy
     }
 
     /// Loads the configuration from an environment dictionary.
@@ -112,7 +117,8 @@ public struct Config: Sendable, Equatable {
             fetcher: try FetcherOptions.load(environment: environment),
             scheduler: try parseSchedulerOptions(environment: environment),
             cleanup: try parseCleanupOptions(environment: environment),
-            nextCheck: try parseNextCheckPolicy(environment: environment)
+            nextCheck: try parseNextCheckPolicy(environment: environment),
+            mediaProxy: try parseMediaProxyOptions(environment: environment)
         )
     }
 
@@ -190,6 +196,53 @@ public struct Config: Sendable, Equatable {
                 rawValue: environment["SCHEDULER_ENTRY_FREQUENCY_FACTOR"],
                 fallback: NextCheckPolicy.defaultEntryFrequencyFactor, minimum: 1)
         )
+    }
+
+    /// The media proxy values, with the upstream defaults and the upstream validators: the mode is a
+    /// choice, the resource list needs at least one item and only the three known kinds, the custom
+    /// URL must parse as Go's `url.Parse` reads it, the key is the value's bytes, and the timeout
+    /// is at least one second.
+    private static func parseMediaProxyOptions(
+        environment: [String: String]
+    ) throws -> MediaProxyOptions {
+        let mode = try parseEnum(MediaProxyOptions.Mode.self, variable: "MEDIA_PROXY_MODE",
+            value: environment["MEDIA_PROXY_MODE"], fallback: .httpOnly)
+
+        var resourceTypes = MediaProxyOptions.defaults.resourceTypes
+        if let raw = environment["MEDIA_PROXY_RESOURCE_TYPES"] {
+            let value = raw.trimmingCharacters(in: .whitespaces)
+            let items = MediaProxyOptions.parseList(value)
+            guard !items.isEmpty else {
+                throw ConfigError.invalidValue(variable: "MEDIA_PROXY_RESOURCE_TYPES", value: value,
+                    reason: "at least one resource type is required")
+            }
+            for item in items where !MediaProxyOptions.resourceTypeChoices.contains(item) {
+                throw ConfigError.invalidValue(variable: "MEDIA_PROXY_RESOURCE_TYPES", value: value,
+                    reason: "expected one of: image, video, audio")
+            }
+            resourceTypes = items
+        }
+
+        var customURL: String?
+        let rawCustomURL = (environment["MEDIA_PROXY_CUSTOM_URL"] ?? "").trimmingCharacters(in: .whitespaces)
+        if !rawCustomURL.isEmpty {
+            do {
+                _ = try ParsedURL.parse(rawCustomURL)
+            } catch {
+                throw ConfigError.invalidValue(variable: "MEDIA_PROXY_CUSTOM_URL", value: rawCustomURL,
+                    reason: "expected a URL")
+            }
+            customURL = rawCustomURL
+        }
+
+        let rawKey = (environment["MEDIA_PROXY_PRIVATE_KEY"] ?? "").trimmingCharacters(in: .whitespaces)
+        let privateKey = rawKey.isEmpty ? MediaProxyOptions.randomKey() : Array(rawKey.utf8)
+
+        let seconds = try parseInteger(variable: "MEDIA_PROXY_HTTP_CLIENT_TIMEOUT",
+            rawValue: environment["MEDIA_PROXY_HTTP_CLIENT_TIMEOUT"], fallback: 120, minimum: 1)
+
+        return MediaProxyOptions(mode: mode, customURL: customURL, resourceTypes: resourceTypes,
+            privateKey: privateKey, httpClientTimeout: .seconds(seconds))
     }
 
     // MARK: - Parsing helpers
@@ -278,7 +331,7 @@ public struct Config: Sendable, Equatable {
     ///
     /// Upstream runs the choices validator before the empty-value fallback, so an empty
     /// value is an error for these options (unlike string/boolean options).
-    private static func parseEnum<Value: RawRepresentable & CaseIterable>(
+    static func parseEnum<Value: RawRepresentable & CaseIterable>(
         _ type: Value.Type,
         variable: String,
         value: String?,

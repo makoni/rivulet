@@ -29,8 +29,9 @@ import Testing
 /// What these pins cannot show: the order the reference answers for the branches that add no sort
 /// expression, which its builder leaves to the engine — this port always carries a sort, which
 /// `docs/reference-notes.md` records, so the pins read the port's own order for those branches; the
-/// `html` field, which is the stored content because the media proxy is not ported, which
-/// `docs/parity.md` records; the count the reference reads through its own builder rather than the
+/// `html` field, which goes through the media proxy rewrite and is written as the re-rendered
+/// document — these fixtures carry no media link, so the answer is the same either way, and the
+/// rewrite itself is pinned by `MediaProxyReadTests`; the count the reference reads through its own
 /// page, which is the same statement as this port's `count`; and the clock field, read through the
 /// placeholder the request helper names.
 @Suite struct FeverItemsTests {
