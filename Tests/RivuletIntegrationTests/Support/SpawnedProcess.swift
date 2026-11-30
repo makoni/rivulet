@@ -388,10 +388,11 @@ final class SpawnedProcess: @unchecked Sendable {
     /// The port comes from the socket probe, never from a fixed number: bind port 0, read what the
     /// system answers, and keep the socket bound until the run ends. A probe that closed its socket
     /// left the port free while the child started, and the suites running beside it could be given
-    /// it — the child then exited on `Address already in use` before its serve event. A bound socket
-    /// keeps the kernel from handing the port to another `bind` or `connect`, and the child's own bind
-    /// still succeeds: both sockets set `SO_REUSEADDR` (Vapor sets it on its server socket) and the
-    /// probe never listens. `SOCK_CLOEXEC` keeps the socket out of every spawned child.
+    /// it — the child then exited on `Address already in use` before its serve event. While the socket
+    /// is bound, the kernel does not pick the port for another `bind` to port 0 or for a `connect`, and
+    /// a socket without `SO_REUSEADDR` cannot bind it. The child's own bind still succeeds, on the
+    /// same address, because both sockets set `SO_REUSEADDR` (Vapor's server socket does by default)
+    /// and the probe never listens, which is also why requests to the port reach the child. `SOCK_CLOEXEC` keeps the socket out of every spawned child.
     private static func reserveEphemeralPort() throws -> (socket: Int32, port: Int) {
         let probe = socket(AF_INET, Int32(SOCK_STREAM.rawValue) | Int32(SOCK_CLOEXEC.rawValue), 0)
         if probe < 0 { throw SpawnedProcessError.probeFailed }
