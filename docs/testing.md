@@ -109,6 +109,8 @@ is that value rather than the process clock.
 OPML import, one refresh pass, then client requests over the socket.
 - `SpawnedProcess.swift` — the process harness: spawns the built `rivulet` executable, reads the
 line it writes once it serves, sends signals, and reports how the child exited (`ServeProcessTests`).
+The port it hands the child stays bound by the probe socket until the run ends, so a test running
+beside it cannot be given that port while the child starts.
 - `CallingSets.swift` — reads the acceptance clients' calling sets from
 `CallingSets/` as data for the replay pins.
 - `StubFeedServer.swift` — in-process HTTP server serving feed fixtures with configurable behavior:

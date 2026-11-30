@@ -7,7 +7,7 @@ import Glibc
 ///
 /// The built executable is the sibling of the test binary in `.build/debug`, which is where CI
 /// leaves it after `swift build`. The rules this harness holds — the kill on both paths, the port
-/// from the socket probe, the waits that answer on an event (a line the child writes, a response,
+/// from the socket probe held until the run ends, the waits that answer on an event (a line the child writes, a response,
 /// an exit) rather than on a timer, and the time limit every unbounded wait carries — are harness
 /// rules, so no patch to production code can make a pin fail on them; `ServeProcessTests` names
 /// them in its header and pins only what the process itself adds. A limit only counts when the wait
@@ -26,6 +26,10 @@ final class SpawnedProcess: @unchecked Sendable {
     /// The SQLite file the child writes to, in a fresh temp dir, and the port from the probe.
     let databasePath: String
     let port: Int
+
+    /// The probe socket, still bound to `port`, so no other socket is given the port before the
+    /// child binds it. Closed when the run ends.
+    private let portReservation: Int32
 
     private let tempDir: TemporaryDirectory
     private let outputPipe: [Int32]
@@ -58,24 +62,33 @@ final class SpawnedProcess: @unchecked Sendable {
         } catch {
             harness.killChild()
             harness.reap()
+            close(harness.portReservation)
             throw error
         }
         if !harness.reaped {
             harness.killChild()
             harness.reap()
         }
+        close(harness.portReservation)
         harness.cleanUp()
     }
 
     private init(env: [String: String], args: (Int) -> [String]) throws {
         let dir = try TemporaryDirectory()
-        let probePort = try SpawnedProcess.probeEphemeralPort()
-        let pipe = try SpawnedProcess.makePipe()
+        let reservation = try SpawnedProcess.reserveEphemeralPort()
+        let pipe: [Int32]
+        do {
+            pipe = try SpawnedProcess.makePipe()
+        } catch {
+            close(reservation.socket)
+            throw error
+        }
         var childEnv = env
         childEnv["DATABASE_URL"] = dir.path("test.sqlite")
         tempDir = dir
         databasePath = dir.path("test.sqlite")
-        port = probePort
+        port = reservation.port
+        portReservation = reservation.socket
         outputPipe = pipe
         self.env = childEnv
         self.args = args(port)
@@ -373,10 +386,22 @@ final class SpawnedProcess: @unchecked Sendable {
     }
 
     /// The port comes from the socket probe, never from a fixed number: bind port 0, read what the
-    /// system answers, close, and hand that port to the child.
-    private static func probeEphemeralPort() throws -> Int {
-        let probe = socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+    /// system answers, and keep the socket bound until the run ends. A probe that closed its socket
+    /// left the port free while the child started, and the suites running beside it could be given
+    /// it — the child then exited on `Address already in use` before its serve event. While the socket
+    /// is bound, the kernel does not pick the port for another `bind` to port 0 or for a `connect`, and
+    /// a socket without `SO_REUSEADDR` cannot bind it. The child's own bind still succeeds, on the
+    /// same address, because both sockets set `SO_REUSEADDR` (Vapor's server socket does by default)
+    /// and the probe never listens, which is also why requests to the port reach the child. `SOCK_CLOEXEC` keeps the socket out of every spawned child.
+    private static func reserveEphemeralPort() throws -> (socket: Int32, port: Int) {
+        let probe = socket(AF_INET, Int32(SOCK_STREAM.rawValue) | Int32(SOCK_CLOEXEC.rawValue), 0)
         if probe < 0 { throw SpawnedProcessError.probeFailed }
+
+        var reuse: Int32 = 1
+        if setsockopt(probe, SOL_SOCKET, SO_REUSEADDR, &reuse, socklen_t(MemoryLayout<Int32>.size)) != 0 {
+            close(probe)
+            throw SpawnedProcessError.probeFailed
+        }
 
         var address = sockaddr_in()
         address.sin_family = sa_family_t(AF_INET)
@@ -408,8 +433,7 @@ final class SpawnedProcess: @unchecked Sendable {
             close(probe)
             throw SpawnedProcessError.probeFailed
         }
-        close(probe)
-        return Int(ntohs(name.sin_port))
+        return (probe, Int(ntohs(name.sin_port)))
     }
 
     private static func makePipe() throws -> [Int32] {
