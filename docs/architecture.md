@@ -36,7 +36,8 @@ Sources/
 │   ├── Config/             # environment → Config, validation
 │   ├── Storage/            # Fluent models, repositories and raw SQLKit queries
 │   ├── Reader/             # fetcher (+ address resolver seam and address policy), parser, dates,
-│   │                       # charset, sanitizer, OPML, the icon finder, the subscription scan
+│   │                       # charset, sanitizer, OPML, the icon finder, the subscription scan,
+│   │                       # the scraper and its predefined rules
 │   ├── Scheduler/          # refresh loop plus the retention pass it runs on the cleanup frequency
 │   ├── Integration/        # the Fever api_key derivation and the Google Reader contract rules —
 │   │                       # the item-id forms, the stream branches, the tag read, the `ts` rule
@@ -59,7 +60,7 @@ Sources/
 | --- | --- |
 | `users` | id, username, password_hash (bcrypt), is_admin, google_reader_username, google_reader_password_hash, fever_username, fever_token, created_at, updated_at |
 | `categories` | id, user_id, title, position, created_at, updated_at |
-| `feeds` | id, user_id, category_id, url, site_url, title, description, icon_id, etag, last_modified, next_check_at, check_interval, parsing_error_count, parsing_error_message, user_agent, disabled, ignore_http_cache, fetch_via_proxy, fetched_at, created_at, updated_at |
+| `feeds` | id, user_id, category_id, url, site_url, title, description, icon_id, etag, last_modified, next_check_at, check_interval, parsing_error_count, parsing_error_message, user_agent, crawler, scraper_rules, disabled, ignore_http_cache, fetch_via_proxy, fetched_at, created_at, updated_at |
 | `entries` | id, user_id, feed_id, hash, title, url, author, content (sanitized HTML), content_text (plain text), status (`unread` / `read`), starred, published_at, created_at, updated_at |
 | `entry_tombstones` | feed_id, hash, deleted_at — a tombstoned entry must never be re-inserted |
 | `enclosures` | id, entry_id, url, mime_type, size |

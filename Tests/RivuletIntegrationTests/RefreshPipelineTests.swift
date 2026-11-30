@@ -24,9 +24,10 @@ import Testing
 /// compares the error case and the counter, not the text; the single write transaction itself,
 /// because nothing here can make one statement inside it fail while the others succeed; the
 /// entry-frequency scheduler, which this suite runs with the round-robin policy and which
-/// `EntryFrequencyPipelineTests` pins on its own; the two columns the reference gates
-/// the entry-update branch on, which the schema does not have; the user rules the reference applies
-/// in its processor — filters, rewrite, scraping — which the plan puts in later stages; the
+/// `EntryFrequencyPipelineTests` pins on its own; the crawler flag and the scraper, which
+/// `RefreshScraperTests` pins, and `ignore_entry_updates`, which the schema does not have; the user
+/// rules the reference applies in its processor — filters and rewrite — which the plan puts in later
+/// stages; the
 /// duplicate check and the reading time, which land with those stages; the icon rules, which this
 /// suite does not read at all and which `IconCheckerTests` and `RefreshIconTests` pin; and nothing
 /// here sleeps or polls.
@@ -74,10 +75,9 @@ import Testing
             #expect(try await entryCount(storage, feedID: feedID) == 2)
 
             // The reference updates a known entry when the entry-update gate is open. The forced
-            // path always opens it, and the two columns the gate otherwise reads (`crawler`,
-            // `ignore_entry_updates`) are not in this port's schema, so the gate is open on every
-            // path, as `docs/parity.md` records; the forced case is the one that reports the
-            // branch.
+            // path always opens it; this feed does not ask for scraping, so the gate is open on the
+            // other path too, and the forced case is the one that reports the branch. The crawler
+            // flag closing the gate is pinned by `RefreshScraperTests`.
             let forced = try await pipeline.refresh(userID: userID, feedID: feedID,
                 forceRefresh: true)
             #expect(forced.newEntryHashes.isEmpty)

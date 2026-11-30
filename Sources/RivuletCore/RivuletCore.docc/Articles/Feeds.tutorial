@@ -23,6 +23,12 @@
     `list` lists feeds; `--categories` lists categories and `--users` lists accounts, one listing
     per run. `import` and `export` read and write OPML; `import` also takes an `http(s)` URL.
 
+    A feed imported with Miniflux's `miniflux:crawler="true"` attribute has the page of each new entry
+    fetched, and the CSS selectors in its `miniflux:scraperRules` attribute pick the article out of
+    that page; with no selectors, a built-in rule for a few well-known sites is used. When the page has
+    moved to another host, no rule covers it, or it cannot be fetched, the entry keeps the content the
+    feed carried. Such a feed's known entries are not updated by later refreshes.
+
     Feeds are fetched by the scheduler inside `rivulet serve`: every `POLLING_FREQUENCY` minutes it
     takes up to `BATCH_SIZE` feeds that are due and refreshes them, `WORKER_POOL_SIZE` at a time. A
     failing feed is reported and the rest continue; after `POLLING_PARSING_ERROR_LIMIT` consecutive

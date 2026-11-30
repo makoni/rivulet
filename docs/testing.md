@@ -114,7 +114,9 @@ line it writes once it serves, sends signals, and reports how the child exited (
 - `StubFeedServer.swift` — in-process HTTP server serving feed fixtures with configurable behavior:
 status codes, `ETag`/ `Last-Modified`, gzip, redirects, delays (before the answer, or after the head
 so a body can arrive later than a deadline), cut connections, chunked responses, charset headers.
-**Binds port 0** and exposes the assigned address; no fixed ports. It records every request it
+**Binds port 0** and exposes the assigned address; no fixed ports. The behavior table can be filled
+after the server started, with `setBehavior(_:_:)`, which is what lets a served document name
+the port the server was given. It records every request it
 receives (target and headers) so a test can check what the client actually sent, and
 `waitForRequest(for:)` waits for one to arrive — check and wait in one step under the lock — so a
 test can act while a request is in flight without polling or sleeping, which holds only while the

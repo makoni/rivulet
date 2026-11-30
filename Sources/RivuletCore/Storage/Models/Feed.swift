@@ -60,6 +60,15 @@ public final class Feed: Model, @unchecked Sendable {
     /// Per-feed request user agent; empty means the default.
     @Field(key: "user_agent") public var userAgent: String
 
+    /// Scrape the page of each new entry and store what the scraper selects instead of the feed's own
+    /// content (upstream: `crawler`). The refresh path also leaves the known entries of such a feed
+    /// alone unless the refresh is forced.
+    @Field(key: "crawler") public var crawler: Bool
+
+    /// CSS selectors the scraper applies to the entry page when ``crawler`` is on (upstream:
+    /// `scraper_rules`); empty means the predefined rule for the page's domain, if there is one.
+    @Field(key: "scraper_rules") public var scraperRules: String
+
     /// Disabled feeds are skipped by the scheduler until re-enabled.
     @Field(key: "disabled") public var disabled: Bool
 

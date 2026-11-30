@@ -10,7 +10,9 @@ import Testing
 /// title and not the category, so each half is read on a row whose other column already holds a
 /// value and a patch that wrote the column the caller did not name answered a different row. The
 /// failure reported for a row the read does not find is pinned by another test in this suite, which
-/// the probe driver has no patch for.
+/// the probe driver has no patch for. The scraper settings are pinned on both sides of the write: the
+/// defaults the create gives the two columns the schema has, and the values the row read answers back
+/// through the model fields the columns map to.
 ///
 /// What these pins cannot show is named here: the single-row limit of the reads; the statement the
 /// reference's whole-row write builds, which no answer here can tell from a write that set only the
@@ -85,6 +87,31 @@ import Testing
                 let stored = try await feeds.fetch(id: feedID)
                 #expect(stored?.ignoreHTTPCache == true)
                 #expect(stored?.fetchViaProxy == true)
+            }
+        }
+    }
+
+    @Test func theCrawlerFlagAndScraperRulesDecodeThroughTheModelRead() async throws {
+        try await withMigratedStorage { _, storage in
+            try await storage.withConnection { connection in
+                let feeds = FeedRepository(connection)
+                let (user, _, feed) = try await seedFeed(connection)
+                let userID = try #require(user.id)
+                let feedID = try #require(feed.id)
+
+                // The create writes the upstream defaults for both, and the row read comes back
+                // through the model fields the columns map to, which is the read the refresh path uses.
+                let created = try await feeds.fetch(userID: userID, id: feedID)
+                #expect(created?.crawler == false)
+                #expect(created?.scraperRules == "")
+
+                feed.crawler = true
+                feed.scraperRules = "article .body"
+                try await feed.save(on: connection)
+
+                let stored = try await feeds.fetch(userID: userID, id: feedID)
+                #expect(stored?.crawler == true)
+                #expect(stored?.scraperRules == "article .body")
             }
         }
     }

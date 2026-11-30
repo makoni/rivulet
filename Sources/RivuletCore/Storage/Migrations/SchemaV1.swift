@@ -97,6 +97,8 @@ public struct SchemaV1: AsyncMigration {
             parsing_error_count INTEGER NOT NULL DEFAULT 0,
             parsing_error_message TEXT NOT NULL DEFAULT '',
             user_agent TEXT NOT NULL DEFAULT '',
+            crawler INTEGER NOT NULL DEFAULT 0,
+            scraper_rules TEXT NOT NULL DEFAULT '',
             disabled INTEGER NOT NULL DEFAULT 0,
             ignore_http_cache INTEGER NOT NULL DEFAULT 0,
             fetch_via_proxy INTEGER NOT NULL DEFAULT 0,

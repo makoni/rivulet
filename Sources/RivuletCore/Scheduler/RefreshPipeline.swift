@@ -13,9 +13,10 @@ import Foundation
 /// different here, recorded in `docs/parity.md`: every write of one refresh commits in one
 /// transaction, the failure record is committed before its error leaves, and the clock is the
 /// injected seam rather than a `time.Now()` read inside the functions. The user rules the reference
-/// applies in its processor — filters, rewrite, scraping — are later stages, and so are the
-/// duplicate check and the reading time.  - See: ``Clock`` for the injected instant,
-/// ``NextCheckPolicy`` for the scheduling rule.
+/// applies in its processor — filters and rewrite — are later stages, and so are the duplicate check
+/// and the reading time; the scraper rules and the entry-update gate the crawler flag decides run
+/// here, with the readability and minification halves recorded in `docs/parity.md`.  - See:
+/// ``Clock`` for the injected instant, ``NextCheckPolicy`` for the scheduling rule.
 public struct RefreshPipeline: Sendable {
     private let storage: SQLiteStorage
     private let fetcher: Fetcher
@@ -23,6 +24,7 @@ public struct RefreshPipeline: Sendable {
     private let nextCheck: NextCheckPolicy
     private let clock: any Clock
     private let sanitizerOptions: SanitizerOptions
+    private let scraper: Scraper
 
     /// Creates the pipeline around the seams it runs through.
     public init(storage: SQLiteStorage, fetcher: Fetcher, options: FetcherOptions,
@@ -33,6 +35,7 @@ public struct RefreshPipeline: Sendable {
         self.nextCheck = nextCheck
         self.clock = clock
         self.sanitizerOptions = SanitizerOptions()
+        self.scraper = Scraper(fetcher: fetcher, options: options)
     }
 
     /// Refreshes one feed of one user.  - Parameters: - userID: The user the feed belongs to; a
@@ -179,7 +182,9 @@ public struct RefreshPipeline: Sendable {
             response.expires(now: checkedAt))
         let nextCheckAt = nextCheck.nextCheckAt(now: checkedAt, weeklyCount: weeklyCount,
             refreshDelay: delay)
-        let hashes = try await processEntries(parsed, connection, userID, feedID, siteURL, feedURL)
+        let hashes = try await processEntries(parsed, connection, userID, feedID, siteURL, feedURL,
+            scrape: ScrapeSettings(crawler: feed.crawler, rules: feed.scraperRules,
+                userAgent: feed.userAgent, forceRefresh: forceRefresh))
 
         // The checker for this feed, in the reference's order — after the entry loop. It
         // runs on the connection that opened the transaction, so the row and the mapping
@@ -220,9 +225,10 @@ public struct RefreshPipeline: Sendable {
     /// the loop, as the reference's processor does, and the feed half is the URL the stored row
     /// holds, which is what the reference's processor parses, not the URL the parse produced. A URL
     /// the cleaner cannot read stays as the feed wrote it. The hash is the adapter's, taken before
-    /// the cleaner ran. The user rules are later stages.
+    /// the cleaner ran. The user rules the reference applies here — filters and rewrite — are later
+    /// stages; the scraper rules and the entry-update gate the crawler flag decides are this loop.
     private func processEntries(_ parsed: ParsedFeed, _ connection: any Database, _ userID: Int,
-        _ feedID: Int, _ siteURL: String, _ feedURL: String) async throws
+        _ feedID: Int, _ siteURL: String, _ feedURL: String, scrape: ScrapeSettings) async throws
         -> (new: [String], updated: [String]) {
         let entries = EntryRepository(connection)
         let siteParsed = try? ParsedURL.parse(siteURL)
@@ -237,16 +243,27 @@ public struct RefreshPipeline: Sendable {
                     feed: feedParsed, input: input) {
                 url = cleaned
             }
-            let content = Sanitizer.sanitize(baseURL: url, rawHTML: entry.content,
+
+            var content = entry.content
+            var base = url
+            if let scraped = try await scrapeStep(entries, feedID: feedID, hash: entry.hash, url: url,
+                scrape: scrape) {
+                base = scraped.baseURL
+                if !scraped.content.isEmpty { content = scraped.content }
+            }
+
+            let sanitized = Sanitizer.sanitize(baseURL: base, rawHTML: content,
                 options: sanitizerOptions)
             let input = EntryInput(hash: entry.hash, title: entry.title, url: url,
-                author: entry.author, content: content,
+                author: entry.author, content: sanitized,
                 publishedAt: Int(entry.date.epochSeconds),
                 enclosures: entry.enclosures.map {
                     EntryInput.Enclosure(url: $0.url, mimeType: $0.mimeType, size: $0.size)
                 })
+            // The reference updates an existing entry unless the crawler is on and the refresh is not
+            // forced; `ignore_entry_updates` is the other half of that gate and has no column here.
             switch try await entries.upsert(userID: userID, feedID: feedID, input: input,
-                updateExisting: true) {
+                updateExisting: scrape.forceRefresh || !scrape.crawler) {
             case .created:
                 new.append(input.hash)
             case .updated:
@@ -256,6 +273,29 @@ public struct RefreshPipeline: Sendable {
             }
         }
         return (new, updated)
+    }
+
+    /// What the scrape step reads from the feed row, and whether the refresh is forced.
+    private struct ScrapeSettings {
+        let crawler: Bool
+        let rules: String
+        let userAgent: String
+        let forceRefresh: Bool
+    }
+
+    /// The scrape step as the reference's processor runs it: a crawler feed, a new entry or a forced
+    /// refresh, and nothing else is scraped. A failure leaves the content the feed carried, which is
+    /// also what an empty answer leaves when the rules do not apply to the page, since readability is
+    /// not ported. `nil` is the case where the entry content is used as it came from the document.
+    private func scrapeStep(_ entries: EntryRepository, feedID: Int, hash: String, url: String,
+        scrape: ScrapeSettings) async throws -> (baseURL: String, content: String)? {
+        guard scrape.crawler else { return nil }
+        let entryIsNew = try await entries.isNewEntry(feedID: feedID, hash: hash)
+        guard entryIsNew || scrape.forceRefresh else { return nil }
+        // The reference logs the scrape failure and goes on with the entry content; Rivulet reports
+        // nothing here because this path has no logger seam.
+        return try? await scraper.scrape(pageURL: url, rules: scrape.rules,
+            userAgent: scrape.userAgent)
     }
 
     /// The failure record the reference writes on this path: message, counter, check time and the

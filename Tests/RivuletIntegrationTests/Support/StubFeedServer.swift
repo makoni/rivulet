@@ -9,7 +9,9 @@ import NIOPosix
 /// Every test starts its own server bound to port 0 and reads the port the kernel assigned, so no
 /// test depends on a fixed port. What a path answers is declared by the test, and the server keeps
 /// no state beyond that table, the requests it received and the waiters a test registered on a
-/// path, which keeps behavior deterministic. The proxy tests use `StubProxy`, not this server.
+/// path, which keeps behavior deterministic. The table can be filled after the server starts, which
+/// is what lets a document name the port the server was given; a test that declares its behaviors
+/// at `start` answers as it did before. The proxy tests use `StubProxy`, not this server.
 final class StubFeedServer: Sendable {
     /// What one path answers. Plain types keep the tests free of NIO imports.
     struct Behavior {
@@ -44,6 +46,7 @@ final class StubFeedServer: Sendable {
 
     private let group: MultiThreadedEventLoopGroup
     private let channel: Channel
+    private let behaviors: NIOLockedValueBox<[String: Behavior]>
     private let received: NIOLockedValueBox<[String: [Received]]>
     private let arrivals: Arrivals
 
@@ -53,11 +56,13 @@ final class StubFeedServer: Sendable {
     private init(
         group: MultiThreadedEventLoopGroup,
         channel: Channel,
+        behaviors: NIOLockedValueBox<[String: Behavior]>,
         received: NIOLockedValueBox<[String: [Received]]>,
         arrivals: Arrivals
     ) {
         self.group = group
         self.channel = channel
+        self.behaviors = behaviors
         self.received = received
         self.arrivals = arrivals
         self.port = channel.localAddress?.port ?? 0
@@ -66,6 +71,7 @@ final class StubFeedServer: Sendable {
     /// Starts a server that answers each path with its behavior.
     static func start(behaviors: [String: Behavior]) async throws -> StubFeedServer {
         let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
+        let behaviors = NIOLockedValueBox<[String: Behavior]>(behaviors)
         let received = NIOLockedValueBox<[String: [Received]]>([:])
         let arrivals = Arrivals()
         let address = try SocketAddress(ipAddress: "127.0.0.1", port: 0)
@@ -81,7 +87,14 @@ final class StubFeedServer: Sendable {
             .bind(to: address)
             .get()
 
-        return StubFeedServer(group: group, channel: channel, received: received, arrivals: arrivals)
+        return StubFeedServer(group: group, channel: channel, behaviors: behaviors,
+            received: received, arrivals: arrivals)
+    }
+
+    /// Answers `path` with `behavior` from now on. The test that needs it is the one whose document
+    /// names the port the server was given, which cannot be written before the server starts.
+    func setBehavior(_ path: String, _ behavior: Behavior) {
+        behaviors.withLockedValue { $0[path] = behavior }
     }
 
     /// URL of `path` on this server.
@@ -195,12 +208,13 @@ final class StubFeedServer: Sendable {
         typealias InboundIn = HTTPServerRequestPart
         typealias OutboundOut = HTTPServerResponsePart
 
-        private let behaviors: [String: Behavior]
+        private let behaviors: NIOLockedValueBox<[String: Behavior]>
         private let received: NIOLockedValueBox<[String: [Received]]>
         private let arrivals: Arrivals
         private var path = ""
 
-        init(behaviors: [String: Behavior], received: NIOLockedValueBox<[String: [Received]]>, arrivals: Arrivals) {
+        init(behaviors: NIOLockedValueBox<[String: Behavior]>,
+            received: NIOLockedValueBox<[String: [Received]]>, arrivals: Arrivals) {
             self.behaviors = behaviors
             self.received = received
             self.arrivals = arrivals
@@ -217,7 +231,7 @@ final class StubFeedServer: Sendable {
                 received.withLockedValue { $0[path, default: []].append(Received(target: path, headers: headers)) }
                 arrivals.record(path)
             case .end:
-                answer(context.channel, behaviors[path] ?? Behavior())
+                answer(context.channel, behaviors.withLockedValue { $0[path] ?? Behavior() })
             default:
                 break
             }
@@ -271,8 +285,7 @@ final class StubFeedServer: Sendable {
 
             if behavior.bodyDelay > .zero {
                 // The head is already on the wire, so the body arriving after the deadline is what
-                // the timing test asks for. `components.seconds` alone would drop a sub-second
-                // duration.
+                // the timing test asks for. `components.seconds` alone would drop a sub-second duration.
                 let amount = TimeAmount.nanoseconds(Int64(behavior.bodyDelay.attoseconds / 1_000_000_000))
                 channel.eventLoop.scheduleTask(in: amount) { self.writeBody(channel, body) }
                 return
