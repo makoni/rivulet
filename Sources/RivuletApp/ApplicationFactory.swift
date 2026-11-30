@@ -33,14 +33,39 @@ public enum ApplicationFactory {
         // The fetcher belongs to the application, so the routes that read a document through it and
         // the refresh path that runs through it are the same one, and the teardown closes it once.
         let fetcher = Fetcher(options: config.fetcher)
+        // One link side for the client APIs that rewrite media links and the route that serves them.
+        let mediaProxy = MediaProxy(options: config.mediaProxy, baseURL: config.baseURL)
         IconRoutes.register(on: application, storage: storage)
-        FeverRoutes.register(on: application, storage: storage)
+        FeverRoutes.register(on: application, storage: storage, mediaProxy: mediaProxy)
         GoogleReaderRoutes.register(on: application, storage: storage, hasher: BcryptHasher(),
             baseURL: config.baseURL,
-            finder: SubscriptionFinder(fetcher: fetcher, options: config.fetcher))
+            finder: SubscriptionFinder(fetcher: fetcher, options: config.fetcher),
+            mediaProxy: mediaProxy)
         RestV1Routes.register(on: application, storage: storage, hasher: BcryptHasher(),
             runner: runner ?? RefreshPipeline(storage: storage, fetcher: fetcher,
-                options: config.fetcher, nextCheck: config.nextCheck, clock: SystemClock()))
-        return RivuletApplication(application: application, storage: storage, fetcher: fetcher)
+                options: config.fetcher, nextCheck: config.nextCheck, clock: SystemClock()),
+            mediaProxy: mediaProxy)
+        // The media proxy reads the origin through a fetcher of its own, because the reference
+        // gives that request its own timeout, and it passes the body through as the origin sent it.
+        let mediaOptions = Self.mediaFetcherOptions(config)
+        let mediaFetcher = Fetcher(options: mediaOptions)
+        MediaProxyRoutes.register(on: application, mediaProxy: mediaProxy, fetcher: mediaFetcher,
+            builder: FetchRequestBuilder(options: mediaOptions))
+        return RivuletApplication(application: application, storage: storage, fetcher: fetcher,
+            mediaFetcher: mediaFetcher)
+    }
+
+    /// The fetcher options of the media proxy route: the configured ones, with
+    /// `MEDIA_PROXY_HTTP_CLIENT_TIMEOUT` as the timeout and no content decoding, so the request asks
+    /// for no encoding and a body the origin encodes anyway passes through with its
+    /// `Content-Encoding`. No proxy is carried: the media request is always a direct one, so the
+    /// private-network check runs on every hop.
+    static func mediaFetcherOptions(_ config: Config) -> FetcherOptions {
+        let options = config.fetcher
+        return FetcherOptions(timeout: config.mediaProxy.httpClientTimeout, userAgent: options.userAgent,
+            acceptHeader: options.acceptHeader, maxBodySize: options.maxBodySize,
+            maxRedirects: options.maxRedirects, decompression: false,
+            ignoreHTTPCache: options.ignoreHTTPCache, proxyURL: nil,
+            allowPrivateNetworks: options.allowPrivateNetworks)
     }
 }

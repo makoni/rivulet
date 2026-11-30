@@ -39,6 +39,7 @@ Sources/
 │   │                       # charset, sanitizer, OPML, the icon finder, the subscription scan,
 │   │                       # the scraper and its predefined rules
 │   ├── Scheduler/          # refresh loop plus the retention pass it runs on the cleanup frequency
+│   ├── MediaProxy/         # the media link rewrite the client APIs apply, the /proxy/ link check
 │   ├── Integration/        # the Fever api_key derivation and the Google Reader contract rules —
 │   │                       # the item-id forms, the stream branches, the tag read, the `ts` rule
 │   └── Validation/         # user-name, password and duplicate-name rules, in the reference's order
@@ -144,6 +145,8 @@ non-zero exit status — everything else lives in `RivuletApp`.
   list is in `docs/plan/stage-10-rest-v1.md`), authenticated with an `X-Auth-Token` API key or
   basic auth. A `/v1` path with no registered pattern answers the router's 404.
 - `GET /feed-icon/:externalID` — the stored feed icon (`IconRoutes`).
+- `GET /proxy/:digest/:url` — the media proxy (`MediaProxyRoutes`): the media a signed link names,
+  read from its origin through a fetcher with the media proxy's own timeout.
 
 ## Decisions and deviations from Miniflux
 
@@ -164,7 +167,8 @@ non-zero exit status — everything else lives in `RivuletApp`.
 ## Configuration
 
 Environment parsing follows Miniflux (`internal/config/parser.go`): keys and values are trimmed;
-empty values fall back to the defaults — except `LOG_LEVEL`/`LOG_FORMAT`, whose choices are
+empty values fall back to the defaults — except the choice options (`LOG_LEVEL`, `LOG_FORMAT`,
+`POLLING_SCHEDULER`, `MEDIA_PROXY_MODE`) and `MEDIA_PROXY_RESOURCE_TYPES`, whose values are
 validated before the fallback (an empty value is an error, like upstream); booleans accept
 `1/yes/true/on` and `0/no/false/off` (case-insensitive). Deliberate differences:
 
@@ -173,7 +177,10 @@ validated before the fallback (an empty value is an error, like upstream); boole
 - `RUN_MIGRATIONS` defaults to `true` (upstream: `false`).
 - `LISTEN_ADDR` accepts a single TCP `host:port`; the upstream comma-separated list (including
   Unix socket paths) is rejected with a clear error.
-- `LOG_LEVEL`/`LOG_FORMAT` matching is case-insensitive.
+- The choice options are matched case-insensitively (`MEDIA_PROXY_MODE=All` is `all`); upstream
+  compares them as written.
+- An empty numeric value falls back to its default; upstream runs the validator first, so an empty
+  `MEDIA_PROXY_HTTP_CLIENT_TIMEOUT`, for one, is an error there.
 
 ## Storage and concurrency
 

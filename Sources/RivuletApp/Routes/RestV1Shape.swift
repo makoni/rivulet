@@ -52,9 +52,9 @@ enum RestV1Shape {
     /// The reference's struct declares 20 fields it writes; this port writes the 13 its schema has
     /// columns for, in the order the struct declares them, which `docs/parity.md` records. The key the
     /// reference names `changed_at` carries the value this port's `updated_at` column holds, and the
-    /// content is written as the row has it: the media-proxy rewrite the reference applies before the
-    /// document is built has no half in this port.
-    static func entryDocument(_ entry: Entry) -> JSONValue {
+    /// content is the value the caller passes, which is the row's content after the media proxy
+    /// rewrite, as the reference rewrites it before the document is built.
+    static func entryDocument(_ entry: Entry, content: String) -> JSONValue {
         .object([(key: "id", value: .integer(entry.id ?? 0)),
             (key: "user_id", value: .integer(entry.userID)),
             (key: "feed_id", value: .integer(entry.feedID)),
@@ -65,15 +65,16 @@ enum RestV1Shape {
             (key: "published_at", value: .integer(entry.publishedAt)),
             (key: "created_at", value: .integer(entry.createdAt)),
             (key: "changed_at", value: .integer(entry.updatedAt)),
-            (key: "content", value: .string(entry.content)),
+            (key: "content", value: .string(content)),
             (key: "author", value: .string(entry.author)),
             (key: "starred", value: .boolean(entry.starred))])
     }
 
     /// `response.JSON(w, r, &entriesResponse{Total: count, Entries: entries})` — the two keys the
     /// response struct declares, in the order it declares them, with the count read without the page.
-    static func entriesPageDocument(total: Int, entries: [Entry]) -> JSONValue {
-        let documents = entries.map { entryDocument($0) }
+    /// `content` is the rewrite each row's content goes through before its document is built.
+    static func entriesPageDocument(total: Int, entries: [Entry], content: (Entry) -> String) -> JSONValue {
+        let documents = entries.map { entryDocument($0, content: content($0)) }
         return .object([(key: "total", value: .integer(total)), (key: "entries", value: .array(documents))])
     }
 

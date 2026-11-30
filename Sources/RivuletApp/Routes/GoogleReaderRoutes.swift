@@ -12,10 +12,13 @@ public enum GoogleReaderRoutes {
     /// except `ClientLogin`, so it is applied per route rather than as application middleware that
     /// would cover `/healthz` too. `baseURL` is the configured value, which is what the contents
     /// handler writes for its `self` link rather than the host the request came in on.
+    ///
+    /// `mediaProxy` is the rewrite the contents read applies to each entry's content and its
+    /// attachment urls.
     public static func register(on application: Application, storage: SQLiteStorage,
-        hasher: BcryptHasher, baseURL: URL, finder: SubscriptionFinder) {
+        hasher: BcryptHasher, baseURL: URL, finder: SubscriptionFinder, mediaProxy: MediaProxy) {
         let auth = GoogleReaderAuth(storage: storage)
-        let handlers = GoogleReaderHandlers(storage: storage, finder: finder)
+        let handlers = GoogleReaderHandlers(storage: storage, finder: finder, mediaProxy: mediaProxy)
 
         registerLogin(on: application, auth: auth, hasher: hasher)
 

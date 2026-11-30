@@ -31,10 +31,11 @@ import Testing
 /// and is not fixed, so the pins read this port's own order as the rule the handler has; the order
 /// the join answers for rows sharing one icon id, which the statement does not fix until the port
 /// names it; the order the two id reads answer in for rows sharing one publication time, which the
-/// statement does not order; the `html` field, which is the stored content because this port has no
-/// media proxy — the row in `docs/parity.md` names it; the clock field, read through the
-/// placeholder the request helper names; and the `hide_globally` column the reference reads on the
-/// same category row, which this port's schema does not have.
+/// statement does not order; the `html` field, which goes through the media proxy rewrite and is
+/// written as the re-rendered document — these fixtures carry no media link, so the answer is the
+/// same either way, and the rewrite itself is pinned by `MediaProxyReadTests`; the clock field,
+/// read through the placeholder the request helper names; and the `hide_globally` column the
+/// reference reads on the same category row, which this port's schema does not have.
 @Suite struct FeverReadsTests {
     init() {
         TestLogging.bootstrapOnce()

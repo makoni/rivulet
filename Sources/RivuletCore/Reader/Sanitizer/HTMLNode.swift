@@ -7,8 +7,10 @@ import Foundation
 
 /// A node of the tree the fragment builder builds, the shape `Node` holds.
 ///
-/// The reference keeps the comment nodes it reads, and the renderer answers with nothing for them,
-/// so the builder does not record them at all; what the sanitizer sees is the same output. The
+/// The reference keeps the comment nodes it reads, and the sanitizer's renderer answers with nothing
+/// for them, so the builder does not record them at all; what the sanitizer sees is the same output.
+/// `html.Render` does write comments, so ``HTMLRender`` cannot: the media proxy reads content the
+/// sanitizer wrote, which has none. The
 /// parent pointer is not kept either, because the only rule that reads it is foster parenting,
 /// which is outside the subset recorded in `docs/parity.md`.
 final class HTMLNode {

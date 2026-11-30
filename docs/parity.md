@@ -1004,7 +1004,6 @@ writes, and the two ways the stream branches read the same exclude name — is p
 | The message for the category rules | the locale string the rule key translates to, as `error.category_already_exists` → "This category already exists." | the rule name, so the handler answers `alreadyExists` | A client that compares the body text sees a different string; the rule is pinned as pure logic and the keys are recorded in `docs/reference-notes.md` |
 | The rename statement | `UpdateCategory` writes `hide_globally`, which this port's schema does not have, and does not stamp `updated_at` | the title only, and `updated_at` is stamped on every mutation, as the port's schema rule states | No observable difference for what the port has; the stamp is the port's own convention, so no pin reads the reference's side |
 | The part below a second | `before` is a `time.Time`, so a microsecond value keeps its sub-second part and an entry published at that part is marked | the entry column holds whole seconds, so the answer is the whole part of the value | `GoogleReaderTimestampTests` pins the port's side — cut to whole seconds rather than rounded — and the reference's side has nothing to pin here |
-| The media proxy | `RewriteDocumentWithAbsoluteProxyURL` rewrites the document's media links and `ProxifyEnclosureURL` rewrites the attachment urls, by the configured mode and resource types, with the hmac of the private key as the path segment | no proxy, so the stored content and the attachment urls are written as they are | With the reference's default mode `http-only` an https value is unchanged anyway, so the pins read the stored values; an http resource, the `all` mode and a custom proxy url are where the two answers differ |
 
 ## Google Reader subscription path (stage 5)
 
@@ -1353,6 +1352,57 @@ do.
 requests already do; the reference scrapes before it opens its storage transaction. A crawler feed with
 many new entries holds the write lock for the time its page requests take.
 
+## Media proxy (stage 9)
+
+**Matching the reference.**
+
+- The five variables (`internal/config/options.go` at commit `c4d54f87`): `MEDIA_PROXY_MODE` is
+`none`, `http-only` (the default) or `all`; `MEDIA_PROXY_RESOURCE_TYPES` is a list of `image`,
+`video` and `audio`, at least one, read like `parseStringListValue` (trimmed, empty items and repeats
+dropped); `MEDIA_PROXY_CUSTOM_URL` must parse as `url.Parse` reads it; `MEDIA_PROXY_PRIVATE_KEY` is the
+value's bytes, and 16 random bytes when it is unset; `MEDIA_PROXY_HTTP_CLIENT_TIMEOUT` is at least one
+second, 120 by default.
+- The rewrite is `RewriteDocumentWithAbsoluteProxyURL`, applied where the reference applies it: the
+Fever items' `html`, the Google Reader contents' `summary` and `content`, and the content of the REST v1
+entry read and entry listing. The attachment urls of the Google Reader contents go through
+`ProxifyEnclosureURL`, the MIME-type rule. The selections, the srcset rewrite, the `poster` rule and
+the link shapes — the built-in `/proxy/{hmac}/{url}` under the base path, joined to the root URL, and
+the custom URL joined with the encoded media URL — are the reference's, pinned with its own tests'
+inputs and outputs (`MediaProxyRewriteTests`, `MediaProxyURLTests`).
+- The document is parsed with the sanitizer's tree builder and written back with a port of
+`html.Render` (`HTMLRender`), so a void element is closed with `/>` and text and attribute values are
+escaped with the six characters `html.EscapeString` knows, as goquery writes them; a document is
+re-rendered in any mode but `none`, even when no link changes.
+- The route `GET /proxy/{digest}/{url}` is `mediaProxy` of `internal/ui/proxy.go`: any
+`If-None-Match` answers 304 at once; the URL segment, the two decodes, the HMAC comparison and the URL
+shape are checked in the reference's order with its answers (400 with its messages, 403
+`Access Forbidden`); a private or unresolvable address is 403; 416 is answered with the origin's
+`Content-Range`; any status but 200 and 206 is forwarded as `Origin status code is N`; the media is
+answered with the origin's status, the 72-hour caching headers, the untrusted-content policy, an
+inline `Content-Disposition` and the origin's `Content-Type`, `Accept-Ranges`, `Content-Range` and
+`Content-Encoding`. The client's `Range`, `Accept` and `User-Agent` reach the origin, with the
+`Referer` the reference's override table names for a few hosts, and the fetch asks for
+`Accept-Encoding: identity`, which the reference's uncompressed builder sets over the client's value,
+so the body passes through as the origin sent it (`MediaProxyRouteTests`, `MediaProxyLinkTests`).
+
+**What differs.**
+
+- Only the absolute rewrite is ported: the relative one serves the reference's web UI, which Rivulet
+does not have. The REST v1 enclosure route and the fetch-content route that also rewrite are not
+routes here.
+- The tree builder is the sanitizer's subset of the HTML parser, and comments are not kept. The
+content the rewrite reads is the sanitizer's output, which has no comment and nothing the subset
+reads differently, so the two renderings are the same for stored content.
+- The route reads the origin through the fetcher, so the body is held in memory and capped by
+`HTTP_CLIENT_MAX_BODY_SIZE` instead of streamed with no cap; a larger file answers 500.
+`Content-Length` is the one the server writes for the body it holds rather than the origin's.
+- A client that sends no `User-Agent` is fetched with `HTTP_CLIENT_USER_AGENT`, where the reference's
+builder sends none and Go writes its own `Go-http-client/1.1`.
+- The `ETag` is the SHA-256 of the media URL in hex; the reference's `crypto.HashFromBytes` is
+FNV-128a, as the icon section records for the icon hash. The value is opaque to a client either way.
+- The routes are registered at the root whatever path `BASE_URL` carries, as every route here is, so
+a base path in `BASE_URL` is for a reverse proxy that strips it.
+
 ## REST v1 api keys (stage 10)
 
 **Known differences.** The reference's behavior on this path is recorded in
@@ -1445,10 +1495,10 @@ input, which is what the pin reads, and the reference's side has nothing to pin 
 
 - The entry document: the reference's struct declares 20 fields and this port writes the 13 its
 schema has columns for, in the order the struct declares them. The key the reference names
-`changed_at` carries the value this port's `updated_at` column holds. The content is written as the
-row has it: the media-proxy rewrite the reference applies before the document is built has no half
-in this port, and the tags and the enclosures its builder adds (`WithTags`, `WithEnclosures`) are read
-from tables this port does not have. The reference's builder also applies a `globally_visible` query
+`changed_at` carries the value this port's `updated_at` column holds. The content goes through the
+media proxy rewrite before the document is built, as the reference's handler rewrites it; the tags and
+the enclosures its builder adds (`WithTags`, `WithEnclosures`) are read from tables this port does not
+have. The reference's builder also applies a `globally_visible` query
 parameter, which this handler does not read and which has no column here.
 
 - The filter block (`configureFilters`) reads ten names there and one here. The handler reads only

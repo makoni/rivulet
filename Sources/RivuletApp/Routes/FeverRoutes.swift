@@ -16,9 +16,12 @@ public enum FeverRoutes {
     /// the reads, `POST` for the write calls, and the `HEAD` its reachability check sends. The
     /// subtree half and the method mismatch — where the reference answers 405 and this port
     /// answers Vapor's 404 for a method not registered here — are recorded in `docs/parity.md`.
-    public static func register(on application: Application, storage: SQLiteStorage) {
+    ///
+    /// `mediaProxy` is the rewrite the items read applies to each entry's content.
+    public static func register(on application: Application, storage: SQLiteStorage,
+        mediaProxy: MediaProxy) {
         let auth = FeverAuth(storage: storage)
-        let handlers = FeverHandlers(storage: storage)
+        let handlers = FeverHandlers(storage: storage, mediaProxy: mediaProxy)
         let handle = auth.withAuth { request, userID, form in
             try await handlers.serve(request: request, userID: userID, form: form)
         }

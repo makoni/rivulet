@@ -44,7 +44,8 @@ import Vapor
 ///   out of each statement fires on;
 /// - the single-row document: the 13 keys this port has columns for in the order the reference's struct
 ///   declares them, and the escape class the document writer has for the three HTML-sensitive characters,
-///   read on a content value that carries all three;
+///   read on a content value that carries all three — the content is the media proxy rewrite's answer for
+///   the row, so the ampersand is read as the renderer writes it;
 /// - the status each answer carries, one patch per status the pin reads: the listing, the feed
 ///   listing, the single-row read, the row that is not there, the rule block, the segment, the write
 ///   path and the toggle.
@@ -381,7 +382,7 @@ import Vapor
             #expect(try body(of: response) == "{\"id\":1,\"user_id\":1,\"feed_id\":1,\"status\":\"unread\","
                 + "\"hash\":\"h-one\",\"title\":\"Hello\",\"url\":\"https://example.com/one\","
                 + "\"published_at\":1000000000,\"created_at\":1000000001,\"changed_at\":1000000002,"
-                + "\"content\":\"\\u003cp\\u003eA\\u0026B\\u003c/p\\u003e\",\"author\":\"Ada\",\"starred\":false}",
+                + "\"content\":\"\\u003cp\\u003eA\\u0026amp;B\\u003c/p\\u003e\",\"author\":\"Ada\",\"starred\":false}",
                 "the keys this port has columns for, in the order the reference's struct declares them")
         }
     }

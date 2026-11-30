@@ -13,8 +13,12 @@ struct FeverHandlers: Sendable {
     /// Module-internal because the three handler files of this path use the same storage seam.
     let storage: SQLiteStorage
 
-    init(storage: SQLiteStorage) {
+    /// The rewrite the items read applies to each entry's content.
+    let mediaProxy: MediaProxy
+
+    init(storage: SQLiteStorage, mediaProxy: MediaProxy) {
         self.storage = storage
+        self.mediaProxy = mediaProxy
     }
 
     /// `serve`, called after the transport read has passed. The form is the one that read built, so

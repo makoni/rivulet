@@ -29,6 +29,15 @@
     `HTTP_CLIENT_PROXY`, `FETCHER_IGNORE_HTTP_CACHE`) and the scheduler settings (`BATCH_SIZE`,
     `WORKER_POOL_SIZE`, `POLLING_LIMIT_PER_HOST`).
 
+    The media proxy rewrites the media links of the entries the client APIs serve so they point at
+    `BASE_URL/proxy/…`, and that route fetches the media for the client. By default
+    (`MEDIA_PROXY_MODE=http-only`) only `http` images are rewritten, so a client on an https page
+    loads no insecure media; `all` covers `https` links too, and `none` turns the rewrite off.
+    `MEDIA_PROXY_RESOURCE_TYPES` adds `video` and `audio`. Set `BASE_URL` to the address your clients
+    reach, and set `MEDIA_PROXY_PRIVATE_KEY` to a fixed secret, or the links a client has cached stop
+    working when the server restarts. `MEDIA_PROXY_CUSTOM_URL` points the links at a proxy of your
+    own instead.
+
     `rivulet create-admin` and `rivulet integration-credentials` prompt for passwords on the
     terminal, so run them in an interactive shell, not from a service unit or a pipe.
   }

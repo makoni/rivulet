@@ -19,7 +19,7 @@
   literals built from the fixture's own inputs, with the stored values read through SQL digest lines,
   so a pin is not satisfied by the read it tests.
 - `import` is the port's own command, and `--file` is the port's own half of `export`; both are
-  recorded in `docs/parity.md`, as is the media proxy, which this port does not have.
+  recorded in `docs/parity.md`. The media proxy the client APIs apply came later, with issue 99.
 
 ## Exit criteria
 

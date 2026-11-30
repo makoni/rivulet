@@ -18,8 +18,8 @@ extension FeverHandlers {
 
             let items = entries.compactMap { entry in
                 entry.id.map { FeverShape.item(id: $0, feedID: entry.feedID, title: entry.title,
-                    author: entry.author, html: entry.content, url: entry.url,
-                    isSaved: entry.starred ? 1 : 0, isRead: entry.status == .read ? 1 : 0,
+                    author: entry.author, html: mediaProxy.rewriteDocument(entry.content),
+                    url: entry.url, isSaved: entry.starred ? 1 : 0, isRead: entry.status == .read ? 1 : 0,
                     createdOnTime: Int64(entry.publishedAt)) }
             }
             return GoogleReaderResponse.json(FeverShape.itemsDocument(items: items, total: total,

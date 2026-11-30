@@ -747,9 +747,9 @@ pinned by `EntryContentsReadTests` and the document shapes by `GoogleReaderShape
   reading-list part, the label for a row with a title, the read part for a read row, the starred
   part for a starred row. The document `id` uses the generic form, so this rule name has two forms
   and the handler chooses which one it writes.
-- The content and the attachment urls go through the reference's media proxy, which this port does
-  not have; with its default mode (`http-only`) an https value is left as it is, so the pins read
-  the stored values, and the divergence is recorded in `docs/parity.md`.
+- The content and the attachment urls go through the media proxy rewrite before the item is built
+  (`RewriteDocumentWithAbsoluteProxyURL`, `ProxifyEnclosureURL`); `docs/parity.md` describes the
+  port's media proxy.
 
 ## Fever API (`internal/fever`)
 

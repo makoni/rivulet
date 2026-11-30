@@ -18,9 +18,13 @@ struct RestV1Handlers: Sendable {
     /// application hands the pipeline, which is the production caller.
     let runner: FeedRefreshRunner
 
-    init(storage: SQLiteStorage, runner: FeedRefreshRunner) {
+    /// The rewrite the entry reads apply to each entry's content.
+    let mediaProxy: MediaProxy
+
+    init(storage: SQLiteStorage, runner: FeedRefreshRunner, mediaProxy: MediaProxy) {
         self.storage = storage
         self.runner = runner
+        self.mediaProxy = mediaProxy
     }
 
     /// The answer a handler writes for a rule: the status the reference's builder writes for it and the
