@@ -1378,11 +1378,12 @@ re-rendered in any mode but `none`, even when no link changes.
 shape are checked in the reference's order with its answers (400 with its messages, 403
 `Access Forbidden`); a private or unresolvable address is 403; 416 is answered with the origin's
 `Content-Range`; any status but 200 and 206 is forwarded as `Origin status code is N`; the media is
-answered with the origin's status, the 72-hour caching headers keyed by the SHA-256 of the URL, the
-untrusted-content policy, an inline `Content-Disposition` and the origin's `Content-Type`,
-`Accept-Ranges`, `Content-Range` and `Content-Encoding`. The client's `Range`, `Accept` and
-`User-Agent` reach the origin, with the `Referer` the reference's override table names for a few hosts
-(`MediaProxyRouteTests`, `MediaProxyLinkTests`).
+answered with the origin's status, the 72-hour caching headers, the untrusted-content policy, an
+inline `Content-Disposition` and the origin's `Content-Type`, `Accept-Ranges`, `Content-Range` and
+`Content-Encoding`. The client's `Range`, `Accept` and `User-Agent` reach the origin, with the
+`Referer` the reference's override table names for a few hosts, and the fetch asks for
+`Accept-Encoding: identity`, which the reference's uncompressed builder sets over the client's value,
+so the body passes through as the origin sent it (`MediaProxyRouteTests`, `MediaProxyLinkTests`).
 
 **What differs.**
 
@@ -1393,9 +1394,12 @@ routes here.
 content the rewrite reads is the sanitizer's output, which has no comment and nothing the subset
 reads differently, so the two renderings are the same for stored content.
 - The route reads the origin through the fetcher, so the body is held in memory and capped by
-`HTTP_CLIENT_MAX_BODY_SIZE` instead of streamed with no cap; a larger file answers 500. The fetch asks
-for no content encoding instead of forwarding the client's `Accept-Encoding`, and `Content-Length` is
-the one the server writes for the body it holds rather than the origin's.
+`HTTP_CLIENT_MAX_BODY_SIZE` instead of streamed with no cap; a larger file answers 500.
+`Content-Length` is the one the server writes for the body it holds rather than the origin's.
+- A client that sends no `User-Agent` is fetched with `HTTP_CLIENT_USER_AGENT`, where the reference's
+builder sends none and Go writes its own `Go-http-client/1.1`.
+- The `ETag` is the SHA-256 of the media URL in hex; the reference's `crypto.HashFromBytes` is
+FNV-128a, as the icon section records for the icon hash. The value is opaque to a client either way.
 - The routes are registered at the root whatever path `BASE_URL` carries, as every route here is, so
 a base path in `BASE_URL` is for a reverse proxy that strips it.
 

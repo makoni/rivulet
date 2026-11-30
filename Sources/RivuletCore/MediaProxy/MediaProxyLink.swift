@@ -38,8 +38,8 @@ public struct MediaProxyLink: Sendable, Equatable {
     /// The media URL the link carries.
     public let mediaURL: String
 
-    /// `crypto.HashFromBytes(decodedURL)`: the SHA-256 of the media URL, in hex, which the answer
-    /// is cached under.
+    /// The SHA-256 of the media URL, in hex, which the answer is cached under. The reference keys it
+    /// with `crypto.HashFromBytes`, which is FNV-128a; `docs/parity.md` records the substitution.
     public let etag: String
 
     /// `path.Base` of the media URL's path when it names something, which the answer writes as the

@@ -167,7 +167,8 @@ non-zero exit status — everything else lives in `RivuletApp`.
 ## Configuration
 
 Environment parsing follows Miniflux (`internal/config/parser.go`): keys and values are trimmed;
-empty values fall back to the defaults — except `LOG_LEVEL`/`LOG_FORMAT`, whose choices are
+empty values fall back to the defaults — except the choice options (`LOG_LEVEL`, `LOG_FORMAT`,
+`POLLING_SCHEDULER`, `MEDIA_PROXY_MODE`) and `MEDIA_PROXY_RESOURCE_TYPES`, whose values are
 validated before the fallback (an empty value is an error, like upstream); booleans accept
 `1/yes/true/on` and `0/no/false/off` (case-insensitive). Deliberate differences:
 
@@ -176,7 +177,10 @@ validated before the fallback (an empty value is an error, like upstream); boole
 - `RUN_MIGRATIONS` defaults to `true` (upstream: `false`).
 - `LISTEN_ADDR` accepts a single TCP `host:port`; the upstream comma-separated list (including
   Unix socket paths) is rejected with a clear error.
-- `LOG_LEVEL`/`LOG_FORMAT` matching is case-insensitive.
+- The choice options are matched case-insensitively (`MEDIA_PROXY_MODE=All` is `all`); upstream
+  compares them as written.
+- An empty numeric value falls back to its default; upstream runs the validator first, so an empty
+  `MEDIA_PROXY_HTTP_CLIENT_TIMEOUT`, for one, is an error there.
 
 ## Storage and concurrency
 
