@@ -58,13 +58,14 @@ public enum ApplicationFactory {
     /// The fetcher options of the media proxy route: the configured ones, with
     /// `MEDIA_PROXY_HTTP_CLIENT_TIMEOUT` as the timeout and no content decoding, so the request asks
     /// for no encoding and a body the origin encodes anyway passes through with its
-    /// `Content-Encoding`.
+    /// `Content-Encoding`. No proxy is carried: the media request is always a direct one, so the
+    /// private-network check runs on every hop.
     static func mediaFetcherOptions(_ config: Config) -> FetcherOptions {
         let options = config.fetcher
         return FetcherOptions(timeout: config.mediaProxy.httpClientTimeout, userAgent: options.userAgent,
             acceptHeader: options.acceptHeader, maxBodySize: options.maxBodySize,
             maxRedirects: options.maxRedirects, decompression: false,
-            ignoreHTTPCache: options.ignoreHTTPCache, proxyURL: options.proxyURL,
+            ignoreHTTPCache: options.ignoreHTTPCache, proxyURL: nil,
             allowPrivateNetworks: options.allowPrivateNetworks)
     }
 }

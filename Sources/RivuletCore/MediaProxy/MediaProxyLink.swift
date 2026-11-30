@@ -38,6 +38,10 @@ public struct MediaProxyLink: Sendable, Equatable {
     /// The media URL the link carries.
     public let mediaURL: String
 
+    /// The media URL as the request sends it: the parsed URL written back with its path escaped,
+    /// which is the target Go's client puts on the wire for a value such as `http://host/a b.png`.
+    public let requestURL: String
+
     /// The SHA-256 of the media URL, in hex, which the answer is cached under. The reference keys it
     /// with `crypto.HashFromBytes`, which is FNV-128a; `docs/parity.md` records the substitution.
     public let etag: String
@@ -67,7 +71,7 @@ public struct MediaProxyLink: Sendable, Equatable {
 
         let hash = SHA256.hash(data: urlBytes).map { String(format: "%02x", $0) }.joined()
         let base = baseName(parsed.path)
-        return MediaProxyLink(mediaURL: mediaURL, etag: hash,
+        return MediaProxyLink(mediaURL: mediaURL, requestURL: parsed.description, etag: hash,
             filename: base == "." || base == "/" ? "" : base, referer: referer(forHost: parsed.hostName))
     }
 

@@ -167,6 +167,23 @@ import Vapor
         }
     }
 
+    /// A signed URL whose path holds a space is requested with the path escaped, as Go's client
+    /// writes it on the wire.
+    @Test func aPathWithASpaceReachesTheOriginEscaped() async throws {
+        try await FetchTestSupport.withServer(behaviors: ["/a%20b.png": StubFeedServer.Behavior(status: 200,
+            headers: ["Content-Type": "image/png"], body: Data([1, 2, 3]))]) { stub in
+            try await withServedApp(environment: environment) { _, app, base in
+                let proxy = mediaProxy(base)
+                let mediaURL = "http://127.0.0.1:\(stub.port)/a b.png"
+                let response = try await get(app, signedRoute(base: base, proxy: proxy, mediaURL: mediaURL))
+
+                #expect(response.status == .ok)
+                #expect(try bytes(of: response) == [1, 2, 3])
+                #expect(stub.received(for: "/a%20b.png").count == 1)
+            }
+        }
+    }
+
     @Test func aPartialAnswerKeepsItsStatusAndRangeHeaders() async throws {
         try await FetchTestSupport.withServer(behaviors: origin(status: 206, headers: [
             "Content-Type": "image/png",

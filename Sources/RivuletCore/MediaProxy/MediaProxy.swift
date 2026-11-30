@@ -95,10 +95,22 @@ public struct MediaProxy: Sendable {
             .replacingOccurrences(of: "/", with: "_")
     }
 
-    /// `base64.URLEncoding.DecodeString`: the URL-safe alphabet with padding, or `nil` for a value
-    /// outside it.
+    /// `base64.URLEncoding.DecodeString`: the URL-safe alphabet in groups of four, with `=` only as
+    /// the padding of the last group, or `nil` for a value outside it. Foundation's decoder alone
+    /// accepts a padding Go refuses, such as `AA=A`, so the shape is checked first.
     static func decode(_ value: String) -> Data? {
-        guard !value.contains("+"), !value.contains("/") else { return nil }
+        let bytes = Array(value.utf8)
+        guard bytes.count % 4 == 0 else { return nil }
+        let padding = bytes.reversed().prefix { $0 == UInt8(ascii: "=") }.count
+        for byte in bytes.dropLast(padding) {
+            switch byte {
+            case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
+                UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "-"), UInt8(ascii: "_"):
+                continue
+            default:
+                return nil
+            }
+        }
         let standard = value
             .replacingOccurrences(of: "-", with: "+")
             .replacingOccurrences(of: "_", with: "/")

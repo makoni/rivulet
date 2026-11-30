@@ -87,7 +87,7 @@ enum MediaProxyRoutes {
     /// the client's own `Range`, `Accept` and `User-Agent` over them.
     private static func fetchRequest(for link: MediaProxyLink, request: Request,
         builder: FetchRequestBuilder) throws -> FetchRequest {
-        let built = try builder.build(url: link.mediaURL)
+        let built = try builder.build(url: link.requestURL)
         var headers = built.headers
         if !link.referer.isEmpty { headers["Referer"] = link.referer }
         for name in forwardedRequestHeaders {

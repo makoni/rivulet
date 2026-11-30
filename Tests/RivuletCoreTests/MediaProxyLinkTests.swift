@@ -127,4 +127,28 @@ import Testing
 
         #expect(MediaProxyLink.referer(forHost: "example.com") == "")
     }
+
+    /// `base64.URLEncoding` reads groups of four with `=` only at the end; Foundation's decoder on its
+    /// own also reads `AA=A` and `AAAA=`, which Go refuses.
+    @Test func theDecodeIsGoStrictURLSafeBase64() {
+        #expect(MediaProxy.decode("AA==") == Data([0]))
+        #expect(MediaProxy.decode("AAA=") == Data([0, 0]))
+        #expect(MediaProxy.decode("-_-_") == Data([0xFB, 0xFF, 0xBF]))
+        #expect(MediaProxy.decode("AA=A") == nil)
+        #expect(MediaProxy.decode("AAAA=") == nil)
+        #expect(MediaProxy.decode("AAA") == nil)
+        #expect(MediaProxy.decode("A===") == nil)
+        #expect(MediaProxy.decode("+/AA") == nil)
+    }
+
+    /// Go's client writes the escaped path on the wire, so a signed URL with a space in its path is
+    /// requested as `%20`; the media URL itself stays the value the link carries.
+    @Test func aPathWithASpaceIsRequestedEscaped() throws {
+        let url = "http://website/a b.png"
+        let parts = segments(for: url)
+        let link = try MediaProxyLink.read(encodedDigest: parts.digest, encodedURL: parts.url, proxy: proxy)
+        #expect(link.mediaURL == url)
+        #expect(link.requestURL == "http://website/a%20b.png")
+        #expect(link.filename == "a b.png")
+    }
 }
