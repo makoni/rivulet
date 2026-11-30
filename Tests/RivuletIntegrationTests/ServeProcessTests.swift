@@ -26,7 +26,9 @@ import Testing
 /// pins cannot read it; which line the harness reads as the serve event, and the wording of the
 /// line, from which the pin reads only the port value; the choice of port itself, which is the
 /// harness rule of no fixed ports and is read only as "the child answered on exactly the probed
-/// port"; the kill on both paths, and whether the child was alive to receive the signal, which the
+/// port", with the probe holding the port until the child binds it, which
+/// `theProbedPortIsHeldUntilTheChildBindsIt` pins as the harness's own rule; the kill on both paths,
+/// and whether the child was alive to receive the signal, which the
 /// harness guarantees for the child it spawned, so the pin reads it as its guard on the event
 /// rather than as a rule a patch to production code can flip; the order between the server's stop
 /// and the shutdown hook inside the child, which nothing in the child answers on; the wording of
@@ -86,6 +88,24 @@ import Testing
 
             let status = try await child.response(path: "/healthz")
             #expect(status == 200, "the response the probed port answered: \(status)")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(2)))
+    func theProbedPortIsHeldUntilTheChildBindsIt() async throws {
+        // The child binds the port only after its integrity check and migrations, and the suites
+        // running beside it open sockets all the while. A probe that closed its socket left the port
+        // free in that window, so another socket could be given it and the child exited with code 1
+        // on `Address already in use` before its serve event. The hook runs in that window, before the
+        // spawn: a socket asking for the port there is refused, and the child still binds it.
+        try await SpawnedProcess.withSpawnedProcess(env: [:],
+            args: { port in ["serve", "--port", "\(port)"] },
+            prepare: { harness in
+                #expect(bindError(port: harness.port) == EADDRINUSE,
+                    "a bind of the probed port before the child started")
+            }) { child in
+            let bound = try await child.servePort()
+            #expect(bound == child.port, "the port the child bound to: \(bound)")
         }
     }
 
@@ -196,5 +216,22 @@ import Testing
                 }
             }
         }
+    }
+
+    /// The error a plain socket gets for binding `port` on the loopback address, or 0 when the bind
+    /// succeeds. The socket is closed either way.
+    private func bindError(port: Int) -> Int32 {
+        let socket = Glibc.socket(AF_INET, Int32(SOCK_STREAM.rawValue), 0)
+        defer { close(socket) }
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        address.sin_port = in_port_t(UInt16(port).bigEndian)
+        let result = withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                bind(socket, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+            }
+        }
+        return result == 0 ? 0 : errno
     }
 }
