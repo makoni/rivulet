@@ -1,6 +1,7 @@
 // Ported from Miniflux internal/http/server/healthcheck.go (Apache-2.0); adapted for Swift/SQLite.
 
 import Vapor
+import RivuletCore
 
 /// The health probes, registered at the root whatever path `BASE_URL` carries.
 ///
@@ -46,12 +47,13 @@ enum HealthRoutes {
             return Response(status: .ok, headers: Self.plainTextHeaders, body: Response.Body(string: "OK"))
         } catch {
             // `http.Error(w, fmt.Sprintf("Database Connection Error: %q", err), 503)`, including the
-            // `nosniff` header and the newline `http.Error` adds after the message.
+            // `nosniff` header and the newline `http.Error` adds after the message. The `%q` is
+            // ``GoQuote``, so the whole quoting rule is the reference's.
             var headers = Self.plainTextHeaders
             headers.add(name: "X-Content-Type-Options", value: "nosniff")
-            let message = Self.quoted(String(describing: error))
             return Response(status: .serviceUnavailable, headers: headers,
-                body: Response.Body(string: "Database Connection Error: \"\(message)\"\n"))
+                body: Response.Body(string: "Database Connection Error: "
+                    + GoQuote.quote(String(describing: error)) + "\n"))
         }
     }
 
@@ -60,18 +62,4 @@ enum HealthRoutes {
         ["Content-Type": "text/plain; charset=utf-8"]
     }
 
-    /// `strconv.Quote` as far as this port models it: `\` and `"` escaped by a backslash. Go's `%q` also
-    /// escapes the runes it cannot print — `\a`, `\b`, `\f`, `\n`, `\r`, `\t`, `\v`, otherwise `\xNN`
-    /// or `\uXXXX` — which this does not, so a message with such a rune is quoted differently; printable
-    /// non-ASCII passes through unchanged on both sides. Recorded in `docs/parity.md`.
-    private static func quoted(_ message: String) -> String {
-        var escaped = ""
-        for character in message {
-            if character == "\\" || character == "\"" {
-                escaped.append("\\")
-            }
-            escaped.append(character)
-        }
-        return escaped
-    }
 }

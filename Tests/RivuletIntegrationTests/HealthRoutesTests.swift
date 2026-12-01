@@ -18,7 +18,9 @@ import RivuletCore
 /// router answers for an unregistered method; and on the failing-ping pins: the status, the two headers,
 /// the quoted message, the trailing newline, and liveness answering while the readiness paths do not.
 /// The probes for the status, the headers, the newline and the readiness-without-a-ping rule fire the
-/// failing-ping pin and the unreachable-database pin together, because both read the same answer.
+/// failing-ping pin and the unreachable-database pin together, because both read the same answer. The
+/// quoting is the whole `strconv.Quote` rule: the pin whose message carries a newline and a tab reads
+/// the escape sequences, which a quote that escaped only `\` and `"` fails.
 ///
 /// What these pins cannot fail on: the message text a real SQLite failure reports, which is the driver's
 /// wording and no test can name — the failing-pin uses a named description so it reads the quoting rule,
@@ -205,6 +207,35 @@ import RivuletCore
         try await rivulet.shutdown()
     }
 
+    /// The pin that reads the whole `%q` rule, not just the two escapes this port first modelled:
+    /// the error description carries a newline and a tab, so the body must carry them escaped as the
+    /// literal two-character sequences `\n` and `\t`, which a quote that escaped only `\` and `"`
+    /// would write as the raw control characters.
+    @Test func failingPingQuotesTheRunesGoCannotPrint() async throws {
+        let application = try await Application.make(.testing)
+        HealthRoutes.register(on: application, ping: { throw PingFailure(description: "line one\nline two\ttab") })
+
+        do {
+            try await application.asyncBoot()
+            try await application.server.start(address: .hostname("127.0.0.1", port: 0))
+            let port = try #require(application.http.server.shared.localAddress?.port)
+
+            let response = try await Self.request(on: application, base: "http://127.0.0.1:\(port)", "readiness")
+            #expect(response.status == .serviceUnavailable)
+            // `strconv.Quote` keeps the surrounding quotes and writes the two runes as their escape
+            // sequences, so the body carries the backslash-letter pairs rather than the runes.
+            let body = try Self.bodyString(of: response)
+            #expect(body == "Database Connection Error: \"line one\\nline two\\ttab\"\n")
+
+            await application.server.shutdown()
+        } catch {
+            await application.server.shutdown()
+            try? await application.asyncShutdown()
+            throw error
+        }
+        try await application.asyncShutdown()
+    }
+
     @Test func failingPingAnswersTheReferenceErrorShape() async throws {
         let application = try await Application.make(.testing)
         HealthRoutes.register(on: application, ping: { throw PingFailure(description: "disk \"gone\"") })
@@ -221,8 +252,9 @@ import RivuletCore
                 #expect(response.status == .serviceUnavailable, "\(path) must answer 503")
                 #expect(response.headers.first(name: "Content-Type") == "text/plain; charset=utf-8")
                 #expect(response.headers.first(name: "X-Content-Type-Options") == "nosniff")
-                // `http.Error` writes the message with its newline, and `%q` is the quoting rule
-                // this port models for `\` and `"`.
+                // `http.Error` writes the message with its newline, and `%q` is `GoQuote`, so the
+                // quoting is the reference's whole rule. This pin reads the two escapes it has in
+                // common with the port's earlier partial one; the pin above reads the rest.
                 let body = try Self.bodyString(of: response)
                 #expect(body == "Database Connection Error: \"disk \\\"gone\\\"\"\n")
             }
