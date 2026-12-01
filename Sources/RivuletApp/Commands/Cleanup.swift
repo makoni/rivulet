@@ -8,8 +8,9 @@ extension RivuletCLI {
     /// `rivulet cleanup` — the retention pass once, then exit.
     ///
     /// The port of Miniflux's `-run-cleanup-tasks` flag, limited to the archive step: Miniflux also
-    /// removes web sessions, which Rivulet does not have. It uses the `CLEANUP_ARCHIVE_*` values, so a
-    /// negative age skips that status. `serve` runs the same pass every `CLEANUP_FREQUENCY_HOURS`.
+    /// removes web sessions, which Rivulet does not have. It uses the `CLEANUP_ARCHIVE_*` values, or a
+    /// feed's own ages (`rivulet retention`) for that feed; a negative age keeps that status.
+    /// `serve` runs the same pass every `CLEANUP_FREQUENCY_HOURS`.
     /// Migrations run when `RUN_MIGRATIONS` is on, and a failing pass shuts the application down
     /// before the error leaves.
     struct Cleanup: AsyncCommand {

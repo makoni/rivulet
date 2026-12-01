@@ -126,7 +126,7 @@ non-zero exit status — everything else lives in `RivuletApp`.
   checks run in the reference's order, with the reference's guard that an empty name is not read at
   all, and a hit ends the command with nothing written; the command prints the value it stored.
   Migrations run when the flag is on, as the other commands have them gated.
-- The rest: `create-api-key` (a REST v1 key), the feed commands `add`, `remove` and `list`, the OPML
+- The rest: `create-api-key` (a REST v1 key), the feed commands `add`, `remove`, `retention` and `list`, the OPML
   commands `import` and `export`, and the maintenance commands `backup`, `vacuum` and `cleanup` (the
   retention pass once with the `CLEANUP_ARCHIVE_*` values, then exit). The README has
   the full table.
@@ -218,9 +218,12 @@ validated before the fallback (an empty value is an error, like upstream); boole
   truncation as `StorageError.checkpointBusy` instead of claiming success. The operator procedure
   is `docs/backup-restore.md`.
 - Retention is a driver (`Retention.run` over `RetentionPolicy`), not a timer: it mirrors the
-  reference's two `ArchiveEntries` passes, one transaction each, with the reference guards and
-  defaults. `serve` schedules it through the cadence loop's cleanup step, which runs it once the
-  configured frequency has passed; per-feed policies are not MVP.
+  reference's two `ArchiveEntries` passes, one transaction each, with the reference defaults, the
+  batch guard and the one-day clamp. A feed's own age (`feeds.archive_read_days`,
+  `archive_unread_days`, set by `rivulet retention`) replaces the global one for its entries, so a
+  negative global age keeps only the feeds without an age of their own instead of skipping the pass.
+  `serve` schedules it through the cadence loop's cleanup step, which runs it once the configured
+  frequency has passed.
 - `Seeding` builds deterministic feed/entry corpora in one transaction (recursive CTE) for
   benchmarks and the opt-in heavy suite.
 

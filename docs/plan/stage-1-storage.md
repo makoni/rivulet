@@ -15,8 +15,9 @@ tombstones.
   `journal_size_limit` is 64 MiB, applied on every pooled connection.
 - Retention: read entries older than 60 days and unread older than 180 days, batch 10000, starred
   skipped, the age keyed on `created_at`, the cutoff strict, a zero batch a no-op, a negative age
-  skipping that status, a zero age clamping to one day, the two passes committing independently. It is
-  not scoped to one user. Per-feed policies are the stage-9 extension.
+  keeping that status, a zero age clamping to one day, the two passes committing independently. It is
+  not scoped to one user. Per-feed ages came in stage 9 (issue 101): a feed's own age replaces the
+  global one for its entries.
 - Search is FTS5 with `bm25()` weighted 2.5:1 for title and content; relevance is the primary order
   and the requested sort the tiebreaker; user input is re-quoted so FTS5 operators cannot break the
   query. There is no counter table: clients count filtered id lists.

@@ -3,10 +3,12 @@
 
 /// Retention policy, ported from the reference `CLEANUP_ARCHIVE_*` options.
 public struct RetentionPolicy: Sendable, Equatable {
-    /// Days after which entries with status `read` are archived.
+    /// Days after which entries with status `read` are archived, for every feed without an age of
+    /// its own (`Feed.archiveReadDays`).
     public var readEntryAgeDays: Int
 
-    /// Days after which entries with status `unread` are archived.
+    /// Days after which entries with status `unread` are archived, for every feed without an age of
+    /// its own (`Feed.archiveUnreadDays`).
     public var unreadEntryAgeDays: Int
 
     /// Maximum number of entries archived per status per run.
@@ -14,8 +16,10 @@ public struct RetentionPolicy: Sendable, Equatable {
 
     /// Creates a policy.
     /// - Parameters:
-    ///   - readEntryAgeDays: Age for `read` entries; a negative age skips that status.
-    ///   - unreadEntryAgeDays: Age for `unread` entries; a negative age skips that status.
+    ///   - readEntryAgeDays: Age for `read` entries; a negative age keeps the read entries of every
+    ///     feed without an age of its own.
+    ///   - unreadEntryAgeDays: Age for `unread` entries; a negative age keeps the unread entries of
+    ///     every feed without an age of its own.
     ///   - batchSize: Entries per status per run; a non-positive batch archives nothing.
     public init(readEntryAgeDays: Int, unreadEntryAgeDays: Int, batchSize: Int) {
         self.readEntryAgeDays = readEntryAgeDays

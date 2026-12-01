@@ -63,25 +63,32 @@ Each item is one issue. The order below is the suggested order of work.
   `/proxy/` route against a stub origin (`MediaProxyLinkTests`, `MediaProxyRouteTests`). A fetch of a
   real media asset from a real provider is a manual check in issue 130; the differences are in
   `docs/parity.md`.
+- Issue 101 — per-feed retention ages, the port's own addition (Miniflux has none): the effective age
+  of a feed for a status is its own value when it has one and the global `CLEANUP_ARCHIVE_*` value
+  otherwise, a negative effective age never archives that status for that feed, a zero age clamps to
+  one day as the reference's `max(days, 1)` does, the batch size still caps each status's pass across
+  all feeds oldest first, and the pass runs even with a negative global age (`RetentionPerFeedTests`;
+  the star rule and the batch rule are pinned there too, and `RetentionTests` pins the global rule the
+  override does not replace). The command is the port's own too: `rivulet retention <url>` with
+  `--read-days` and `--unread-days`, a number of days, `never` or `default` (`FeedRetentionCommandTests`).
 
 ## Features that can be finished and tested locally
 
-1. Issue 101 — per-feed retention policies (a deliberate addition; Miniflux has none).
-2. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
+1. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
 
 ## Features whose final check needs an outside service
 
 The behaviour is tested against stub servers; a round trip with the real service is a manual check.
 
-3. Issue 107 — five integration providers.
-4. Issue 108 — OIDC authentication.
-5. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
+2. Issue 107 — five integration providers.
+3. Issue 108 — OIDC authentication.
+4. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
    the commands.
 
 ## Release
 
-6. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
+5. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
    which runs an integration and waits for issue 107 (see stage 10).
-7. Issue 111 — versioned migrations, starting with the first release.
-8. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-9. Issue 130 — the release checklist: the manual client, build and deployment checks.
+6. Issue 111 — versioned migrations, starting with the first release.
+7. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+8. Issue 130 — the release checklist: the manual client, build and deployment checks.

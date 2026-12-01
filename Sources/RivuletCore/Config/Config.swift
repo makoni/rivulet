@@ -147,7 +147,8 @@ public struct Config: Sendable, Equatable {
 
     /// The cleanup values, with the upstream defaults and the upstream validators: hours and the
     /// batch size require at least one, while the two day options have no validator upstream, so a
-    /// negative age is read as it is and the retention pass skips that status.
+    /// negative age is read as it is, and the retention pass keeps that status for every feed without
+    /// an age of its own.
     private static func parseCleanupOptions(
         environment: [String: String]
     ) throws -> CleanupOptions {

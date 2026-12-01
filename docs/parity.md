@@ -591,6 +591,18 @@ on, which is the reference's `slog.Error` before the next firing. Retention itse
 stays pinned as storage rules by `RetentionTests`; `CadenceLoopTests` pin the cadence of the pass and
 `ServeWiringTests` pin that the wiring builds the step from the values the environment names.
 
+Per-feed retention ages are the port's own addition: the reference has only the global
+`CLEANUP_ARCHIVE_READ_DAYS` and `CLEANUP_ARCHIVE_UNREAD_DAYS`, so there is no per-feed rule there to
+port. The rule this port has is that a feed's own age replaces the global one for that feed's entries
+of that status, a negative effective age never archives them, a zero age clamps to one day as the
+reference's `max(days, 1)` does, and the pass still runs when the global age is negative — the
+reference's `interval < 0` guard could skip a status only because nothing else could say otherwise
+there, while here a feed with an override of its own is still cleaned and a feed without one keeps
+everything. `rivulet retention` is the port's own command, as the reference has no per-feed setting to
+read or set; it takes a number of days, `never` (stored as -1, because ConsoleKit reads a negative
+number on the command line as an option) or `default` (clears the feed's value). The rule is pinned
+by `RetentionPerFeedTests` and the command by `FeedRetentionCommandTests`.
+
 ### The serve wiring and the signal path
 
 The wiring is the port's shape: `startDaemon` builds the pool and the scheduler from `config.Opts`

@@ -66,7 +66,7 @@ import Testing
             // the tombstone for the same `(feed_id, hash)`, in one transaction.
             let archived = try await storage.withTransaction { connection in
                 try await EntryRepository(connection).archive(status: .unread,
-                    createdBefore: Int(Date.now.timeIntervalSince1970) + 1, limit: 100)
+                    now: Int(Date.now.timeIntervalSince1970) + 1 + 86_400, defaultAgeDays: 1, limit: 100)
             }
             #expect(archived == 1)
             #expect(try await entryCount(storage, feedID: feedID) == 0)

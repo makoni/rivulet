@@ -21,7 +21,7 @@ import SQLKit
 /// `MarkFeedAsRead`, `MarkCategoryAsRead` and `ArchiveEntries`.
 ///
 /// - Important: ``upsert(userID:feedID:input:updateExisting:)`` and
-///   ``archive(status:createdBefore:limit:)`` span several statements and must
+///   ``archive(status:now:defaultAgeDays:limit:)`` span several statements and must
 ///   run inside ``SQLiteStorage/withTransaction(_:)``, so the batch is atomic
 ///   and serializes with the retention cleanup.
 public struct EntryRepository {
@@ -122,30 +122,55 @@ public struct EntryRepository {
 
     // MARK: - Retention
 
-    /// Deletes up to `limit` entries with `status` created before
-    /// `createdBefore` (Unix seconds), oldest first, and records a tombstone
-    /// for every deleted non-empty hash (upstream `ArchiveEntries`).
+    /// Deletes up to `limit` entries with `status` whose age has reached the retention rule,
+    /// oldest first, and records a tombstone for every deleted non-empty hash (upstream
+    /// `ArchiveEntries`).
     ///
-    /// Starred entries are kept. A non-positive `limit` deletes nothing. The
-    /// delete and the tombstone insert are one atomic step only inside
+    /// The age of an entry is the age of its feed: the feed's own value for this status
+    /// (`archive_read_days` or `archive_unread_days`) when it has one, otherwise `defaultAgeDays`,
+    /// the global setting. An entry is archived when that effective age is non-negative and
+    /// `created_at` is older than the age clamped to one day, so a negative age — the feed's own or
+    /// the global one — never archives this feed's entries of this status, and a zero age clamps to
+    /// one day. An age so large that the day product overflows a 64-bit integer keeps the entries
+    /// too: SQLite answers the overflowed product as a real number, so the threshold falls below
+    /// every `created_at`. The pass runs for every feed: a negative global age skips nothing, it only leaves
+    /// the feeds without an override of their own keeping everything.
+    ///
+    /// Starred entries are kept. A non-positive `limit` deletes nothing; the limit counts across feeds.
+    /// The delete and the tombstone insert are one atomic step only inside
     /// ``SQLiteStorage/withTransaction(_:)``, which callers must provide.
     ///
+    /// - Parameters:
+    ///   - status: The user state the rule applies to; it also names the feed column read
+    ///     (`archive_read_days` or `archive_unread_days`), which is never taken from other input.
+    ///   - now: The current Unix seconds the age is measured from.
+    ///   - defaultAgeDays: The global age in days, used for a feed with no value of its own.
+    ///   - limit: The most entries deleted by this call, across all feeds.
     /// - Returns: the number of deleted entries. The reference returns the number of
     ///   rows it inserted into `entry_tombstones`, which changes with skipped empty
     ///   hashes and with `(feed_id, hash)` conflicts; a live entry can never have a
     ///   tombstone, so in practice the two counts agree.
     @discardableResult
-    public func archive(status: EntryStatus, createdBefore: Int, limit: Int) async throws -> Int {
+    public func archive(status: EntryStatus, now: Int, defaultAgeDays: Int, limit: Int)
+        async throws -> Int {
         guard limit > 0 else { return 0 }
+        let column: String
+        switch status {
+        case .read: column = "archive_read_days"
+        case .unread: column = "archive_unread_days"
+        }
         let sql = try RawSQL.sql(on: database)
         let deleted = try await sql.raw("""
             DELETE FROM entries
             WHERE id IN (
-                SELECT id FROM entries
-                WHERE status = \(bind: status.rawValue)
-                    AND starred = 0
-                    AND created_at < \(bind: createdBefore)
-                ORDER BY created_at ASC
+                SELECT entries.id FROM entries
+                INNER JOIN feeds ON feeds.id = entries.feed_id
+                WHERE entries.status = \(bind: status.rawValue)
+                    AND entries.starred = 0
+                    AND COALESCE(feeds.\(unsafeRaw: column), \(bind: defaultAgeDays)) >= 0
+                    AND entries.created_at < \(bind: now)
+                        - MAX(COALESCE(feeds.\(unsafeRaw: column), \(bind: defaultAgeDays)), 1) * 86400
+                ORDER BY entries.created_at ASC
                 LIMIT \(bind: limit)
             )
             RETURNING feed_id, hash

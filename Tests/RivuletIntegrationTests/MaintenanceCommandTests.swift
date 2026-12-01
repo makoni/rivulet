@@ -89,7 +89,7 @@ import Testing
                         hash: "bloated-\(index)", content: String(repeating: "x", count: 250_000))
                 }
                 _ = try await EntryRepository(connection).archive(status: .unread,
-                    createdBefore: Int(Date.now.timeIntervalSince1970) + 1, limit: 100)
+                    now: Int(Date.now.timeIntervalSince1970) + 1 + 86_400, defaultAgeDays: 1, limit: 100)
                 return (feed.userID, feed.feedID)
             }
             try await storage.checkpoint()
@@ -333,7 +333,7 @@ import Testing
                         hash: "bloated-\(index)", content: String(repeating: "y", count: 300_000))
                 }
                 return try await EntryRepository(connection).archive(status: .unread,
-                    createdBefore: Int(Date.now.timeIntervalSince1970) + 1, limit: 100)
+                    now: Int(Date.now.timeIntervalSince1970) + 1 + 86_400, defaultAgeDays: 1, limit: 100)
             }
             #expect(deleted == 10, "the rows the pin deleted: \(deleted)")
             try await storage.checkpoint()
