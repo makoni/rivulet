@@ -1474,10 +1474,11 @@ Vapor answers HEAD through the GET route.
 - The message is the error's description (`String(describing:)`), which is SQLite's own wording for a
   SQLite error and Swift's default description for an error with none of its own (an enum error prints
   its case name, such as `connectionRequestTimeout` for the pool timeout), where the reference quotes
-  `err.Error()`. It is quoted with `\` and `"` escaped by a backslash only: Go's `%q` also escapes the
-  runes it cannot print (`\n`, `\t` and the like, otherwise `\xNN`, `\uXXXX` or `\UXXXXXXXX`), so a
-  message carrying one is quoted differently here; printable non-ASCII passes through unchanged on both
-  sides. The pin reads the quoting rule through a message without such a rune.
+  `err.Error()`. It is quoted with Go's `%q` rule now — `GoQuote` ports `strconv.Quote`, so the short
+  forms and the `\xNN`, `\uXXXX` and `\UXXXXXXXX` classes are the reference's; the only difference left
+  is that Swift's Unicode tables may be newer than the reference's generated `IsPrint` table, so a rune
+  assigned after the reference's Unicode version can read printable here where the reference escaped it.
+  The pin reads the rule through a message that carries a newline and a tab.
 
 ## Shared entries and the tags beyond star (stage 9)
 
@@ -1676,3 +1677,48 @@ out of a lookup and dials that — the same difference the fetcher section recor
   host on such a hop. The address rule still applies to that hop.
 - A caller's `User-Agent` in any case is replaced by the client's, as Go canonicalizes the name
   before `Header.Set`.
+
+## Notification providers (stage 9)
+
+The five providers send through `IntegrationHTTPClient`, so the client differences above apply to all
+of them; what follows is what the providers themselves do differently from the reference.
+
+- The document writer keeps the order the document declares, which is the reference's struct order for
+  four providers. Apprise is the exception: the reference marshals a `map[string]any`, and Go sorts a
+  map's keys, so the port sorts that one document — `body`, `title`, `urls` — and keeps the declared
+  order everywhere else.
+- `GoQuote` ports `strconv.Quote`, so the quotes around the value, the short forms, and the `\xNN`,
+  `\uXXXX` and `\UXXXXXXXX` classes are the reference's. The only difference left is the table: Swift's
+  Unicode tables may be newer than the reference's generated `IsPrint` table, so a rune assigned after
+  the reference's Unicode version can read printable here where the reference escaped it. The reference's
+  case of an invalid byte becoming `\ufffd` cannot arise here, because a Swift `String` always holds
+  valid UTF-8; a valid U+FFFD is written as it is, which is what the reference does for one.
+- `GoTime` writes the shape `encoding/json` gives a `time.Time`: the fraction of the second with its
+  trailing zeros removed, and the zone. The reference writes it in the user's timezone, which comes from
+  the user's setting; this port writes `Z`, because the accounts it serves are the reference's default
+  `UTC`. A time before 1970 splits through a non-negative fraction, so it answers the second before it
+  rather than the second toward zero, which is what Go's remainder does.
+- Fields the port has no columns for are written as the reference writes them when they are unset:
+  `comments_url`, `share_code` and the tags are the empty string and the empty list, and
+  `media_progression` is zero. An entry the reference builds with `model.NewEntry` has both collections
+  as empty slices, so the writer emits `[]` rather than `null`; the port always emits `[]`, which is where
+  the two agree for every entry this port can read.
+- The ntfy internal-links rule is not ported: the reference replaces the click with its own
+  `<base>/unread/entry/<id>` when the setting is on, and this port has no web UI to point at. The click is
+  the entry's url as the row holds it.
+- The Telegram button row holds only the article button. The reference's `Go to Miniflux` button needs a
+  base url it joins through `urllib`, which needs a web UI this port does not have, and the `Comments`
+  button needs a column this port does not have.
+- The reference sends Telegram through a client built without the private-network block, because its
+  endpoint is a constant; this port sends it through the same integration client as the other providers,
+  so with `INTEGRATION_ALLOW_PRIVATE_NETWORKS` off a resolver that answers a private address for
+  `api.telegram.org` refuses the request here where the reference sends it.
+- Pushover reads the status line through NIO's `HTTPResponseStatus`, whose reason phrases match Go's
+  canonical `http.StatusText` table for the codes these providers see; a custom reason phrase the server
+  sends is what Go keeps in `resp.Status` and what this port replaces with the canonical phrase.
+- The reference's `unable to create request` phrase cannot arise here: `http.NewRequest` fails on an
+  endpoint it cannot read, which this port reports through the fetcher's own error, so the transport
+  failure is the only shape a provider can report before the status check.
+- Only three providers have a settings guard of their own, and the port pins those: the webhook url, the
+  apprise pair, and the pushover pair. ntfy and telegram have none in the reference — the caller checks
+  the settings before it builds a client — so the port sends whatever the settings give it there.

@@ -316,35 +316,16 @@ enum RestV1Shape {
             (key: "open_external_links_in_new_tab", value: .boolean(true))])
     }
 
-    /// The UTC time as `encoding/json` writes a `time.Time`, which is `time.RFC3339Nano`: the second,
-    /// then the fraction of the second with its trailing zeros removed — no separator at all when the
-    /// fraction is zero — and the zone as `Z`. Microsecond precision, because PostgreSQL's `now()` has
-    /// microseconds, and the second count is read to the nearest microsecond because a `Double` is not
-    /// exact.
+    /// The UTC time as `encoding/json` writes a `time.Time`, which is `GoTime.format(_:)` — the rule
+    /// itself lives in RivuletCore because the notification providers write the same shape.
     static func goTime(_ date: Date) -> String {
-        let total = Int((date.timeIntervalSince1970 * 1_000_000).rounded())
-        // The remainder keeps the sign of the dividend, so the split is done through a non-negative
-        // fraction: a time before 1970 answers the second before it, not the second toward zero.
-        let fraction = ((total % 1_000_000) + 1_000_000) % 1_000_000
-        let seconds = (total - fraction) / 1_000_000
-
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
-        let second = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))
-
-        guard fraction != 0 else { return second + "Z" }
-        var digits = String(format: "%06d", fraction)
-        while digits.hasSuffix("0") { digits.removeLast() }
-        return second + "." + digits + "Z"
+        GoTime.format(date)
     }
 
     /// The same shape written for a whole second, which is what the feed and entry rows hold for their
-    /// clock fields: a second count and not a timestamp with microseconds, so the fraction is always
-    /// zero and there is no separator at all.
+    /// clock fields and what the providers write: ``GoTime/format(seconds:)``.
     static func goTime(seconds: Int) -> String {
-        goTime(Date(timeIntervalSince1970: TimeInterval(seconds)))
+        GoTime.format(seconds: seconds)
     }
 
     /// `response.JSON(w, r, integrationsStatusResponse{HasIntegrations: hasIntegrations})` — the one key

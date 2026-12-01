@@ -106,6 +106,9 @@ let package = Package(
                 .product(name: "NIOPosix", package: "swift-nio"),
                 // The error-mapping test compares against the client's own error, so it names it.
                 .product(name: "AsyncHTTPClient", package: "async-http-client"),
+                // The webhook pin recomputes the signature with the same primitive the client uses, so
+                // the pin does not compare the value under test against itself.
+                .product(name: "Crypto", package: "swift-crypto"),
             ],
             // The recorded client calling sets `ClientSequenceReplayTests` replays.
             resources: [.copy("CallingSets")]
