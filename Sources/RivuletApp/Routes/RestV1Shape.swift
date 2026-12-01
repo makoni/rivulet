@@ -1,13 +1,15 @@
 // Ported from Miniflux internal/model/user.go (Apache-2.0); adapted for Swift/SQLite.
 
+import Foundation
 import RivuletCore
 
 /// The document this path writes for an account row.
 ///
-/// The reference writes the 31 fields its struct declares; this port writes the three its schema
-/// has columns for, which `docs/parity.md` records. The reference's `Password` field is not written
-/// there either, because its tag names nothing. The key order is the order the struct declares,
-/// which the pin reads on an input where swapping two of them changes the bytes.
+/// The reference writes the 31 fields its struct declares; this port writes the same 31, with the
+/// settings its schema has no columns for carrying the reference's column defaults, which
+/// `docs/parity.md` records. The reference's `Password` field is not written there either, because
+/// its tag names nothing. The key order is the order the struct declares, which the pin reads on an
+/// input where swapping two of them changes the bytes.
 enum RestV1Shape {
     /// `response.JSON(w, r, feeds)` for one row of the feed read.
     ///
@@ -78,11 +80,68 @@ enum RestV1Shape {
         return .object([(key: "total", value: .integer(total)), (key: "entries", value: .array(documents))])
     }
 
-    /// `response.JSON(w, r, user)` for the account read.
-    static func userDocument(_ user: User) -> JSONValue {
+    /// `response.JSON(w, r, user)` for the account read: the 31 fields `model.User` writes, in the
+    /// order it declares them; `id`, `username` and `is_admin` come from the row, the settings this
+    /// port has no columns for carry the reference's column defaults, and `last_login_at` is the time
+    /// of this request, which is what the reference answers because its auth middleware stamps the
+    /// login (`SetLastLogin`) before the handler reads the row. The `Password` field is not written
+    /// there either, because its tag names nothing.
+    static func userDocument(_ user: User, lastLoginAt: Date) -> JSONValue {
         .object([(key: "id", value: .integer(user.id ?? 0)),
             (key: "username", value: .string(user.username)),
-            (key: "is_admin", value: .boolean(user.isAdmin))])
+            (key: "is_admin", value: .boolean(user.isAdmin)),
+            (key: "theme", value: .string("light_serif")),
+            (key: "language", value: .string("en_US")),
+            (key: "timezone", value: .string("UTC")),
+            (key: "entry_sorting_direction", value: .string("asc")),
+            (key: "entry_sorting_order", value: .string("published_at")),
+            (key: "stylesheet", value: .string("")),
+            (key: "custom_js", value: .string("")),
+            (key: "external_font_hosts", value: .string("")),
+            (key: "google_id", value: .string("")),
+            (key: "openid_connect_id", value: .string("")),
+            (key: "entries_per_page", value: .integer(100)),
+            (key: "keyboard_shortcuts", value: .boolean(true)),
+            (key: "show_reading_time", value: .boolean(true)),
+            (key: "entry_swipe", value: .boolean(true)),
+            (key: "gesture_nav", value: .string("tap")),
+            (key: "last_login_at", value: .string(goTime(lastLoginAt))),
+            (key: "display_mode", value: .string("standalone")),
+            (key: "default_reading_speed", value: .integer(265)),
+            (key: "cjk_reading_speed", value: .integer(500)),
+            (key: "default_home_page", value: .string("unread")),
+            (key: "categories_sorting_order", value: .string("unread_count")),
+            (key: "mark_read_on_view", value: .boolean(true)),
+            (key: "mark_read_on_media_player_completion", value: .boolean(false)),
+            (key: "media_playback_rate", value: .integer(1)),
+            (key: "block_filter_entry_rules", value: .string("")),
+            (key: "keep_filter_entry_rules", value: .string("")),
+            (key: "always_open_external_links", value: .boolean(false)),
+            (key: "open_external_links_in_new_tab", value: .boolean(true))])
+    }
+
+    /// The UTC time as `encoding/json` writes a `time.Time`, which is `time.RFC3339Nano`: the second,
+    /// then the fraction of the second with its trailing zeros removed — no separator at all when the
+    /// fraction is zero — and the zone as `Z`. Microsecond precision, because PostgreSQL's `now()` has
+    /// microseconds, and the second count is read to the nearest microsecond because a `Double` is not
+    /// exact.
+    static func goTime(_ date: Date) -> String {
+        let total = Int((date.timeIntervalSince1970 * 1_000_000).rounded())
+        // The remainder keeps the sign of the dividend, so the split is done through a non-negative
+        // fraction: a time before 1970 answers the second before it, not the second toward zero.
+        let fraction = ((total % 1_000_000) + 1_000_000) % 1_000_000
+        let seconds = (total - fraction) / 1_000_000
+
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        let second = formatter.string(from: Date(timeIntervalSince1970: TimeInterval(seconds)))
+
+        guard fraction != 0 else { return second + "Z" }
+        var digits = String(format: "%06d", fraction)
+        while digits.hasSuffix("0") { digits.removeLast() }
+        return second + "." + digits + "Z"
     }
 
     /// `response.JSON(w, r, integrationsStatusResponse{HasIntegrations: hasIntegrations})` — the one key

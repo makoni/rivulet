@@ -23,9 +23,13 @@ import Vapor
 ///the content type — a patch that wrote the framework's charset; - the key order the struct
 ///declares — a patch that swapped two of them, which fires on its own assertion here and reaches
 ///the row pin and the pure shape pin; - the method the pattern registers — a patch that
-///registered the same path for another method, which fires on this pin alone. What these pins
+///registered the same path for another method, which fires on this pin alone; - the key set the
+///account document writes as the reference model, read through the decoder Capy Reader's
+///`minifluxclient` uses, which a patch that dropped one of those keys fires on. What these pins
 ///cannot show: the single-row limit of the key read; the constant-time form of the password
-///compare; the wording of a storage failure this suite cannot trigger; the 404 the handler answers
+///compare; the wording of a storage failure this suite cannot trigger; the value of the login time,
+///which the pins here read only as the request's own time — the byte pins read the document on each
+///side of that key, and the format rule is the pure shape pin's; the 404 the handler answers
 ///for a row its own read does not find, because the read that reaches the handler has already found
 ///the row; the `Vary` name the reference writes only above its compression threshold; the order the
 ///two keys of the router's answer are written in, which was not fixed across runs; and the
@@ -70,9 +74,10 @@ import Vapor
             }
 
             let response = try await get(app, base, "/v1/me", token: "key-for-bob")
-            #expect(try body(of: response) == "{\"id\":\(rows.1),\"username\":\"bob\",\"is_admin\":false}",
+            let document = try fixedParts(of: try body(of: response)).before
+            #expect(document.hasPrefix("{\"id\":\(rows.1),\"username\":\"bob\",\"is_admin\":false"),
                 "the document names the row the read found")
-            #expect(try body(of: response) != "{\"id\":\(rows.0),\"username\":\"alice\",\"is_admin\":false}",
+            #expect(!document.hasPrefix("{\"id\":\(rows.0),\"username\":\"alice\""),
                 "and not the first row, which is what a patch that read the first row answers")
         }
     }
@@ -135,8 +140,24 @@ import Vapor
             }
 
             let response = try await get(app, base, "/v1/me", token: "key-for-alice")
-            #expect(try body(of: response) == "{\"id\":1,\"username\":\"alice\",\"is_admin\":false}",
-                "the three keys, in the order the struct declares them")
+            let parts = try fixedParts(of: try body(of: response))
+            #expect(parts.before == "{\"id\":1,\"username\":\"alice\",\"is_admin\":false,"
+                + "\"theme\":\"light_serif\",\"language\":\"en_US\",\"timezone\":\"UTC\","
+                + "\"entry_sorting_direction\":\"asc\",\"entry_sorting_order\":\"published_at\","
+                + "\"stylesheet\":\"\",\"custom_js\":\"\",\"external_font_hosts\":\"\","
+                + "\"google_id\":\"\",\"openid_connect_id\":\"\",\"entries_per_page\":100,"
+                + "\"keyboard_shortcuts\":true,\"show_reading_time\":true,\"entry_swipe\":true,"
+                + "\"gesture_nav\":\"tap\",",
+                "the keys before the login time, in the order the struct declares them")
+            #expect(parts.after == ",\"display_mode\":\"standalone\",\"default_reading_speed\":265,"
+                + "\"cjk_reading_speed\":500,\"default_home_page\":\"unread\","
+                + "\"categories_sorting_order\":\"unread_count\",\"mark_read_on_view\":true,"
+                + "\"mark_read_on_media_player_completion\":false,\"media_playback_rate\":1,"
+                + "\"block_filter_entry_rules\":\"\",\"keep_filter_entry_rules\":\"\","
+                + "\"always_open_external_links\":false,\"open_external_links_in_new_tab\":true}",
+                "the keys after it, in the same order")
+            #expect(parts.loginTime.hasSuffix("Z"),
+                "the login time is the request's own time, written in UTC, as the shape pin writes it")
         }
     }
 
@@ -153,6 +174,41 @@ import Vapor
             }
             #expect(response.status == .notFound,
                 "the pattern registers the method it names, so another method reaches the router")
+        }
+    }
+
+    @Test func theAccountDocumentDecodesAsCapyReadersUserModel() async throws {
+        try await withServedApp { storage, app, base in
+            try await storage.withConnection { connection in
+                let alice = try await insertUser(connection, username: "alice",
+                    passwordHash: storedHash)
+                try await insertKey(connection, userID: alice, token: "key-for-alice")
+            }
+
+            let response = try await get(app, base, "/v1/me", token: "key-for-alice")
+            let body = try #require(response.body)
+            let document = try #require(
+                JSONSerialization.jsonObject(with: Data(body.readableBytesView)) as? [String: Any])
+
+            // The key list is Capy Reader 2026.11.1217's minifluxclient `User` model, every field of
+            // which is non-null: a key the answer does not carry makes the model fail to decode, which
+            // is where Capy's Miniflux login failed. The types are the ones that model declares.
+            // `JSONSerialization` gives NSNumber for both the booleans and the numbers on Linux, so
+            // the booleans are read through the Bool cast and the numbers through the NSNumber check.
+            let stringKeys = ["username", "theme", "language", "timezone", "entry_sorting_direction",
+                "stylesheet", "google_id", "openid_connect_id", "last_login_at"]
+            let boolKeys = ["is_admin", "keyboard_shortcuts", "show_reading_time", "entry_swipe"]
+            let numberKeys = ["id", "entries_per_page"]
+
+            for key in stringKeys {
+                #expect(document[key] is String, "Capy declares \(key) as a non-null String")
+            }
+            for key in boolKeys {
+                #expect((document[key] as? Bool) != nil, "Capy declares \(key) as a non-null Boolean")
+            }
+            for key in numberKeys {
+                #expect(document[key] is NSNumber, "Capy declares \(key) as a non-null number")
+            }
         }
     }
 
@@ -181,5 +237,19 @@ import Vapor
     private func body(of response: ClientResponse) throws -> String {
         let body = try #require(response.body)
         return String(decoding: body.readableBytesView, as: UTF8.self)
+    }
+
+    /// The account document as bytes, cut at the login time: that key carries the time of the request,
+    /// so the byte pins here read the keys on each side of it and the value itself is read as the
+    /// string Capy decodes.
+    private func fixedParts(of body: String) throws
+        -> (before: String, loginTime: String, after: String) {
+        let marker = "\"last_login_at\":\""
+        let cut = try #require(body.range(of: marker))
+        let rest = body[cut.upperBound...]
+        let closing = try #require(rest.range(of: "\""))
+        return (String(body[body.startIndex..<cut.lowerBound]),
+            String(rest[rest.startIndex..<closing.lowerBound]),
+            String(rest[closing.upperBound...]))
     }
 }

@@ -1452,11 +1452,12 @@ what a run showed or what the reference's code declares.
 
 - The account document: the reference writes the 31 fields its model struct declares for the row it
 read, one of the 32 being `Password`, which carries the tag `json:"-"` so that it is not written
-there either. This port writes the three its schema has columns for — `id`, `username`, `is_admin` —
-in the order the struct declares them, which is what the shape pin reads as the bytes the writer
-answers.
-
-- The other 28 fields are not written, because the schema has no columns for them.
+there either. This port writes the same 31, in the order the struct declares them: `id`, `username`
+and `is_admin` come from the row, and the settings the schema has no columns for carry the
+reference's column defaults, so a value a user changed in the reference's web UI has no counterpart
+here. `last_login_at` is the time of the request, which is what the reference answers because its
+auth middleware stamps the login (`SetLastLogin`) before the handler reads the row, written in UTC
+where the reference writes the database session's zone.
 
 - The answer for a path this port registers no route for, which is where the first walk on the phone
 ended: the reference runs its auth chain before its mux, so an unauthenticated request for such a

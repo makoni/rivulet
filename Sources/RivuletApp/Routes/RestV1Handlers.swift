@@ -1,6 +1,7 @@
 // Ported from Miniflux internal/api/user_handlers.go's currentUserHandler (Apache-2.0);
 // adapted for Swift/SQLite.
 
+import Foundation
 import RivuletCore
 import Vapor
 
@@ -35,7 +36,7 @@ struct RestV1Handlers: Sendable {
     }
 
     ///`currentUserHandler`: the row is read by the id the read handed, and the document is the
-    ///shape this path writes for an account.
+    ///shape this path writes for an account, whose login time is the time of this request.
     func me(request: Request, userID: Int) async throws -> Response {
         let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
         let user: User?
@@ -54,7 +55,7 @@ struct RestV1Handlers: Sendable {
             return RestV1Response.response(status: .notFound,
                 document: RestV1Response.errorDocument("resource not found"), headers: headers)
         }
-        return RestV1Response.response(status: .ok, document: RestV1Shape.userDocument(user),
-            headers: headers)
+        return RestV1Response.response(status: .ok,
+            document: RestV1Shape.userDocument(user, lastLoginAt: Date.now), headers: headers)
     }
 }
