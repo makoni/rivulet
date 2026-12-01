@@ -25,7 +25,11 @@ Source: `internal/http/server/routes.go`, `internal/http/server/healthcheck.go`.
 - `/liveness` and `/healthz` are liveness probes: `200 OK`, body `OK`, no database access. Upstream
   registers them method-less, so any method (not only GET) answers.
 - `/readiness` and `/readyz` ping the database; on failure they answer `503 Service Unavailable`
-  with `Database Connection Error: ...`.
+  with `Database Connection Error: ...`. `http.Error` quotes the error with `%q` — `\` and `"` escaped
+  by a backslash, control characters escaped as `\n`, `\t` or `\u{...}` — appends the newline after the
+  message, and writes `Content-Type: text/plain; charset=utf-8` with `X-Content-Type-Options: nosniff`.
+  On success the answer is `200 OK`, body `OK`.
+- `GET /healthcheck` is the same readiness probe on the base-path mux, registered for GET only.
 - All four are mounted on the root mux — they stay at the server root regardless of the configured
   base path.
 

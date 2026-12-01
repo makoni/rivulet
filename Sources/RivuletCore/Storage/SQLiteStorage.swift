@@ -68,6 +68,19 @@ public struct SQLiteStorage: Sendable {
         }
     }
 
+    /// Checks out a connection and runs `SELECT 1` on it, the readiness probe's check.
+    ///
+    /// Runs through ``withConnection(_:)``, so the session pragmas are applied as for any other
+    /// checkout. The reference's `store.Ping()` carries its own 5-second context; this has no
+    /// timeout of its own, so the wait is bounded by SQLite's busy timeout.
+    ///
+    /// - Throws: What the connection checkout or the statement throws.
+    public func ping() async throws {
+        try await withConnection { connection in
+            _ = try await RawSQL.first("SELECT 1", on: connection)
+        }
+    }
+
     /// Enables WAL journaling and verifies that SQLite accepted it.
     ///
     /// Run once at startup, before migrations. WAL is a property of the database file; on

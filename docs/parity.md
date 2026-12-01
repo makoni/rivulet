@@ -1415,6 +1415,28 @@ FNV-128a, as the icon section records for the icon hash. The value is opaque to 
 - The routes are registered at the root whatever path `BASE_URL` carries, as every route here is, so
 a base path in `BASE_URL` is for a reverse proxy that strips it.
 
+## Health probes (stage 9)
+
+**Matching the reference.** The five paths answer as the reference's (`HealthRoutesTests`): `/liveness`
+and `/healthz` answer `OK` whatever the method, without touching the database; `/readiness`, `/readyz`
+and `GET /healthcheck` answer `OK` when the database ping succeeds and, when it fails, the shape
+`http.Error` writes — 503, `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`,
+and the message followed by a newline.
+
+**Known differences.**
+
+- Every path is at the root, as every route here is: the reference keeps its probes on the root mux and
+  serves `GET /healthcheck` under the base path, so `BASE_URL` moves that path there and not here.
+- The ping is a `SELECT 1` on the SQLite pool, applied with the session pragmas like any other checkout,
+  with no 5-second timeout of its own; SQLite's busy timeout is what bounds the wait, so a failing
+  readiness answer can arrive later than the reference's.
+- The message is SQLite's own wording, quoted with `\` and `"` escaped by a backslash only. Go's `%q`
+  also escapes control characters (`\n`, `\t`) and non-ASCII as `\u{...}`, so such a message is quoted
+  differently here; the pin reads the quoting rule through a message without that text.
+- A method the reference's pattern does not name answers 405 there. Here `GET /healthcheck` is registered
+  for GET only and answers what Vapor's router answers for an unregistered method, which is 404 for the
+  standard method set.
+
 ## Shared entries and the tags beyond star (stage 9)
 
 Issue 104 asked for the Google Reader shared entries (`share_code`) and the tags beyond star. Miniflux

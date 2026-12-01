@@ -48,7 +48,7 @@ Sources/
 │   │                       # integration-credentials + stubs
 │   ├── Hashing/            # bcrypt through Vapor's digest, at the reference's cost
 │   ├── Logging/            # text/JSON swift-log bootstrap
-│   └── Routes/             # /healthz, the Google Reader path: the login, the handlers the
+│   └── Routes/             # the health probes, the Google Reader path: the login, the handlers the
 │   │                       # contract rules read, the write handlers, the content handler,
 │   │                       # the three subscription routes; and the Fever path: the form read,
 │   │                       # the dispatch switch, the document shapes, the write branches
@@ -135,9 +135,11 @@ non-zero exit status — everything else lives in `RivuletApp`.
 
 ## HTTP surface
 
-- `/healthz` — liveness probe: every standard method answers `200 OK`, body `OK`, no database
-  access (upstream registers it on a method-less pattern; Rivulet registers the standard NIO set).
-  Upstream's `/readiness` probe, which pings the database, is not ported.
+- `/healthz` and `/liveness` — liveness probes: every standard method answers `200 OK`, body `OK`, no
+  database access (upstream registers them on a method-less pattern; Rivulet registers the standard NIO
+  set). `/readiness`, `/readyz` and `GET /healthcheck` — readiness probes: they run the storage ping and
+  answer `OK` when it succeeds, otherwise 503 with the quoted database error (`HealthRoutes`).
+  `GET /healthcheck` answers GET only, as upstream registers it; the differences are in `docs/parity.md`.
 - `POST /accounts/ClientLogin` and `/reader/api/0/…` — the Google Reader API
   (`GoogleReaderRoutes`), authenticated with the integration credentials.
 - `/fever` — the Fever API (`FeverRoutes`), authenticated with the `api_key` digest of the Fever pair.

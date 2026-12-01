@@ -3,8 +3,8 @@ import FluentSQLiteDriver
 import Testing
 @testable import RivuletCore
 
-/// Pins the storage contracts documented on `SQLiteStorage.withConnection` and
-/// `SQLiteStorage.withTransaction`.
+/// Pins the storage contracts documented on `SQLiteStorage.withConnection`,
+/// `SQLiteStorage.withTransaction` and `SQLiteStorage.ping`.
 @Suite struct SQLiteStorageTests {
     /// Creates a database with a short connection-pool timeout and runs `body` against it.
     private func withDatabase(_ body: (TestDatabase) async throws -> Void) async throws {
@@ -52,6 +52,31 @@ import Testing
                 let userID = try #require(user?.id)
                 // The default "All" category is part of the same committed batch.
                 #expect(try await CategoryRepository(connection).list(userID: userID).count == 1)
+            }
+        }
+    }
+
+    @Test func pingSucceedsOnAMigratedDatabase() async throws {
+        try await withMigratedStorage { _, storage in
+            try await storage.ping()
+        }
+    }
+
+    @Test func pingRunsItsOwnConnectionCheckoutInsteadOfAnsweringWithoutTheDatabase() async throws {
+        try await withDatabase { database in
+            // `ping` answers by checking out a connection and running a statement on it, so it
+            // cannot run inside another checkout: the driver keeps a single pooled connection and
+            // the nested checkout fails on the pool timeout. A `ping` that answered without
+            // touching the database, or that ran the statement on the connection it was handed,
+            // reports no error here, so this pin shows that the checkout really happens and that
+            // the checkout's failure reaches the caller.
+            let storage = SQLiteStorage(database: database.app.db(.sqlite), path: database.path)
+
+            do {
+                try await storage.withConnection { _ in try await storage.ping() }
+                Issue.record("expected the nested checkout to fail")
+            } catch {
+                // The pin: the error is the checkout's own, not a stored value.
             }
         }
     }

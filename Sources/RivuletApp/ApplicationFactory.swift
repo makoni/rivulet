@@ -27,9 +27,10 @@ public enum ApplicationFactory {
 
         application.databases.use(.sqlite(.file(config.databasePath)), as: .sqlite)
         application.migrations.add(SchemaV1())
-        HealthRoutes.register(on: application)
 
         let storage = SQLiteStorage(database: application.db(.sqlite), path: config.databasePath)
+        // The readiness probes run the storage's own ping, as the reference's probe runs `store.Ping()`.
+        HealthRoutes.register(on: application, ping: { try await storage.ping() })
         // The fetcher belongs to the application, so the routes that read a document through it and
         // the refresh path that runs through it are the same one, and the teardown closes it once.
         let fetcher = Fetcher(options: config.fetcher)
