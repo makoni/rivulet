@@ -21,8 +21,11 @@ import Testing
 /// The two documents the category half writes are pinned: the key order of the
 /// category document, which a patch that wrote `hide_globally` before `title` fires on; the two counts
 /// being written only for the half that reads them, which a patch that wrote them for a zero count
-/// fires on; and the key order of the feed document, which a patch that dropped `description` fires
-/// on. The counts
+/// fires on; and the feed document, which is pinned on the whole field set `model.Feed` writes plus
+/// the category and the icon: a patch that dropped one of those keys fires here, as does one that
+/// wrote `crawler` before `ntfy_enabled`, one that read the wrong key of the context, and one that
+/// wrote the two clock keys from the fetch time alone instead of falling back to the creation time.
+/// The counts
 /// pins also fire on the route suite's pins that read a document this shape builds.
 ///
 /// What this pin cannot fail on, for the account document: the settings it reads as the reference's
@@ -66,32 +69,119 @@ import Testing
             "and not for the half that did not")
     }
 
-    @Test func theFeedDocumentCarriesTheKeySetTheSchemaHasColumnsFor() {
+    @Test func theFeedDocumentCarriesEveryFieldTheReferenceWritesInItsOrder() {
+        // The whole document: the 41 fields `model.Feed` writes in the order its struct declares them,
+        // plus the category and the icon, which the reference's builder reads from other tables.
+        // The pin gives the context a second category and a second icon entry, so a patch that read
+        // the wrong key answered another row's values here.
         let feed = Feed()
         feed.id = 3
         feed.userID = 1
+        feed.categoryID = 4
         feed.url = "https://example.com/feed.xml"
         feed.siteURL = ""
         feed.title = "News"
         feed.feedDescription = ""
+        feed.iconID = 7
         feed.etag = ""
         feed.lastModified = ""
         feed.parsingErrorMessage = ""
         feed.parsingErrorCount = 2
+        feed.scraperRules = ""
         feed.userAgent = ""
+        feed.crawler = true
         feed.disabled = false
         feed.ignoreHTTPCache = true
         feed.fetchViaProxy = false
+        feed.fetchedAt = 1_796_078_475
+        feed.nextCheckAt = 1_796_078_500
+        feed.createdAt = 1_796_000_000
+        feed.updatedAt = 1_796_000_000
 
-        #expect(RestV1Shape.feedDocument(feed).written() ==
+        let feedCategory = Category()
+        feedCategory.id = 4
+        feedCategory.userID = 1
+        feedCategory.title = "News"
+        feedCategory.hideGlobally = true
+        let otherCategory = Category()
+        otherCategory.id = 5
+        otherCategory.userID = 1
+        otherCategory.title = "Other"
+        otherCategory.hideGlobally = false
+
+        #expect(RestV1Shape.feedDocument(feed, context: RestV1FeedContext(
+            categories: [4: feedCategory, 5: otherCategory],
+            iconExternalIDs: [7: "external-7", 8: "external-8"]))
+            .written() ==
             "{\"id\":3,\"user_id\":1,\"feed_url\":\"https://example.com/feed.xml\","
-            + "\"site_url\":\"\",\"title\":\"News\",\"description\":\"\","
+            + "\"site_url\":\"\",\"title\":\"News\",\"description\":\"\",\"language\":\"\","
+            + "\"checked_at\":\"2026-11-30T22:41:15Z\",\"next_check_at\":\"2026-11-30T22:41:40Z\","
             + "\"etag_header\":\"\",\"last_modified_header\":\"\","
-            + "\"parsing_error_message\":\"\",\"parsing_error_count\":2,\"user_agent\":\"\","
-            + "\"disabled\":false,\"ignore_http_cache\":true,\"fetch_via_proxy\":false}",
-            "the fields the port has columns for, in the order the struct declares them")
+            + "\"parsing_error_message\":\"\",\"parsing_error_count\":2,\"scraper_rules\":\"\","
+            + "\"rewrite_rules\":\"\",\"blocklist_rules\":\"\",\"keeplist_rules\":\"\","
+            + "\"block_filter_entry_rules\":\"\",\"keep_filter_entry_rules\":\"\","
+            + "\"urlrewrite_rules\":\"\",\"user_agent\":\"\",\"cookie\":\"\",\"username\":\"\","
+            + "\"password\":\"\",\"disabled\":false,\"no_media_player\":false,"
+            + "\"ignore_http_cache\":true,\"allow_self_signed_certificates\":false,"
+            + "\"fetch_via_proxy\":false,\"hide_globally\":false,\"disable_http2\":false,"
+            + "\"pushover_enabled\":false,\"ntfy_enabled\":false,\"crawler\":true,"
+            + "\"ignore_entry_updates\":false,\"apprise_service_urls\":\"\",\"webhook_url\":\"\","
+            + "\"ntfy_priority\":0,\"ntfy_topic\":\"\",\"pushover_priority\":0,\"proxy_url\":\"\","
+            + "\"category\":{\"id\":4,\"title\":\"News\",\"user_id\":1,\"hide_globally\":true},"
+            + "\"icon\":{\"feed_id\":3,\"icon_id\":7,\"external_icon_id\":\"external-7\"}}",
+            "every field the reference writes, in the order its struct declares them")
     }
 
+    @Test func theFeedDocumentWritesTheReferenceZeroValuesAndTheCreationTimeForTheRowHasNothingFor() {
+        // No icon row, no category row for the category id the feed carries, and no check time: the
+        // document writes the reference's zero values for those, and both clock keys fall back to the
+        // creation time, which is the reference's column default at creation. The pin reads the
+        // fallbacks on a row whose creation time is not the fetch time, so a patch that answered the
+        // fetch time alone for `checked_at` answered a different string here.
+        let feed = Feed()
+        feed.id = 5
+        feed.userID = 1
+        feed.categoryID = 0
+        feed.url = "https://example.com/b"
+        feed.siteURL = ""
+        feed.title = ""
+        feed.feedDescription = ""
+        feed.iconID = nil
+        feed.etag = ""
+        feed.lastModified = ""
+        feed.parsingErrorMessage = ""
+        feed.parsingErrorCount = 0
+        feed.scraperRules = ""
+        feed.userAgent = ""
+        feed.crawler = false
+        feed.disabled = false
+        feed.ignoreHTTPCache = false
+        feed.fetchViaProxy = false
+        feed.fetchedAt = nil
+        feed.nextCheckAt = nil
+        feed.createdAt = 1_796_000_000
+        feed.updatedAt = 1_796_000_000
+
+        #expect(RestV1Shape.feedDocument(feed, context: RestV1FeedContext(
+            categories: [4: Category()], iconExternalIDs: [7: "external-7"])).written() ==
+            "{\"id\":5,\"user_id\":1,\"feed_url\":\"https://example.com/b\","
+            + "\"site_url\":\"\",\"title\":\"\",\"description\":\"\",\"language\":\"\","
+            + "\"checked_at\":\"2026-11-30T00:53:20Z\",\"next_check_at\":\"2026-11-30T00:53:20Z\","
+            + "\"etag_header\":\"\",\"last_modified_header\":\"\","
+            + "\"parsing_error_message\":\"\",\"parsing_error_count\":0,\"scraper_rules\":\"\","
+            + "\"rewrite_rules\":\"\",\"blocklist_rules\":\"\",\"keeplist_rules\":\"\","
+            + "\"block_filter_entry_rules\":\"\",\"keep_filter_entry_rules\":\"\","
+            + "\"urlrewrite_rules\":\"\",\"user_agent\":\"\",\"cookie\":\"\",\"username\":\"\","
+            + "\"password\":\"\",\"disabled\":false,\"no_media_player\":false,"
+            + "\"ignore_http_cache\":false,\"allow_self_signed_certificates\":false,"
+            + "\"fetch_via_proxy\":false,\"hide_globally\":false,\"disable_http2\":false,"
+            + "\"pushover_enabled\":false,\"ntfy_enabled\":false,\"crawler\":false,"
+            + "\"ignore_entry_updates\":false,\"apprise_service_urls\":\"\",\"webhook_url\":\"\","
+            + "\"ntfy_priority\":0,\"ntfy_topic\":\"\",\"pushover_priority\":0,\"proxy_url\":\"\","
+            + "\"category\":{\"id\":0,\"title\":\"\",\"user_id\":1,\"hide_globally\":false},"
+            + "\"icon\":{\"feed_id\":5,\"icon_id\":0,\"external_icon_id\":\"\"}}",
+            "the zero values, and both clock keys as the creation time")
+    }
     @Test func theAccountDocumentIsTheReferenceModelWithItsColumnDefaults() {
         let user = User()
         user.id = 7

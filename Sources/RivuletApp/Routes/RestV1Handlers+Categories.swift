@@ -244,7 +244,8 @@ extension RestV1Handlers {
     }
 
     /// `getCategoryFeedsHandler`: the row is read before the feeds, so a request that names a row that
-    /// is not there answers the row's answer before the feeds read runs.
+    /// is not there answers the row's answer before the feeds read runs. The context the document needs
+    /// is read once after the feeds, on the same checkout.
     func categoryFeeds(request: Request, userID: Int) async throws -> Response {
         let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
 
@@ -260,9 +261,10 @@ extension RestV1Handlers {
                 guard try await categories.fetch(userID: userID, id: categoryID) != nil else {
                     return nil
                 }
-                return try await FeedRepository(connection)
+                let feeds = try await FeedRepository(connection)
                     .listByCategorySortedByErrorCountThenTitle(userID: userID, categoryID: categoryID)
-                    .map { RestV1Shape.feedDocument($0) }
+                let context = try await RestV1FeedContext.read(connection, userID: userID)
+                return feeds.map { RestV1Shape.feedDocument($0, context: context) }
             }
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),

@@ -84,6 +84,22 @@ public struct IconRepository {
         return icons
     }
 
+    /// The external id of every icon a feed of this account points at, keyed by the icon id: what
+    /// the REST v1 feed document writes as `external_icon_id`, read without the icon content.
+    public func externalIDs(userID: Int) async throws -> [Int: String] {
+        let rows = try await RawSQL.sql(on: database).raw("""
+            SELECT DISTINCT icons.id, icons.external_id FROM icons
+            INNER JOIN feeds ON feeds.icon_id = icons.id
+            WHERE feeds.user_id = \(bind: userID)
+            """).all()
+        var answer: [Int: String] = [:]
+        for row in rows {
+            let id = try row.decode(column: "id", as: Int.self)
+            answer[id] = try row.decode(column: "external_id", as: String.self)
+        }
+        return answer
+    }
+
     /// `IconByFeedID`: the icon this feed points at, read for the pair `(user_id, id)`, so a row of
     /// another account with the same id is not this account's feed and answers nothing.
     ///

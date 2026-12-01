@@ -43,7 +43,14 @@ import Vapor
 ///   network half itself is not what this pin reads;
 /// - the status each answer carries: 201 for the two write paths, 204 for the three paths that write
 ///   without a document, 404 for a row that is not there on each of the six paths that name a segment,
-///   400 for the segment and for a body the read fails on — one patch per status.
+///   400 for the segment and for a body the read fails on — one patch per status;
+/// - the key set Capy Reader 2026.11.1217's `minifluxclient` `Feed` model reads, and the type of each
+///   value where this suite can tell the types apart, which a patch that dropped `checked_at` or
+///   `crawler` fires on — that model stops after the feeds call when one of its required fields is
+///   missing;
+/// - the two clock fields reaching the document as the row holds them, which a patch that answered the
+///   creation time for `checked_at` instead of the fetch time fires on — the pins write those three
+///   fields themselves, because the create path stamps the creation time with the clock it runs at.
 ///
 /// What these pins cannot show: the fetch, the parse and the icon check the create path runs, which
 /// are the network half and are pinned by the refresh suite through the fetcher, not here; the
@@ -55,8 +62,9 @@ import Vapor
 /// the create path's duplicate read, which no request this suite can build reaches because the read is
 /// guarded by the rules before it; the delete statement's own account guard, which no request reaches
 /// for a row the guard did not read, so the pure pin shows it; the storage failure each read can answer
-/// with, which this suite cannot trigger; the fields the
-/// reference's feed struct declares and this port has no column for, which the shape pin records; the
+/// with, which this suite cannot trigger; the settings the reference's feed struct declares and this
+/// port has no columns for, which the shape pin reads as the reference's zero values rather than as
+/// values a stored row could hold; the
 /// `updated_at` stamp the write makes, which no pin reads; and for the three paths that answer 204 the
 /// assertion that the answer carries no document, because the client does not read a body for a 204 —
 /// a patch that wrote one for that status could not reach these pins, so only the status half of each
@@ -83,12 +91,16 @@ import Vapor
                     .create(userID: alice, categoryID: 1, url: "https://example.com/b").id)
                 try await setFeedTitle(connection, id: first, title: "Zeta", errorCount: 0)
                 try await setFeedTitle(connection, id: second, title: "Amy", errorCount: 5)
+                // The clock fields are the values the expected document names, and the crawler flag is
+                // written for one row so the pin reads it reaching the document.
+                try await setFeedDocumentFields(connection, id: first)
+                try await setFeedDocumentFields(connection, id: second, crawler: true)
             }
 
             let response = try await request(app, base, method: .GET, path: "/v1/feeds")
             #expect(response.status == .ok, "the registered path answers the read, not the router")
             #expect(try body(of: response) == "[" + feedDocument(id: 2,
-                url: "https://example.com/b", title: "Amy", errorCount: 5) + ","
+                url: "https://example.com/b", title: "Amy", errorCount: 5, crawler: true) + ","
                 + feedDocument(id: 1, url: "https://example.com/a", title: "Zeta", errorCount: 0) + "]",
                 "the error count descending, not the row id")
         }
@@ -108,6 +120,50 @@ import Vapor
 
             let response = try await request(app, base, method: .GET, path: "/v1/feeds")
             #expect(try body(of: response) == "[]", "the account the read is given, not every row")
+        }
+    }
+
+    @Test func theFeedDocumentDecodesAsCapyReadersFeedModel() async throws {
+        // The key list is Capy Reader 2026.11.1217's `minifluxclient` `Feed` model (`Feed.kt`), which
+        // stops after the feeds call when one of its required fields is missing — `checked_at` and
+        // `crawler` are required there. The pins read only that each key is present with Capy's type,
+        // not a particular value, so what a patch that dropped one of the keys fires on is the absence,
+        // and a patch that wrote a string key as something else fires on that key. A number key cannot
+        // be told from a boolean here, because `JSONSerialization` answers both as a number, so the
+        // pins read the number keys as "a number, not an absent value".
+        try await withServedApp { storage, app, base in
+            try await storage.withConnection { connection in
+                let alice = try #require(try await UserRepository(connection)
+                    .create(username: "alice", passwordHash: storedHash, isAdmin: false).id)
+                try await insertKey(connection, userID: alice, token: token)
+                let categoryID = try await seedCategory(connection, userID: alice, title: "News")
+                _ = try await seedFeed(connection, userID: alice, categoryID: categoryID,
+                    url: "https://example.com/a")
+            }
+
+            let response = try await request(app, base, method: .GET, path: "/v1/feeds")
+            #expect(response.status == .ok, "the registered path answers the read, not the router")
+            let document = try #require((try JSONSerialization.jsonObject(
+                with: Data(try body(of: response).utf8)) as? [Any])?.first as? [String: Any])
+
+            #expect(document["id"] is NSNumber, "the numbers Capy's model reads as numbers")
+            #expect(document["user_id"] is NSNumber)
+            #expect(document["parsing_error_count"] is NSNumber)
+            #expect(document["title"] is String, "the strings Capy's model reads as strings")
+            #expect(document["site_url"] is String)
+            #expect(document["feed_url"] is String)
+            #expect(document["checked_at"] is String,
+                "required by Capy's model: the key it stops on when the document does not write it")
+            #expect((document["crawler"] as? Bool) != nil, "the other field Capy's model requires")
+            #expect((document["disabled"] as? Bool) != nil)
+            #expect((document["ignore_http_cache"] as? Bool) != nil)
+            #expect((document["fetch_via_proxy"] as? Bool) != nil)
+
+            let category = try #require(document["category"] as? [String: Any],
+                "the object Capy's model reads for the category")
+            #expect(category["id"] is NSNumber)
+            #expect(category["title"] is String)
+            #expect(category["user_id"] is NSNumber)
         }
     }
 
@@ -294,13 +350,43 @@ import Vapor
 
     // MARK: - Rows and requests
 
-    func feedDocument(id: Int, url: String, title: String, errorCount: Int) -> String {
-        // The 14 keys the shape writes, in the order the reference's struct declares them; the pin
-        // that reads the order is `RestV1ShapeTests`, which writes the whole document from literals.
+    func feedDocument(id: Int, url: String, title: String, errorCount: Int,
+        categoryTitle: String = "All", crawler: Bool = false, iconID: Int = 0,
+        externalIconID: String = "") -> String {
+        // The 41 keys `model.Feed` writes plus the category and the icon, in the order the reference's
+        // struct declares them; the pin that reads the order is `RestV1ShapeTests`, which writes the
+        // whole document from literals. The two clock strings are the shape `goTime` writes for the
+        // values `setFeedDocumentFields` puts on the row.
         "{\"id\":\(id),\"user_id\":1,\"feed_url\":\"\(url)\",\"site_url\":\"\",\"title\":\"\(title)\","
-        + "\"description\":\"\",\"etag_header\":\"\",\"last_modified_header\":\"\","
-        + "\"parsing_error_message\":\"\",\"parsing_error_count\":\(errorCount),\"user_agent\":\"\","
-        + "\"disabled\":false,\"ignore_http_cache\":false,\"fetch_via_proxy\":false}"
+        + "\"description\":\"\",\"language\":\"\",\"checked_at\":\"2023-11-14T22:23:20Z\","
+        + "\"next_check_at\":\"2023-11-14T23:13:20Z\","
+        + "\"etag_header\":\"\",\"last_modified_header\":\"\","
+        + "\"parsing_error_message\":\"\",\"parsing_error_count\":\(errorCount),\"scraper_rules\":\"\","
+        + "\"rewrite_rules\":\"\",\"blocklist_rules\":\"\",\"keeplist_rules\":\"\","
+        + "\"block_filter_entry_rules\":\"\",\"keep_filter_entry_rules\":\"\","
+        + "\"urlrewrite_rules\":\"\",\"user_agent\":\"\",\"cookie\":\"\",\"username\":\"\","
+        + "\"password\":\"\",\"disabled\":false,\"no_media_player\":false,"
+        + "\"ignore_http_cache\":false,\"allow_self_signed_certificates\":false,"
+        + "\"fetch_via_proxy\":false,\"hide_globally\":false,\"disable_http2\":false,"
+        + "\"pushover_enabled\":false,\"ntfy_enabled\":false,\"crawler\":\(crawler),"
+        + "\"ignore_entry_updates\":false,\"apprise_service_urls\":\"\",\"webhook_url\":\"\","
+        + "\"ntfy_priority\":0,\"ntfy_topic\":\"\",\"pushover_priority\":0,\"proxy_url\":\"\","
+        + "\"category\":{\"id\":1,\"title\":\"\(categoryTitle)\",\"user_id\":1,\"hide_globally\":false},"
+        + "\"icon\":{\"feed_id\":\(id),\"icon_id\":\(iconID),\"external_icon_id\":\"\(externalIconID)\"}"
+        + "}"
+    }
+
+    /// Writes the three clock fields and the crawler flag with the fixed values a pin that reads
+    /// the whole document needs: the create path stamps `created_at` with the clock it runs at, so a
+    /// pin cannot name the string it writes for that, and `fetched_at` is the value the document
+    /// writes as `checked_at`. The pin that reads the fallback for a row with no fetch time is
+    /// `RestV1ShapeTests`.
+    func setFeedDocumentFields(_ connection: any Database, id: Int, crawler: Bool = false) async throws {
+        try await RawSQL.sql(on: connection).raw("""
+            UPDATE feeds SET created_at = \(bind: 1_700_000_000),
+                fetched_at = \(bind: 1_700_000_600), next_check_at = \(bind: 1_700_003_600),
+                crawler = \(bind: crawler) WHERE id = \(bind: id)
+            """).run()
     }
 
     func setFeedTitle(_ connection: any Database, id: Int, title: String, errorCount: Int,

@@ -1,4 +1,5 @@
-// Ported from Miniflux internal/model/user.go (Apache-2.0); adapted for Swift/SQLite.
+// Ported from Miniflux internal/model/user.go and the feed document of
+// internal/storage/feed_query_builder.go (Apache-2.0); adapted for Swift/SQLite.
 
 import Foundation
 import RivuletCore
@@ -11,27 +12,94 @@ import RivuletCore
 /// its tag names nothing. The key order is the order the struct declares, which the pin reads on an
 /// input where swapping two of them changes the bytes.
 enum RestV1Shape {
-    /// `response.JSON(w, r, feeds)` for one row of the feed read.
+    /// `response.JSON(w, r, feeds)` for one row of the feed read: the 41 fields `model.Feed` writes,
+    /// in the order the struct declares them, plus the two attributes the reference's builder fills
+    /// from other tables — the category and the icon.
     ///
-    /// The reference's struct declares 43 fields it writes; this port writes the 14 its schema has
-    /// columns for, in the order the struct declares them, which `docs/parity.md` records. The two
-    /// non-persisted fields (`category` and `icon`) are read from other tables, not from the feed row,
-    /// so the read that builds this document has nothing for them here.
-    static func feedDocument(_ feed: Feed) -> JSONValue {
-        .object([(key: "id", value: .integer(feed.id ?? 0)),
+    /// The fields this port has columns for come from the row (`id`, `user_id`, `feed_url`,
+    /// `site_url`, `title`, `description`, `etag_header`, `last_modified_header`,
+    /// `parsing_error_message`, `parsing_error_count`, `scraper_rules`, `user_agent`, `crawler`,
+    /// `disabled`, `ignore_http_cache`, `fetch_via_proxy`); the settings its schema has no columns for
+    /// carry the reference's zero values. `checked_at` is the last check time the row holds
+    /// (`fetched_at`) and `next_check_at` the scheduled one, each falling back to the creation time,
+    /// which is the reference's column default `now()` at creation. The two attribute objects are read
+    /// through ``RestV1FeedContext``: `user_id` inside the category is the feed's user, as the
+    /// reference's builder sets it, and the icon carries the external id that read found, or the
+    /// reference's zero pair when the feed has no icon row or that row has no external id. The key
+    /// order is the order the struct declares, which the pin reads on an input where swapping two of
+    /// them changes the bytes.
+    static func feedDocument(_ feed: Feed, context: RestV1FeedContext) -> JSONValue {
+        let fields: [(key: String, value: JSONValue)] = [
+            (key: "id", value: .integer(feed.id ?? 0)),
             (key: "user_id", value: .integer(feed.userID)),
             (key: "feed_url", value: .string(feed.url)),
             (key: "site_url", value: .string(feed.siteURL)),
             (key: "title", value: .string(feed.title)),
             (key: "description", value: .string(feed.feedDescription)),
+            (key: "language", value: .string("")),
+            (key: "checked_at", value: .string(goTime(seconds: feed.fetchedAt ?? feed.createdAt))),
+            (key: "next_check_at", value: .string(goTime(seconds: feed.nextCheckAt ?? feed.createdAt))),
             (key: "etag_header", value: .string(feed.etag)),
             (key: "last_modified_header", value: .string(feed.lastModified)),
             (key: "parsing_error_message", value: .string(feed.parsingErrorMessage)),
             (key: "parsing_error_count", value: .integer(feed.parsingErrorCount)),
+            (key: "scraper_rules", value: .string(feed.scraperRules)),
+            (key: "rewrite_rules", value: .string("")),
+            (key: "blocklist_rules", value: .string("")),
+            (key: "keeplist_rules", value: .string("")),
+            (key: "block_filter_entry_rules", value: .string("")),
+            (key: "keep_filter_entry_rules", value: .string("")),
+            (key: "urlrewrite_rules", value: .string("")),
             (key: "user_agent", value: .string(feed.userAgent)),
+            (key: "cookie", value: .string("")),
+            (key: "username", value: .string("")),
+            (key: "password", value: .string("")),
             (key: "disabled", value: .boolean(feed.disabled)),
+            (key: "no_media_player", value: .boolean(false)),
             (key: "ignore_http_cache", value: .boolean(feed.ignoreHTTPCache)),
-            (key: "fetch_via_proxy", value: .boolean(feed.fetchViaProxy))])
+            (key: "allow_self_signed_certificates", value: .boolean(false)),
+            (key: "fetch_via_proxy", value: .boolean(feed.fetchViaProxy)),
+            (key: "hide_globally", value: .boolean(false)),
+            (key: "disable_http2", value: .boolean(false)),
+            (key: "pushover_enabled", value: .boolean(false)),
+            (key: "ntfy_enabled", value: .boolean(false)),
+            (key: "crawler", value: .boolean(feed.crawler)),
+            (key: "ignore_entry_updates", value: .boolean(false)),
+            (key: "apprise_service_urls", value: .string("")),
+            (key: "webhook_url", value: .string("")),
+            (key: "ntfy_priority", value: .integer(0)),
+            (key: "ntfy_topic", value: .string("")),
+            (key: "pushover_priority", value: .integer(0)),
+            (key: "proxy_url", value: .string("")),
+        ]
+        return .object(fields + [(key: "category", value: categoryPair(feed: feed, context: context)),
+            (key: "icon", value: iconPair(feed: feed, context: context))])
+    }
+
+    /// The `category` attribute: the row the feed's `category_id` names, or the reference's zero
+    /// values for a title and a flag when that id names no row of the account. `user_id` is the feed's
+    /// user, as the reference's builder sets it rather than the category row's own. The reference's
+    /// join to the category table has no account condition, so a `category_id` naming another
+    /// account's row answers that row's title there; the context holds only this account's rows, and a
+    /// handler that reads the pair guards it for the account before a row it does not have reaches the
+    /// document.
+    private static func categoryPair(feed: Feed, context: RestV1FeedContext) -> JSONValue {
+        let category = context.categories[feed.categoryID]
+        return .object([(key: "id", value: .integer(feed.categoryID)),
+            (key: "title", value: .string(category?.title ?? "")),
+            (key: "user_id", value: .integer(feed.userID)),
+            (key: "hide_globally", value: .boolean(category?.hideGlobally ?? false))])
+    }
+
+    /// The `icon` attribute, which the reference's builder writes for every row: the three fields from
+    /// the joined icon row, or the zero pair when the feed has no icon row. The reference also writes
+    /// the zero pair when the icon row is there but its external id is read as null; that case cannot
+    /// arise here, because the port's `external_id` column is not null.
+    private static func iconPair(feed: Feed, context: RestV1FeedContext) -> JSONValue {
+        .object([(key: "feed_id", value: .integer(feed.id ?? 0)),
+            (key: "icon_id", value: .integer(feed.iconID ?? 0)),
+            (key: "external_icon_id", value: .string(
+                feed.iconID.flatMap { context.iconExternalIDs[$0] } ?? ""))])
     }
 
     /// `response.JSON(w, r, &feedCreationResponse{FeedID: feed.ID})` — the one-key document the create
@@ -142,6 +210,13 @@ enum RestV1Shape {
         var digits = String(format: "%06d", fraction)
         while digits.hasSuffix("0") { digits.removeLast() }
         return second + "." + digits + "Z"
+    }
+
+    /// The same shape written for a whole second, which is what the feed row holds for its two clock
+    /// fields: a second count and not a timestamp with microseconds, so the fraction is always zero
+    /// and there is no separator at all.
+    static func goTime(seconds: Int) -> String {
+        goTime(Date(timeIntervalSince1970: TimeInterval(seconds)))
     }
 
     /// `response.JSON(w, r, integrationsStatusResponse{HasIntegrations: hasIntegrations})` — the one key

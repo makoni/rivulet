@@ -1450,6 +1450,20 @@ request path, which this port has no piece for, so a new row is written with not
 `docs/reference-notes.md`; what follows is where the port reads it differently, and each line is
 what a run showed or what the reference's code declares.
 
+- The feed document: the reference writes the 41 fields `model.Feed` declares for the row it read, in
+the order the struct declares them, plus the two attributes its query builder fills from other tables —
+the category and the icon. This port writes the same 43 keys in the same order: the fields its schema has
+columns for come from the row, and the settings it has no columns for carry the reference's zero values,
+so a value a user changed in the reference's web UI has no counterpart here. `checked_at` is the last
+check time the row holds (`fetched_at`) and `next_check_at` the scheduled check, each falling back to
+the creation time, which is the reference's column default `now()` at creation. The category is written
+by the id the feed row carries, and its `user_id` is the feed's user, as the reference's builder sets it
+from the feed row rather than from the category row; the icon is the reference's zero pair (`0` and the
+empty string) when the feed has no icon row or that row has no external id. The two clock keys are
+written in UTC, where the reference writes the user's zone: its builder converts both through
+`timezone.Convert`, and this port has no user zone to convert with. `RestV1ShapeTests` pins the field
+set and its order, and `RestV1FeedRouteTests` pins the answer over a socket.
+
 - The account document: the reference writes the 31 fields its model struct declares for the row it
 read, one of the 32 being `Password`, which carries the tag `json:"-"` so that it is not written
 there either. This port writes the same 31, in the order the struct declares them: `id`, `username`
