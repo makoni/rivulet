@@ -243,9 +243,9 @@ enum RestV1Shape {
     /// One element of the entry document's `enclosures`: the seven fields `model.Enclosure` declares,
     /// in the order the struct declares them. `user_id` is the entry's user, which is what the
     /// reference's `enclosures.user_id` column holds, since it writes the column from the entry, and
-    /// `media_progression` is zero because this port has no column for the playback position. The url is the value the row holds as the caller
-    /// passed it, which the reference's handler rewrote through the media proxy before the document
-    /// was built.
+    /// `media_progression` is zero because this port has no column for the playback position. The
+    /// url is the value the row holds as the caller passed it, which the reference's handler
+    /// rewrote through the media proxy before the document was built.
     private static func enclosureDocument(_ enclosure: Enclosure, userID: Int) -> JSONValue {
         .object([(key: "id", value: .integer(enclosure.id ?? 0)),
             (key: "user_id", value: .integer(userID)),

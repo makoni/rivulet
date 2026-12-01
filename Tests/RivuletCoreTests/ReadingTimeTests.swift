@@ -132,7 +132,8 @@ private let samples: [String: String] = [
     /// are counted. A patch that dropped the limit, checked the limit letter before stopping, or
     /// counted digits and punctuation as letters answers the other value on one of these.
     @Test func theLimitAndTheLetterRuleDecideTheCount() {
-        let fortyLatinThenSixtyHan = String(repeating: "a", count: 40) + String(repeating: "漢", count: 60)
+        let fortyLatinThenSixtyHan = String(repeating: "a", count: 40)
+            + String(repeating: "漢", count: 60)
         #expect(ReadingTime.isCJK(fortyLatinThenSixtyHan, limit: 50) == false,
             "nine Han letters before the fiftieth letter, which is not more than half of fifty")
         #expect(ReadingTime.isCJK(fortyLatinThenSixtyHan, limit: 100) == true,
