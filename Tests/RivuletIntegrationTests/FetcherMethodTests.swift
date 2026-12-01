@@ -10,6 +10,13 @@ import RivuletCore
 /// the shared deadline, the limit and the proxy are the fetch matrix's, pinned in `FetcherTests` and
 /// `FetcherSecurityTests`, so this file pins only what a method and a body add.
 ///
+/// What these pins can fail on, each checked by patching the rule and reverting: the method or the
+/// body not sent; the body kept on a 301/302/303 or dropped on a 307/308; a POST kept as POST on a
+/// 302/303; the body headers kept with a dropped body, dropped with a kept one, or sent again later in
+/// the chain; the sensitive headers dropped on the same host (also when the next host differs only in
+/// case) or on a subdomain, copied to another host, or re-decided for a hop back to the original host.
+/// The name sets and the IPv6 guard are pinned name by name in `FetcherRedirectRuleTests`.
+///
 /// Every test starts its own server on port 0. For the host cases the stub listens on `127.0.0.1`
 /// and a seeded resolver answers a second host with that same address, so one server serves two
 /// hosts: ports are ignored by the rule, so two ports of one host would count as the same host and
@@ -205,6 +212,51 @@ import RivuletCore
 
                 let sent = try sent(server, for: "/target")
                 #expect(sent.headers["Authorization"] == "Bearer test-token")
+            }
+        }
+    }
+
+    @Test func aHostThatDiffersOnlyInCaseIsTheSameHost() async throws {
+        // Go lowercases both hosts before it compares them, so `RIVULET.test` is the host
+        // `rivulet.test` and the sensitive header goes with the hop.
+        try await FetchTestSupport.withServer(behaviors: [
+            "/start": StubFeedServer.Behavior(status: 302, headers: ["Location": "/target"]),
+            "/target": StubFeedServer.Behavior(body: Data("target".utf8)),
+        ]) { server in
+            let resolver = SeededResolver(answers: [
+                "rivulet.test": [NetworkAddress.parse("127.0.0.1")!],
+                "RIVULET.test": [NetworkAddress.parse("127.0.0.1")!],
+            ])
+            try await FetchTestSupport.withFetcher(options: FetchTestSupport.options(), resolver: resolver) { fetcher in
+                server.setBehavior("/start", StubFeedServer.Behavior(
+                    status: 302, headers: ["Location": "http://RIVULET.test:\(server.port)/target"]
+                ))
+
+                let start = URL(string: "http://rivulet.test:\(server.port)/start")!
+                let response = try await fetcher.fetch(postRequest(to: start))
+                #expect(response.status == 200)
+                #expect(try sent(server, for: "/target").headers["Authorization"] == "Bearer test-token")
+            }
+        }
+    }
+
+    @Test func theBodyHeadersStayDroppedForTheRestOfTheChain() async throws {
+        // Go: once a hop drops the body it is never sent again, so a 307 after a 303 keeps the GET
+        // the 303 made, with no body and no body headers.
+        try await FetchTestSupport.withServer(behaviors: [
+            "/c303": StubFeedServer.Behavior(status: 303, headers: ["Location": "/c307"]),
+            "/c307": StubFeedServer.Behavior(status: 307, headers: ["Location": "/cend"]),
+            "/cend": StubFeedServer.Behavior(body: Data("end".utf8)),
+        ]) { server in
+            try await FetchTestSupport.withFetcher(options: FetchTestSupport.options()) { fetcher in
+                let request = FetchRequest(url: server.url("/c303"),
+                    headers: ["Content-Type": "application/json"], method: .POST, body: requestBody)
+                _ = try await fetcher.fetch(request)
+
+                let sent = try sent(server, for: "/cend")
+                #expect(sent.method == "GET")
+                #expect(sent.body.isEmpty)
+                #expect(sent.headers["Content-Type"] == nil)
             }
         }
     }

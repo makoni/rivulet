@@ -239,8 +239,8 @@ final class StubFeedServer: Sendable {
                 ) }
                 arrivals.record(path)
             case .body(let buffer):
-                // The body parts come after the head, so they fill in the entry the head recorded
-                // for this connection's request.
+                // The body parts come after the head, so they fill in the last entry recorded for
+                // this path; the stub assumes one request in flight per path at a time.
                 received.withLockedValue { recorded in
                     guard var entries = recorded[path], !entries.isEmpty else {
                         return

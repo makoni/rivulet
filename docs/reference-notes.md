@@ -1083,7 +1083,8 @@ builds — `parsing_error_count DESC, title` — and the category title through 
     `Proxy-Authenticate`) are dropped once a hop leaves the initial host and its subdomains, and the
     four body names (`Content-Type`, `Content-Encoding`, `Content-Language`, `Content-Location`) once a
     hop drops the body. Go also sets `Referer` on a hop and compares IDN hosts in punycode form; Rivulet
-    does neither. The feed request builder sets none of those names, so this matters only for the
+    does neither. Rivulet's feed request builder sets none of those names (the reference's sets
+    `Authorization` for feed credentials, which are not ported), so this matters only for the
     integration client's requests.
   - A response name that appears twice is read as its first value: `textproto.ReadMIMEHeader`
     appends the values in the order they arrive, and `Header.Get` answers the first of that list, so

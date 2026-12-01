@@ -21,8 +21,9 @@ extension Fetcher {
     /// sensitive headers may be copied only to the same host or to a subdomain of the original host,
     /// hosts compared lowercased with the ports ignored. A next host with a `:` or a `%` is an IPv6
     /// address, never a subdomain, so its zone text cannot pass the suffix check
-    /// (`::1%.www.example.com` is not under `www.example.com`). Go also compares IDN hosts in their
-    /// punycode form, which this does not (`docs/parity.md`). Internal so the rule can be pinned.
+    /// (`::1%.www.example.com` is not under `www.example.com`). The hosts are the spelling Foundation
+    /// gives, punycode for a non-ASCII host as Go's are (`docs/parity.md`). Internal so the rule can
+    /// be pinned.
     static func shouldCopySensitiveHeaders(originalHost: String?, nextHost: String?) -> Bool {
         guard let originalHost, let nextHost else {
             return false
