@@ -63,6 +63,18 @@ EnvironmentFile=/etc/rivulet/rivulet.env
 the build context as `rivulet`, put the configuration in `.env` (see `.env.example`), and the compose
 file mounts a volume for the database.
 
+## Health checks
+
+`/healthz` and `/liveness` say the process is up: they answer `OK` without touching the database.
+`/readiness`, `/readyz` and `/healthcheck` say the database is reachable, and answer 503 when the ping
+fails. `/healthcheck` answers GET and HEAD; the other paths answer the standard HTTP methods, and
+every path is at the root whatever `BASE_URL` carries. A readiness check waits for the database
+connection, so give the check a timeout of at least 15 seconds.
+
+```sh
+curl -fsS http://127.0.0.1:8080/healthcheck
+```
+
 ## Backups
 
 ```sh

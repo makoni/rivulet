@@ -34,6 +34,8 @@ A small, single-binary RSS/Atom reader for a personal server:
   native clients can connect. The acceptance clients are NetNewsWire, FeedFlow, NewsFlash, Reeder
   Classic and Capy Reader; `docs/clients.md` records what each one was checked against.
 - **CLI-first** — no web interface; everything is managed with commands and environment variables.
+- **Health checks** — `/healthz` and `/liveness` for the process, `/readiness`, `/readyz` and
+  `/healthcheck` for the database; see `docs/deploy.md`.
 - **Built with** — [Vapor 4](https://vapor.codes),
   [Fluent](https://docs.vapor.codes/fluent/overview/) + [SQLite](https://www.sqlite.org),
   [SwiftSoup](https://github.com/scinfu/SwiftSoup) for the entry text. The feed parser and the HTML
