@@ -79,6 +79,21 @@ import RivuletApp
         }
     }
 
+    @Test func theWordDefaultClearsTheWebhookUrlAndTheAppriseServices() async throws {
+        // The two other text flags read the word the same way: a patch that wrote the word for either
+        // answers it here.
+        try await withRun(accounts: ["alice"],
+            seed: [seedRow(owner: "alice", url: "https://example.com/feed",
+                webhookURL: "https://hooks.example.com/stored", appriseURLs: "mailto://stored")],
+            arguments: ["feed-notifications", "https://example.com/feed", "--user", "alice",
+                "--webhook-url", "default", "--apprise-service-urls", "default"]) { outcome, rows in
+            #expect(!outcome.failed, "the run: \(outcome.output)")
+            let row = try #require(rows.first, "the row the pin seeded: \(rows)")
+            #expect(row.webhookURL == "", "the word default clears the webhook url: \(row)")
+            #expect(row.appriseURLs == "", "the word default clears the Apprise services: \(row)")
+        }
+    }
+
     @Test func theWordsLowestAndLowStoreTheNegativePushoverPriorities() async throws {
         // The command line cannot carry a negative number: ConsoleKit reads `-2` as an option, so the
         // words are the only way to say those priorities. The words belong to the Pushover priority

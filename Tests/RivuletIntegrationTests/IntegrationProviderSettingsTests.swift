@@ -64,6 +64,38 @@ import RivuletApp
                 "the run prints the secret it generated: \(outcome.output)")
             #expect(outcome.output.contains("Saved webhook settings for bob."),
                 "the run names what it saved: \(outcome.output)")
+            let secretLine = try #require(outcome.output.range(of: "Webhook secret: "))
+            let savedLine = try #require(outcome.output.range(of: "Saved webhook settings"))
+            #expect(secretLine.lowerBound < savedLine.lowerBound,
+                "the secret is printed before the saved line: \(outcome.output)")
+        }
+    }
+
+    @Test func aProviderRunKeepsTheOtherProvidersSettings() async throws {
+        // The run reads one provider's fields and writes the whole row, so every other provider's
+        // values must come back as the row held them; a patch that wrote the others as their column
+        // defaults answers the defaults here.
+        let others = IntegrationSettings(ntfyEnabled: true, ntfyTopic: "kept-topic",
+            ntfyPassword: "kept-password", appriseServicesURL: "mailto://kept",
+            pushoverToken: "kept-token", telegramBotTopicID: 9)
+        try await withRun(provider: "webhook", inputs: ["bob", "yes", "https://hooks.example.com/hook"],
+            seed: "bob", seedSettings: others) { outcome in
+            #expect(!outcome.failed, "the run: \(outcome.output)")
+            let stored = try #require(outcome.settings)
+            #expect(stored.ntfyEnabled == true && stored.ntfyTopic == "kept-topic"
+                && stored.ntfyPassword == "kept-password", "the ntfy settings kept: \(stored)")
+            #expect(stored.appriseServicesURL == "mailto://kept", "the Apprise settings kept: \(stored)")
+            #expect(stored.pushoverToken == "kept-token", "the Pushover settings kept: \(stored)")
+            #expect(stored.telegramBotTopicID == 9, "the Telegram settings kept: \(stored)")
+        }
+    }
+
+    @Test func aBlankReadKeepsTheStoredTopicId() async throws {
+        try await withRun(provider: "telegram", inputs: ["bob", "", "", "", ""], seed: "bob",
+            seedSettings: IntegrationSettings(telegramBotTopicID: 7)) { outcome in
+            #expect(!outcome.failed, "the run: \(outcome.output)")
+            let stored = try #require(outcome.settings)
+            #expect(stored.telegramBotTopicID == 7, "the blank read kept the stored topic id: \(stored)")
         }
     }
 

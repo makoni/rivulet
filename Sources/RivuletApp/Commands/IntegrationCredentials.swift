@@ -26,9 +26,9 @@ extension RivuletCLI {
     ///
     /// With `--provider` the command takes one provider's settings instead — webhook, ntfy, apprise,
     /// pushover or telegram — reading that provider's fields in the order the `integrations` table
-    /// declares them. The four secrets the reference reads as secure input are the ntfy api token,
-    /// the ntfy password, the Pushover token and the Telegram bot token; the webhook secret is not a
-    /// prompt, because the reference generates it. A blank read keeps what the row holds, a `-`
+    /// declares them. The ntfy api token, the ntfy password, the Pushover token and the Telegram bot
+    /// token are read as secure input — the port's own choice, as the reference's form shows them as
+    /// plain text fields; the webhook secret is not a prompt, because the reference generates it. A blank read keeps what the row holds, a `-`
     /// clears the text field, a flag reads `yes`/`no`/`y`/`n`/`true`/`false`/`1`/`0` in any case,
     /// the nullable topic id reads an integer, and an unparsable flag or topic id ends the run
     /// before anything is written. On the webhook the reference's rule is ported as it reads: an
@@ -248,8 +248,8 @@ extension RivuletCLI {
             return value == "-" ? "" : value
         }
 
-        /// One flag as the command reads it: blank keeps what the row holds, and the reference's form
-        /// booleans read as the words their form posts, accepted in any case.
+        /// One flag as the command reads it: blank keeps what the row holds, and the words are the
+        /// port's own, accepted in any case (the reference's checkbox posts `1` or nothing).
         private func promptFlag(_ console: any Console, _ prompt: String, stored: Bool) throws -> Bool {
             let value = read(console, prompt: prompt, secure: false)
             if value.isEmpty { return stored }

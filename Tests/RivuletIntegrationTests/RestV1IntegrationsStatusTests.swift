@@ -15,10 +15,10 @@ import Vapor
 ///   answered the credential columns of the account row instead of the rule this port has fires on;
 /// - the status the path carries, which a patch that answered the status the write paths carry fires on.
 ///
-/// What these pins cannot show: the reference's rule reads the twenty-four flags of the `integrations`
-/// table, which this port has no table for — the credential pairs live on the account row and no save
-/// integration runs here, so the answer is false for every account and the reference's side of the rule
-/// has nothing to pin on this port; the 404 branch the handler has for a row its read does not find,
+/// What these pins cannot show: the reference's rule reads twenty-four flags of the `integrations`
+/// table, of which this port stores only the webhook and Apprise ones, and no save integration runs
+/// here yet — the credential pairs live on the account row — so the answer is false for every account
+/// and the reference's side of the rule has nothing to pin on this port; the 404 branch the handler has for a row its read does not find,
 /// which no request this suite can build reaches because the read that hands the handler the id read the
 /// same row; and the storage failure the read can answer with, which this suite cannot trigger.
 @Suite struct RestV1IntegrationsStatusTests: RestV1Suite {

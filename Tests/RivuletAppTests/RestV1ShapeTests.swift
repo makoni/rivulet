@@ -151,7 +151,7 @@ import Testing
             "every field the reference writes, in the order its struct declares them")
     }
 
-    @Test func theFeedDocumentWritesTheReferenceZeroValuesAndTheCreationTimeForTheRowHasNothingFor() {
+    @Test func theFeedDocumentWritesTheRowsNotificationValuesTheZeroValuesAndTheCreationTimeForWhatTheRowLacks() {
         // No icon row, no category row for the category id the feed carries, and no check time: the
         // document writes the reference's zero values for those, and both clock keys fall back to the
         // creation time, which is the reference's column default at creation. The pin reads the
@@ -210,7 +210,7 @@ import Testing
             + "\"ntfy_topic\":\"digests\",\"pushover_priority\":-1,\"proxy_url\":\"\","
             + "\"category\":{\"id\":0,\"title\":\"\",\"user_id\":1,\"hide_globally\":false},"
             + "\"icon\":{\"feed_id\":5,\"icon_id\":0,\"external_icon_id\":\"\"}}",
-            "the zero values, and both clock keys as the creation time")
+            "the notification values from the row, the zero values for the fields with no column, and both clock keys as the creation time")
     }
 
     @Test func theEntryDocumentCarriesEveryFieldTheReferenceWritesInItsOrder() {

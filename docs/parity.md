@@ -914,18 +914,22 @@ two password fields, and the integration names are stored as given, without the 
 account name gets. The password itself is stored on neither side: the reference's form field feeds
 the derivation, and the column that once held it is dropped by `migrations.go:413`.
 - With `--provider` the form becomes one run per provider — webhook, ntfy, apprise, pushover or
-telegram — and what is ported is what the handler does with the values: the flags, the webhook rule
-read as the reference reads it (its lines 64-74: an enabled submission with no url turns the flag off
-and clears the secret, an enabled submission with a url generates the secret when none is stored, an
-already-set secret is kept, and a disabled submission clears the url and the secret), and the four
-fields the reference reads as secrets — the ntfy api token, the ntfy password, the Pushover token and
-the Telegram bot token — read as the secure input here, which is what the pins fail a patch that reads
-any other field as secure on the recorded flag of each read. The prompts are the port's own: they
-follow the provider's columns in schema order, a blank keeps what the row holds, the dash clears the
-text field (the nullable topic id to null), a flag reads `yes`/`no`/`y`/`n`/`true`/`false`/`1`/`0` in
-any case, an unparsable flag or topic id ends the run before anything is written, the secret is never
-a prompt because the reference generates it, an unknown provider ends the run before any prompt, and
-the run prints the provider it saved and, on the webhook, the secret it stored. The pins are
+telegram — and what is ported is what the handler does with the values: the flags, and the webhook
+rule read as the reference reads it (its lines 64-74, after the form is merged into the row: an
+enabled submission with no url turns the flag off and clears the secret, an enabled submission with a
+url generates the secret when none is stored, an already-set secret is kept, and a disabled
+submission clears the url and the secret). The run reads one provider's fields and writes the whole
+row, so the other providers' values stay as the row holds them, as a submission of the reference's
+form that changes one provider leaves the others as they were. The prompts are the port's own: they follow the
+provider's columns in schema order, a blank keeps what the row holds, the dash clears the text field
+(the nullable topic id to null), a flag reads `yes`/`no`/`y`/`n`/`true`/`false`/`1`/`0` in any case
+where the reference's checkbox posts `1` or nothing, an unknown provider ends the run before any
+prompt, the secret is never a prompt because the reference generates it, and the run prints, on the
+webhook, the secret it stored and then the provider it saved. The ntfy api token, the ntfy password,
+the Pushover token and the Telegram bot token are read as secure input; the reference's form shows
+them as plain text fields, so that is the port's own choice. An unparsable flag or topic id ends the
+run before anything is written, where the reference reads an unparsable topic id as `0`
+(`optionalInt64Field` ignores the parse error) and saves. The pins are
 `IntegrationProviderSettingsTests`.
 - The reference reads each duplicate check and then derives that pair's value, in the order its form
 fields are handled; this port reads both checks before deriving anything, which cannot change the
@@ -1544,8 +1548,9 @@ what a run showed or what the reference's code declares.
 - The feed document: the reference writes the 41 fields `model.Feed` declares for the row it read, in
 the order the struct declares them, plus the two attributes its query builder fills from other tables —
 the category and the icon. This port writes the same 43 keys in the same order: the fields its schema has
-columns for come from the row, and the settings it has no columns for carry the reference's zero values,
-so a value a user changed in the reference's web UI has no counterpart here. `checked_at` is the last
+columns for come from the row — the seven notification values among them, set by
+`rivulet feed-notifications` — and the settings it has no columns for carry the reference's zero
+values, so a value a user changed in the reference's web UI has no counterpart here. `checked_at` is the last
 check time the row holds (`fetched_at`) and `next_check_at` the scheduled check, each falling back to
 the creation time, which is the reference's column default `now()` at creation. The category is written
 by the id the feed row carries, and its `user_id` is the feed's user, as the reference's builder sets it
@@ -1637,11 +1642,12 @@ present and the value parses, so a value the parse fails on applies nothing rath
 This port's form for that is `RestV1Query.optionalBoolean`, which is kept apart from
 `boolean(..., default:)` for exactly this reason, and the pin reads the difference over a socket.
 
-- `has_integrations`: the reference's rule reads the twenty-four flags of the `integrations` table. This
-port has the table for the five provider settings but no save integration — the credential pairs live
-on the account row — so the route answers false for every account, including one whose provider flags
-are set and one that carries a credential pair. The pin reads the answer the port gives; the reference's
-side of the rule has nothing to pin here.
+- `has_integrations`: the reference's rule reads twenty-four flags of the `integrations` table, among
+them `webhook_enabled` and `apprise_enabled` (not the ntfy, Pushover or Telegram flags). This port has
+the table for the five provider settings but no save integration yet — the credential pairs live on
+the account row — so the route answers false for every account, including one that carries a
+credential pair, where the reference answers true for an account whose webhook or Apprise flag is on.
+The pin reads the answer the port gives; reading the two flags comes with the providers that send.
 
 - The toggle path answers 500 for a statement that updated nothing on both sides, but with different
 words: the reference writes its builder's server-error shape with the storage error, this port
