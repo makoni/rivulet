@@ -139,11 +139,11 @@ public struct EntryRepository {
     /// ``SQLiteStorage/withTransaction(_:)``, which callers must provide.
     ///
     /// - Parameters:
-    ///   - status: The user state the rule applies to.
+    ///   - status: The user state the rule applies to; it also names the feed column read
+    ///     (`archive_read_days` or `archive_unread_days`), which is never taken from other input.
     ///   - now: The current Unix seconds the age is measured from.
     ///   - defaultAgeDays: The global age in days, used for a feed with no value of its own.
-    ///   - limit: The most entries deleted by this call; the column is named by `status` and is
-    ///     never taken from the caller's input.
+    ///   - limit: The most entries deleted by this call, across all feeds.
     /// - Returns: the number of deleted entries. The reference returns the number of
     ///   rows it inserted into `entry_tombstones`, which changes with skipped empty
     ///   hashes and with `(feed_id, hash)` conflicts; a live entry can never have a
