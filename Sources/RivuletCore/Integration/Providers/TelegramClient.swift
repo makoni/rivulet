@@ -138,7 +138,7 @@ public struct TelegramClient: Sendable {
     /// `null` document is the zero answer and any other non-object the type error, as for the struct.
     /// The field read is `JSONFieldRead`'s rule: `null` leaves a field as it started, a value of the wrong
     /// type is `UnmarshalTypeError` — which is what the decode failure reports — and a key written twice
-    /// keeps the last assignment the field's type accepts. `result` is not read because the caller returns
+    /// keeps the last assignment, with a rejected one the failure. `result` is not read because the caller returns
     /// the message and the provider does not use it.
     static func answer(from body: Data) throws -> TelegramAnswer {
         var answer = TelegramAnswer()
@@ -165,7 +165,7 @@ public struct TelegramClient: Sendable {
                 switch member.value {
                 case .number(let text):
                     guard let value = try? GoParseInt.parse(text) else {
-                        throw JSONError.unmarshalTypeError(value: Self.word(member.value), target: "int")
+                        throw JSONError.unmarshalTypeError(value: "number " + text, target: "int")
                     }
                     answer.errorCode = Int(value)
                 case .null: break

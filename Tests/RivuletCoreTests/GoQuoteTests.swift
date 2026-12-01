@@ -8,18 +8,17 @@ import RivuletCore
 /// `strconv.Quote` — the Go string literal `%q` writes.
 ///
 /// What these pins can fail on, each checked by patching the rule and reverting: the short forms for
-/// the seven runes that have them; the quote, read by an extra row because Go's table has none, and
-/// the backslash; `\x` plus two lowercase hex digits
-/// for the runes below the space and for the delete; `\u` plus four lowercase hex digits for a rune
-/// below U+10000 and `\U` plus eight for one above it; the printable runes written as they are, which
-/// a write that escaped everything fails, and the non-printable ones, which a write that escaped
-/// nothing fails — the U+00A0 and U+2000 rows are the ones that read the `IsPrint` categories, since
-/// they are graphic but not printable; the ASCII space, which `IsPrint` accepts although it is a
-/// separator; and the categories Go's table rows do not reach — the initial and final punctuation and
-/// the spacing marks, which a category list without them escapes, and the format characters and an
-/// unassigned rune, which a list that accepted every assigned rune writes as they are. What these
-/// pins cannot fail on: the reference's invalid-byte row, which is the only unported table row and
-/// which a Swift `String` cannot carry.
+/// the seven runes that have them; the quote, read by an extra row because Go's table has none, and the
+/// backslash; `\x` plus two lowercase hex digits for the runes below the space and for the delete; `\u`
+/// plus four lowercase hex digits for a rune below U+10000 and `\U` plus eight for one above it; the
+/// printable runes written as they are, which a write that escaped everything fails, and the
+/// non-printable ones, which a write that escaped nothing fails — the U+00A0 and U+2000 rows are the
+/// ones that read the `IsPrint` categories, since they are graphic but not printable; the ASCII space,
+/// which `IsPrint` accepts although it is a separator; and the categories Go's table rows do not reach
+/// — the initial and final punctuation and the spacing marks, which a category list without them
+/// escapes, and the format characters and an unassigned rune, which a list that accepted every assigned
+/// rune writes as they are. What these pins cannot fail on: the reference's invalid-byte row, which is
+/// the only unported table row and which a Swift `String` cannot carry.
 @Suite struct GoQuoteTests {
     /// The rows of Go's own table, with the invalid-UTF-8 row left out as the header says.
     private static let table: [(input: String, output: String)] = [

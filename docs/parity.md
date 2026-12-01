@@ -966,9 +966,8 @@ Swift's own encoder is compact too, but its key order is the dictionary's, which
 the document declares them in, and it escapes the solidus and leaves the three HTML-sensitive
 characters as they are, so the port writes the document with Go's escape classes: the quote and the
 backslash, the five control characters with their short forms (`\b`, `\f`, `\n`, `\r`, `\t`), every
-other character below U+0020
-as `\u00XX`, the three HTML-sensitive characters and the two line separators as `\uXXXX` with
-lowercase digits. `JSONValueTests` pins each class against the reference's output at the toolchain
+other character below U+0020 as `\u00XX`, the three HTML-sensitive characters and the two line
+separators as `\uXXXX` with lowercase digits. `JSONValueTests` pins each class against the reference's output at the toolchain
 `go.mod` pins, and the key order with a document where the two orders differ.
 
 - The response builder writes `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
