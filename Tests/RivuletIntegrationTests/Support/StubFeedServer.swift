@@ -252,8 +252,6 @@ final class StubFeedServer: Sendable {
                 }
             case .end:
                 answer(context.channel, behaviors.withLockedValue { $0[path] ?? Behavior() })
-            default:
-                break
             }
         }
 
