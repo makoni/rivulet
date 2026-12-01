@@ -20,7 +20,9 @@ enum RestV1Shape {
     /// The fields this port has columns for come from the row (`id`, `user_id`, `feed_url`,
     /// `site_url`, `title`, `description`, `etag_header`, `last_modified_header`,
     /// `parsing_error_message`, `parsing_error_count`, `scraper_rules`, `user_agent`, `crawler`,
-    /// `disabled`, `ignore_http_cache`, `fetch_via_proxy`); the settings its schema has no columns for
+    /// `disabled`, `ignore_http_cache`, `fetch_via_proxy`, and the seven notification fields
+    /// `pushover_enabled`, `ntfy_enabled`, `apprise_service_urls`, `webhook_url`, `ntfy_priority`,
+    /// `ntfy_topic`, `pushover_priority`); the settings its schema has no columns for
     /// carry the reference's zero values. `checked_at` is the last check time the row holds
     /// (`fetched_at`) and `next_check_at` the scheduled one, each falling back to the creation time,
     /// which is the reference's column default `now()` at creation. The two attribute objects are read
@@ -62,15 +64,15 @@ enum RestV1Shape {
             "fetch_via_proxy": .boolean(feed.fetchViaProxy),
             "hide_globally": .boolean(false),
             "disable_http2": .boolean(false),
-            "pushover_enabled": .boolean(false),
-            "ntfy_enabled": .boolean(false),
+            "pushover_enabled": .boolean(feed.pushoverEnabled),
+            "ntfy_enabled": .boolean(feed.ntfyEnabled),
             "crawler": .boolean(feed.crawler),
             "ignore_entry_updates": .boolean(false),
-            "apprise_service_urls": .string(""),
-            "webhook_url": .string(""),
-            "ntfy_priority": .integer(0),
-            "ntfy_topic": .string(""),
-            "pushover_priority": .integer(0),
+            "apprise_service_urls": .string(feed.appriseServiceURLs),
+            "webhook_url": .string(feed.webhookURL),
+            "ntfy_priority": .integer(feed.ntfyPriority),
+            "ntfy_topic": .string(feed.ntfyTopic),
+            "pushover_priority": .integer(feed.pushoverPriority),
             "proxy_url": .string(""),
         ], category: categoryPair(feed: feed, userID: feed.userID, context: context),
             icon: iconPair(feed: feed, context: context))
@@ -81,7 +83,7 @@ enum RestV1Shape {
     /// for every field the entry builder does not read. From the row come only `id`, `user_id` — the
     /// entry's user, as the builder sets it rather than the feed row's own — `feed_url`, `site_url`,
     /// `title`, `description`, `checked_at` (same fallback as the feed document), `scraper_rules`,
-    /// `crawler` and `user_agent`; `next_check_at` is the zero `time.Time`, which `encoding/json`
+    /// `crawler`, `webhook_url` and `user_agent`; `next_check_at` is the zero `time.Time`, which `encoding/json`
     /// writes as `0001-01-01T00:00:00Z`, and the other fields carry `""`, `0` or `false` as the
     /// struct declares them. The category and the icon are the same pairs as the feed document,
     /// with the entry's user inside the category.
@@ -123,7 +125,7 @@ enum RestV1Shape {
             "crawler": .boolean(feed.crawler),
             "ignore_entry_updates": .boolean(false),
             "apprise_service_urls": .string(""),
-            "webhook_url": .string(""),
+            "webhook_url": .string(feed.webhookURL),
             "ntfy_priority": .integer(0),
             "ntfy_topic": .string(""),
             "pushover_priority": .integer(0),

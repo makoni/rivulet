@@ -42,5 +42,14 @@
     can carry its own ages instead of the global ones, and then the pass uses them for that feed's
     entries only: `rivulet retention https://example.com/feed.xml --read-days 7` sets the read age of
     that one feed, and a feed with no value of its own keeps using the global setting.
+
+    Notifications. New entries of a feed can be announced through a provider — webhook, ntfy, apprise,
+    pushover or telegram. The account's settings are read and set by `rivulet integration-credentials`
+    with `--provider`, one provider per run: `rivulet integration-credentials --provider ntfy`. A feed
+    can carry its own values instead, and then they win over the account's for that feed's entries:
+    `rivulet feed-notifications https://example.com/feed.xml --ntfy on` turns on ntfy for that one
+    feed, and the word `default` on a text value (`--webhook-url`, `--ntfy-topic`,
+    `--apprise-service-urls`) clears the feed's value so the account's applies again. A feed with
+    nothing of its own keeps using the account's settings.
   }
 }

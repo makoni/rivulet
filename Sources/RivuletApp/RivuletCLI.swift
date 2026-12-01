@@ -5,9 +5,9 @@ import RivuletCore
 /// The Rivulet command-line interface.
 ///
 /// The commands: `serve`, `migrate`, `version`, `refresh`, `cleanup`, `status`, `create-admin`,
-/// `integration-credentials`, `create-api-key`, the feed commands `add`, `remove`, `retention` and
-/// `list`, the maintenance commands `backup` and `vacuum`, and the OPML commands `import` and
-/// `export`.
+/// `integration-credentials`, `create-api-key`, the feed commands `add`, `remove`, `retention`,
+/// `feed-notifications` and `list`, the maintenance commands `backup` and `vacuum`, and the OPML
+/// commands `import` and `export`.
 public enum RivuletCLI {
     /// Runs the command named by `arguments`.
     ///
@@ -60,6 +60,7 @@ public enum RivuletCLI {
         commands.use(Add(environment: environment), as: "add")
         commands.use(Remove(environment: environment), as: "remove")
         commands.use(FeedRetention(environment: environment), as: "retention")
+        commands.use(FeedNotifications(environment: environment), as: "feed-notifications")
         commands.use(List(environment: environment), as: "list")
         commands.use(Backup(environment: environment, space: space, verifier: verifier), as: "backup")
         commands.use(Vacuum(environment: environment, space: space), as: "vacuum")

@@ -368,24 +368,34 @@ import Vapor
         + "\"password\":\"\",\"disabled\":false,\"no_media_player\":false,"
         + "\"ignore_http_cache\":false,\"allow_self_signed_certificates\":false,"
         + "\"fetch_via_proxy\":false,\"hide_globally\":false,\"disable_http2\":false,"
-        + "\"pushover_enabled\":false,\"ntfy_enabled\":false,\"crawler\":\(crawler),"
-        + "\"ignore_entry_updates\":false,\"apprise_service_urls\":\"\",\"webhook_url\":\"\","
-        + "\"ntfy_priority\":0,\"ntfy_topic\":\"\",\"pushover_priority\":0,\"proxy_url\":\"\","
+        + "\"pushover_enabled\":true,\"ntfy_enabled\":true,\"crawler\":\(crawler),"
+        + "\"ignore_entry_updates\":false,"
+        + "\"apprise_service_urls\":\"telpush://user:token@host\","
+        + "\"webhook_url\":\"https://hooks.example.com/hook\",\"ntfy_priority\":4,"
+        + "\"ntfy_topic\":\"digests\",\"pushover_priority\":5,\"proxy_url\":\"\","
         + "\"category\":{\"id\":1,\"title\":\"\(categoryTitle)\",\"user_id\":1,\"hide_globally\":false},"
         + "\"icon\":{\"feed_id\":\(id),\"icon_id\":\(iconID),\"external_icon_id\":\"\(externalIconID)\"}"
         + "}"
     }
 
-    /// Writes the three clock fields and the crawler flag with the fixed values a pin that reads
-    /// the whole document needs: the create path stamps `created_at` with the clock it runs at, so a
-    /// pin cannot name the string it writes for that, and `fetched_at` is the value the document
-    /// writes as `checked_at`. The pin that reads the fallback for a row with no fetch time is
-    /// `RestV1ShapeTests`.
+    /// Writes the three clock fields, the crawler flag and the seven notification columns with the
+    /// fixed values a pin that reads the whole document needs: the create path stamps `created_at`
+    /// with the clock it runs at, so a pin cannot name the string it writes for that, and
+    /// `fetched_at` is the value the document writes as `checked_at`. The seven notification values
+    /// are non-defaults, so the pins read the document writing the row values rather than the
+    /// reference zeros it would have written before the columns existed. The pin that reads the
+    /// fallback for a row with no fetch time is `RestV1ShapeTests`.
     func setFeedDocumentFields(_ connection: any Database, id: Int, crawler: Bool = false) async throws {
         try await RawSQL.sql(on: connection).raw("""
             UPDATE feeds SET created_at = \(bind: 1_700_000_000),
                 fetched_at = \(bind: 1_700_000_600), next_check_at = \(bind: 1_700_003_600),
-                crawler = \(bind: crawler) WHERE id = \(bind: id)
+                crawler = \(bind: crawler),
+                webhook_url = \(bind: "https://hooks.example.com/hook"),
+                ntfy_enabled = \(bind: true), ntfy_priority = \(bind: 4),
+                ntfy_topic = \(bind: "digests"), pushover_enabled = \(bind: true),
+                pushover_priority = \(bind: 5),
+                apprise_service_urls = \(bind: "telpush://user:token@host")
+            WHERE id = \(bind: id)
             """).run()
     }
 

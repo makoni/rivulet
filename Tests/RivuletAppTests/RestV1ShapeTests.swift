@@ -100,6 +100,16 @@ import Testing
         feed.disabled = false
         feed.ignoreHTTPCache = true
         feed.fetchViaProxy = false
+        // The seven notification columns: the document writes them from the row, so the pin gives
+        // each a value the column default is not — a patch that wrote the reference's zero value
+        // instead of the row's answer fires here.
+        feed.webhookURL = "https://hooks.example.com/hook"
+        feed.ntfyEnabled = true
+        feed.ntfyPriority = 4
+        feed.ntfyTopic = "digests"
+        feed.pushoverEnabled = true
+        feed.pushoverPriority = 5
+        feed.appriseServiceURLs = "telpush://user:token@host"
         feed.fetchedAt = 1_796_078_475
         feed.nextCheckAt = 1_796_078_500
         feed.createdAt = 1_796_000_000
@@ -131,9 +141,11 @@ import Testing
             + "\"password\":\"\",\"disabled\":false,\"no_media_player\":false,"
             + "\"ignore_http_cache\":true,\"allow_self_signed_certificates\":false,"
             + "\"fetch_via_proxy\":false,\"hide_globally\":false,\"disable_http2\":false,"
-            + "\"pushover_enabled\":false,\"ntfy_enabled\":false,\"crawler\":true,"
-            + "\"ignore_entry_updates\":false,\"apprise_service_urls\":\"\",\"webhook_url\":\"\","
-            + "\"ntfy_priority\":0,\"ntfy_topic\":\"\",\"pushover_priority\":0,\"proxy_url\":\"\","
+            + "\"pushover_enabled\":true,\"ntfy_enabled\":true,\"crawler\":true,"
+            + "\"ignore_entry_updates\":false,"
+            + "\"apprise_service_urls\":\"telpush://user:token@host\","
+            + "\"webhook_url\":\"https://hooks.example.com/hook\",\"ntfy_priority\":4,"
+            + "\"ntfy_topic\":\"digests\",\"pushover_priority\":5,\"proxy_url\":\"\","
             + "\"category\":{\"id\":4,\"title\":\"News\",\"user_id\":1,\"hide_globally\":true},"
             + "\"icon\":{\"feed_id\":3,\"icon_id\":7,\"external_icon_id\":\"external-7\"}}",
             "every field the reference writes, in the order its struct declares them")
@@ -164,6 +176,15 @@ import Testing
         feed.disabled = false
         feed.ignoreHTTPCache = false
         feed.fetchViaProxy = false
+        // The seven notification fields have columns, so they come from the row: the pin gives them
+        // values the reference's zero would not answer, and the fields with no column keep the zeros.
+        feed.webhookURL = "https://hooks.example.com/two"
+        feed.ntfyEnabled = true
+        feed.ntfyPriority = 3
+        feed.ntfyTopic = "digests"
+        feed.pushoverEnabled = true
+        feed.pushoverPriority = -1
+        feed.appriseServiceURLs = "telpush://user:token@host"
         feed.fetchedAt = nil
         feed.nextCheckAt = nil
         feed.createdAt = 1_796_000_000
@@ -182,9 +203,11 @@ import Testing
             + "\"password\":\"\",\"disabled\":false,\"no_media_player\":false,"
             + "\"ignore_http_cache\":false,\"allow_self_signed_certificates\":false,"
             + "\"fetch_via_proxy\":false,\"hide_globally\":false,\"disable_http2\":false,"
-            + "\"pushover_enabled\":false,\"ntfy_enabled\":false,\"crawler\":false,"
-            + "\"ignore_entry_updates\":false,\"apprise_service_urls\":\"\",\"webhook_url\":\"\","
-            + "\"ntfy_priority\":0,\"ntfy_topic\":\"\",\"pushover_priority\":0,\"proxy_url\":\"\","
+            + "\"pushover_enabled\":true,\"ntfy_enabled\":true,\"crawler\":false,"
+            + "\"ignore_entry_updates\":false,"
+            + "\"apprise_service_urls\":\"telpush://user:token@host\","
+            + "\"webhook_url\":\"https://hooks.example.com/two\",\"ntfy_priority\":3,"
+            + "\"ntfy_topic\":\"digests\",\"pushover_priority\":-1,\"proxy_url\":\"\","
             + "\"category\":{\"id\":0,\"title\":\"\",\"user_id\":1,\"hide_globally\":false},"
             + "\"icon\":{\"feed_id\":5,\"icon_id\":0,\"external_icon_id\":\"\"}}",
             "the zero values, and both clock keys as the creation time")
@@ -243,6 +266,16 @@ import Testing
         feed.disabled = true
         feed.ignoreHTTPCache = true
         feed.fetchViaProxy = true
+        // The entry builder reads only `f.webhook_url` of the seven notification fields, so the pin
+        // gives all seven non-default values: the nested document must answer the webhook url as the
+        // row holds it and the reference's zeros for the other six.
+        feed.webhookURL = "https://hooks.example.com/hook"
+        feed.ntfyEnabled = true
+        feed.ntfyPriority = 4
+        feed.ntfyTopic = "digests"
+        feed.pushoverEnabled = true
+        feed.pushoverPriority = 5
+        feed.appriseServiceURLs = "telpush://user:token@host"
         feed.fetchedAt = 1_796_078_475
         feed.nextCheckAt = 1_796_078_500
         feed.createdAt = 1_796_000_000
@@ -284,8 +317,8 @@ import Testing
             + "\"allow_self_signed_certificates\":false,\"fetch_via_proxy\":false,"
             + "\"hide_globally\":false,\"disable_http2\":false,\"pushover_enabled\":false,"
             + "\"ntfy_enabled\":false,\"crawler\":true,\"ignore_entry_updates\":false,"
-            + "\"apprise_service_urls\":\"\",\"webhook_url\":\"\",\"ntfy_priority\":0,\"ntfy_topic\":\"\","
-            + "\"pushover_priority\":0,\"proxy_url\":\"\","
+            + "\"apprise_service_urls\":\"\",\"webhook_url\":\"https://hooks.example.com/hook\","
+            + "\"ntfy_priority\":0,\"ntfy_topic\":\"\",\"pushover_priority\":0,\"proxy_url\":\"\","
             + "\"category\":{\"id\":4,\"title\":\"News\",\"user_id\":1,\"hide_globally\":true},"
             + "\"icon\":{\"feed_id\":3,\"icon_id\":7,\"external_icon_id\":\"external-7\"}},"
             + "\"tags\":[]}",

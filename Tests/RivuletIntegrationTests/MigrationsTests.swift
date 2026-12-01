@@ -25,7 +25,7 @@ import Testing
         try await withMigratedDatabase { database in
             let tables = Set(try await schemaObjectNames(type: "table", on: database))
             let expected: Set<String> = [
-                "users", "categories", "feeds", "entries", "entry_tombstones",
+                "users", "integrations", "categories", "feeds", "entries", "entry_tombstones",
                 "enclosures", "icons", "entries_fts",
             ]
             #expect(expected.isSubset(of: tables), "missing tables: \(expected.subtracting(tables))")
@@ -143,7 +143,7 @@ import Testing
             try await database.app.autoRevert()
 
             let tables = Set(try await schemaObjectNames(type: "table", on: database))
-            for name in ["users", "categories", "feeds", "entries", "entry_tombstones", "enclosures", "icons", "entries_fts"] {
+            for name in ["users", "integrations", "categories", "feeds", "entries", "entry_tombstones", "enclosures", "icons", "entries_fts"] {
                 #expect(!tables.contains(name), "\(name) should have been dropped")
             }
 

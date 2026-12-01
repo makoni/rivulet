@@ -431,7 +431,7 @@ import Vapor
         + "\"no_media_player\":false,\"ignore_http_cache\":false,\"allow_self_signed_certificates\":false,"
         + "\"fetch_via_proxy\":false,\"hide_globally\":false,\"disable_http2\":false,"
         + "\"pushover_enabled\":false,\"ntfy_enabled\":false,\"crawler\":false,"
-        + "\"ignore_entry_updates\":false,\"apprise_service_urls\":\"\",\"webhook_url\":\"\","
+        + "\"ignore_entry_updates\":false,\"apprise_service_urls\":\"\",\"webhook_url\":\"https://hooks.example.com/hook\","
         + "\"ntfy_priority\":0,\"ntfy_topic\":\"\",\"pushover_priority\":0,\"proxy_url\":\"\","
         + "\"category\":{\"id\":1,\"title\":\"All\",\"user_id\":1,\"hide_globally\":false},"
         + "\"icon\":{\"feed_id\":\(feedID),\"icon_id\":0,\"external_icon_id\":\"\"}}"
@@ -439,10 +439,18 @@ import Vapor
 
     /// The create path stamps `created_at` with the clock it runs at, which a pin cannot name, so the
     /// pins that read an entry document put a fixed time on the feed row; the document writes it as
-    /// `checked_at`.
+    /// `checked_at`. The seven notification columns get fixed non-default values, so the entry
+    /// document's zero values are read against a row that carries values: only the webhook url
+    /// reaches the document, which is the field the entry builder reads.
     func setFeedCreatedAt(_ connection: any Database, id: Int) async throws {
         try await RawSQL.sql(on: connection).raw("""
-            UPDATE feeds SET created_at = \(bind: 1_000_000_000) WHERE id = \(bind: id)
+            UPDATE feeds SET created_at = \(bind: 1_000_000_000),
+                webhook_url = \(bind: "https://hooks.example.com/hook"),
+                ntfy_enabled = \(bind: true), ntfy_priority = \(bind: 4),
+                ntfy_topic = \(bind: "digests"), pushover_enabled = \(bind: true),
+                pushover_priority = \(bind: 5),
+                apprise_service_urls = \(bind: "telpush://user:token@host")
+            WHERE id = \(bind: id)
             """).run()
     }
 
