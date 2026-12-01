@@ -76,7 +76,8 @@ import Testing
                 try await storage.withConnection { _ in try await storage.ping() }
                 Issue.record("expected the nested checkout to fail")
             } catch {
-                // The pin: the error is the checkout's own, not a stored value.
+                // The pin: an error reaches the caller, which a ping that never checked out a
+                // connection could not produce.
             }
         }
     }

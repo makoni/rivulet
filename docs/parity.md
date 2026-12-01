@@ -1418,24 +1418,35 @@ a base path in `BASE_URL` is for a reverse proxy that strips it.
 ## Health probes (stage 9)
 
 **Matching the reference.** The five paths answer as the reference's (`HealthRoutesTests`): `/liveness`
-and `/healthz` answer `OK` whatever the method, without touching the database; `/readiness`, `/readyz`
-and `GET /healthcheck` answer `OK` when the database ping succeeds and, when it fails, the shape
-`http.Error` writes — 503, `Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`,
-and the message followed by a newline.
+and `/healthz` answer `OK` without touching the database; `/readiness`, `/readyz` and `GET /healthcheck`
+answer `OK` when the database ping succeeds and, when it fails, the shape `http.Error` writes — 503,
+`Content-Type: text/plain; charset=utf-8`, `X-Content-Type-Options: nosniff`, and the message followed
+by a newline. `HEAD /healthcheck` answers the probe on both sides: Go's `GET` pattern matches HEAD, and
+Vapor answers HEAD through the GET route.
 
 **Known differences.**
 
 - Every path is at the root, as every route here is: the reference keeps its probes on the root mux and
   serves `GET /healthcheck` under the base path, so `BASE_URL` moves that path there and not here.
-- The ping is a `SELECT 1` on the SQLite pool, applied with the session pragmas like any other checkout,
-  with no 5-second timeout of its own; SQLite's busy timeout is what bounds the wait, so a failing
-  readiness answer can arrive later than the reference's.
-- The message is SQLite's own wording, quoted with `\` and `"` escaped by a backslash only. Go's `%q`
-  also escapes control characters (`\n`, `\t`) and non-ASCII as `\u{...}`, so such a message is quoted
-  differently here; the pin reads the quoting rule through a message without that text.
-- A method the reference's pattern does not name answers 405 there. Here `GET /healthcheck` is registered
-  for GET only and answers what Vapor's router answers for an unregistered method, which is 404 for the
-  standard method set.
+- The reference's method-less patterns answer any method; here the four probe paths are registered for
+  the nine standard methods (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `TRACE`,
+  `CONNECT`), and another method answers 404.
+- Another method on `/healthcheck` answers 405 with `Allow: GET, HEAD` there and 404 with no `Allow`
+  here, which is Vapor's answer for a method a path is not registered for.
+- A trailing slash: Go redirects `/healthcheck/` to `/healthcheck` with a 301, while Vapor drops the
+  empty path component and answers the probe.
+- The ping is a `SELECT 1` through the storage's checkout, with the session pragmas like any other
+  checkout and no 5-second timeout of its own. The driver keeps one pooled connection per event loop,
+  so while a long write holds it the checkout waits up to the pool's 10-second timeout and then fails,
+  and the probe answers 503 although the database is reachable; the statement itself is bounded by
+  SQLite's busy timeout. The reference pings on `database/sql`'s growing pool with a 5-second context,
+  so it neither waits that long nor fails for that reason.
+- The message is the error's description (`String(describing:)`), which is SQLite's own wording for a
+  SQLite error and the type's name for an error with no description of its own, where the reference
+  quotes `err.Error()`. It is quoted with `\` and `"` escaped by a backslash only: Go's `%q` also
+  escapes the runes it cannot print (`\n`, `\t` and the like, otherwise `\xNN` or `\uXXXX`), so a
+  message carrying one is quoted differently here; printable non-ASCII passes through unchanged on both
+  sides. The pin reads the quoting rule through a message without such a rune.
 
 ## Shared entries and the tags beyond star (stage 9)
 

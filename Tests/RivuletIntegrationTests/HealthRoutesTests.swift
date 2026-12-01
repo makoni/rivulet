@@ -8,7 +8,9 @@ import RivuletCore
 /// shape of the readiness answer when the database ping fails.
 ///
 /// What these pins can fail on, each checked by patching the rule and reverting: that both liveness
-/// paths answer for every method the reference's method-less pattern matches; that the three readiness
+/// paths answer for the seven standard methods the pin sends (`CONNECT` and `TRACE`, the other two of
+/// the registered set, are not sent, so a patch that dropped only those two is not read here); that
+/// `HEAD /healthcheck` answers the probe, as Go's `GET` pattern does for HEAD; that the three readiness
 /// paths answer through the storage ping the factory wires — the pins on a healthy database cannot show
 /// that the ping is the storage's own, so the pin on the unreachable database is the one a patch that
 /// passes a no-op ping to the factory fails on, and the healthy pins claim no single-firing for that
@@ -116,13 +118,16 @@ import RivuletCore
 
     @Test func livenessAnswersForEveryMethodTheReferencePatternMatches() async throws {
         try await withServedApp { _, application, base in
-            // The liveness paths answer without reading the storage; the pin on a method other than
-            // GET is what shows that both paths register the whole method set.
+            // The liveness paths answer without reading the storage, for each standard method the
+            // pin sends; a HEAD answer carries no body, so only its status is read.
+            let methods: [HTTPMethod] = [.GET, .HEAD, .POST, .PUT, .PATCH, .DELETE, .OPTIONS]
             for path in ["healthz", "liveness"] {
-                for method in [HTTPMethod.GET, .POST] {
+                for method in methods {
                     let response = try await Self.request(on: application, base: base, path, method: method)
                     #expect(response.status == .ok, "\(method) \(path) must answer 200")
-                    #expect(try Self.bodyString(of: response) == "OK")
+                    if method != .HEAD {
+                        #expect(try Self.bodyString(of: response) == "OK")
+                    }
                 }
             }
         }
@@ -140,6 +145,15 @@ import RivuletCore
             let post = try await Self.request(on: application, base: base, "readiness", method: .POST)
             #expect(post.status == .ok)
             #expect(try Self.bodyString(of: post) == "OK")
+        }
+    }
+
+    @Test func headOnHealthcheckAnswersTheProbeAsGoesGetPatternDoes() async throws {
+        try await withServedApp { _, application, base in
+            // Go's `GET /healthcheck` pattern matches HEAD too; here Vapor answers HEAD through the GET
+            // route, so a registration that stopped answering HEAD fails here.
+            let response = try await Self.request(on: application, base: base, "healthcheck", method: .HEAD)
+            #expect(response.status == .ok, "HEAD /healthcheck must answer the probe, got \(response.status)")
         }
     }
 

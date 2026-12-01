@@ -12,7 +12,8 @@ import Vapor
 /// Miniflux registers the probes on method-less `ServeMux` patterns, so the standard NIO method set is
 /// registered here to mirror that; a method outside the set answers as the router answers for an
 /// unregistered path. `GET /healthcheck` is the readiness probe on the application path, registered for
-/// GET only, as the reference registers it.
+/// GET only, as the reference registers it; Vapor answers HEAD through the GET route, as Go's `GET`
+/// pattern matches HEAD.
 enum HealthRoutes {
     /// The methods the method-less upstream pattern matches (NIO's standard method set).
     private static let probeMethods: [HTTPMethod] = [
@@ -59,8 +60,9 @@ enum HealthRoutes {
     }
 
     /// `strconv.Quote` as far as this port models it: `\` and `"` escaped by a backslash. Go's `%q` also
-    /// escapes control characters as `\n` or `\t` and non-ASCII as `\u{...}`, which this does not, so a
-    /// message with such text is quoted differently — recorded in `docs/parity.md`.
+    /// escapes the runes it cannot print — `\a`, `\b`, `\f`, `\n`, `\r`, `\t`, `\v`, otherwise `\xNN`
+    /// or `\uXXXX` — which this does not, so a message with such a rune is quoted differently; printable
+    /// non-ASCII passes through unchanged on both sides. Recorded in `docs/parity.md`.
     private static func quoted(_ message: String) -> String {
         var escaped = ""
         for character in message {
