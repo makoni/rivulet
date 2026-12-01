@@ -25,6 +25,13 @@ import Testing
 /// the category and the icon: a patch that dropped one of those keys fires here, as does one that
 /// wrote `crawler` before `ntfy_enabled`, one that read the wrong key of the context, and one that
 /// wrote the two clock keys from the fetch time alone instead of falling back to the creation time.
+/// The entry document is pinned on the whole field set `model.Entry` writes, in the order the struct
+/// declares them: a patch that wrote a row value for one of the fields the entry builder does not
+/// read, that wrote an integer second count for one of the three times, that estimated the reading
+/// time from the rewritten content rather than the stored one, or that reordered `model.Enclosure`
+/// or the category order fires on that pin. The listing document is pinned on the two keys the
+/// reference's response struct declares, on the count being read without the page, and on the null the
+/// shape writes for a feed its read has no row for.
 /// The counts
 /// pins also fire on the route suite's pins that read a document this shape builds.
 ///
@@ -44,7 +51,7 @@ import Testing
         category.hideGlobally = false
 
         #expect(RestV1Shape.categoryDocument(category, counts: nil).written() ==
-            "{\"id\":4,\"user_id\":1,\"title\":\"News\",\"hide_globally\":false}",
+            "{\"id\":4,\"title\":\"News\",\"user_id\":1,\"hide_globally\":false}",
             "the four keys in the order the struct declares them, with the two counts left out")
     }
 
@@ -61,11 +68,11 @@ import Testing
         // here and not on the other.
         #expect(RestV1Shape.categoryDocument(category,
             counts: CategoryCounts(feedCount: 0, totalUnread: 0)).written() ==
-            "{\"id\":4,\"user_id\":1,\"title\":\"News\",\"hide_globally\":true,"
+            "{\"id\":4,\"title\":\"News\",\"user_id\":1,\"hide_globally\":true,"
             + "\"feed_count\":0,\"total_unread\":0}",
             "the counts are written for the half that read them, a zero included")
         #expect(RestV1Shape.categoryDocument(category, counts: nil).written() ==
-            "{\"id\":4,\"user_id\":1,\"title\":\"News\",\"hide_globally\":true}",
+            "{\"id\":4,\"title\":\"News\",\"user_id\":1,\"hide_globally\":true}",
             "and not for the half that did not")
     }
 
@@ -182,6 +189,151 @@ import Testing
             + "\"icon\":{\"feed_id\":5,\"icon_id\":0,\"external_icon_id\":\"\"}}",
             "the zero values, and both clock keys as the creation time")
     }
+
+    @Test func theEntryDocumentCarriesEveryFieldTheReferenceWritesInItsOrder() {
+        // The whole document: the 20 fields `model.Entry` writes, in the order its struct declares
+        // them, plus the enclosure and the nested feed. The pin gives the input values the entry
+        // builder does not read — `comments_url`, `language`, `share_code`, the feed's etag, parse
+        // error, flags — so a patch that wrote a row value where the entry document writes the
+        // reference's zero value answered different bytes here, and `next_check_at` is read on a row
+        // whose scheduled time is not the zero `time.Time`. The times are `goTime` strings, which the
+        // pin reads on the fixed seconds, and the reading time is the estimate for the stored content —
+        // the pin gives the stored row 266 words, which is two minutes, and the caller's content two
+        // words, which is one, so a patch that estimated from the value the caller passes, or that wrote
+        // the stored plain-text column instead of the estimate, answers differently here. The enclosure
+        // url is the value the pin passes, as the handler's media proxy rewrite hands it.
+        let entry = Entry()
+        entry.id = 7
+        entry.userID = 1
+        entry.feedID = 3
+        entry.status = .unread
+        entry.hash = "h-7"
+        entry.title = "Hello"
+        entry.url = "https://example.com/one"
+        entry.content = String(repeating: "word ", count: 266)
+        entry.author = "Ada"
+        entry.starred = false
+        entry.publishedAt = 1_796_078_475
+        entry.createdAt = 1_796_078_476
+        entry.updatedAt = 1_796_078_477
+
+        let enclosure = Enclosure()
+        enclosure.id = 11
+        enclosure.entryID = 7
+        enclosure.url = "https://example.org/proxy/1/2/media.png"
+        enclosure.mimeType = "image/png"
+        enclosure.size = 1024
+
+        let feed = Feed()
+        feed.id = 3
+        feed.userID = 1
+        feed.categoryID = 4
+        feed.url = "https://example.com/feed.xml"
+        feed.siteURL = "https://example.com"
+        feed.title = "News"
+        feed.feedDescription = "A feed"
+        feed.iconID = 7
+        feed.etag = "etag-not-read"
+        feed.lastModified = "modified-not-read"
+        feed.parsingErrorMessage = "error-not-read"
+        feed.parsingErrorCount = 2
+        feed.scraperRules = "scraper-read"
+        feed.userAgent = "agent-read"
+        feed.crawler = true
+        feed.disabled = true
+        feed.ignoreHTTPCache = true
+        feed.fetchViaProxy = true
+        feed.fetchedAt = 1_796_078_475
+        feed.nextCheckAt = 1_796_078_500
+        feed.createdAt = 1_796_000_000
+        feed.updatedAt = 1_796_000_000
+
+        let feedCategory = Category()
+        feedCategory.id = 4
+        feedCategory.userID = 1
+        feedCategory.title = "News"
+        feedCategory.hideGlobally = true
+        let otherCategory = Category()
+        otherCategory.id = 5
+        otherCategory.userID = 1
+        otherCategory.title = "Other"
+        otherCategory.hideGlobally = false
+
+        #expect(RestV1Shape.entryDocument(entry, content: "word word", enclosures: [enclosure],
+            feed: RestV1Shape.entryFeedDocument(feed, userID: 1, context: RestV1FeedContext(
+                categories: [4: feedCategory, 5: otherCategory],
+                iconExternalIDs: [7: "external-7", 8: "external-8"])))
+            .written() ==
+            "{\"id\":7,\"user_id\":1,\"feed_id\":3,\"status\":\"unread\",\"hash\":\"h-7\","
+            + "\"title\":\"Hello\",\"url\":\"https://example.com/one\",\"comments_url\":\"\","
+            + "\"language\":\"\",\"published_at\":\"2026-11-30T22:41:15Z\","
+            + "\"created_at\":\"2026-11-30T22:41:16Z\",\"changed_at\":\"2026-11-30T22:41:17Z\","
+            + "\"content\":\"word word\",\"author\":\"Ada\",\"share_code\":\"\",\"starred\":false,"
+            + "\"reading_time\":2,\"enclosures\":[{\"id\":11,\"user_id\":1,\"entry_id\":7,"
+            + "\"url\":\"https://example.org/proxy/1/2/media.png\",\"mime_type\":\"image/png\","
+            + "\"size\":1024,\"media_progression\":0}],"
+            + "\"feed\":{\"id\":3,\"user_id\":1,\"feed_url\":\"https://example.com/feed.xml\","
+            + "\"site_url\":\"https://example.com\",\"title\":\"News\",\"description\":\"A feed\","
+            + "\"language\":\"\",\"checked_at\":\"2026-11-30T22:41:15Z\","
+            + "\"next_check_at\":\"0001-01-01T00:00:00Z\",\"etag_header\":\"\",\"last_modified_header\":\"\","
+            + "\"parsing_error_message\":\"\",\"parsing_error_count\":0,\"scraper_rules\":\"scraper-read\","
+            + "\"rewrite_rules\":\"\",\"blocklist_rules\":\"\",\"keeplist_rules\":\"\","
+            + "\"block_filter_entry_rules\":\"\",\"keep_filter_entry_rules\":\"\",\"urlrewrite_rules\":\"\","
+            + "\"user_agent\":\"agent-read\",\"cookie\":\"\",\"username\":\"\",\"password\":\"\","
+            + "\"disabled\":false,\"no_media_player\":false,\"ignore_http_cache\":false,"
+            + "\"allow_self_signed_certificates\":false,\"fetch_via_proxy\":false,"
+            + "\"hide_globally\":false,\"disable_http2\":false,\"pushover_enabled\":false,"
+            + "\"ntfy_enabled\":false,\"crawler\":true,\"ignore_entry_updates\":false,"
+            + "\"apprise_service_urls\":\"\",\"webhook_url\":\"\",\"ntfy_priority\":0,\"ntfy_topic\":\"\","
+            + "\"pushover_priority\":0,\"proxy_url\":\"\","
+            + "\"category\":{\"id\":4,\"title\":\"News\",\"user_id\":1,\"hide_globally\":true},"
+            + "\"icon\":{\"feed_id\":3,\"icon_id\":7,\"external_icon_id\":\"external-7\"}},"
+            + "\"tags\":[]}",
+            "every field the reference writes, in the order its struct declares them")
+    }
+
+    @Test func theListingDocumentWritesTheTwoKeysTheResponseStructDeclaresAndNullForAMissingFeedRow() {
+        // The two keys `entriesResponse` declares, in the order it declares them, with the count read
+        // without the page — which is what the pin reads by asking for a page of one while the count
+        // says five. The entry is a row the pin gives nothing but the hash, the title, the url, the empty
+        // author, one word of content and the fixed times, and the feeds dictionary has no row for its `feed_id`: the null
+        // is the pointer `model.Entry` declares for its feed. A patch that reordered the two keys, that
+        // counted the page instead of the whole query, or that wrote an empty object where the reference
+        // writes null for a row the read does not have fires here.
+        //
+        // The null cannot be reached through a handler: the schema's `entries.feed_id` is
+        // `REFERENCES feeds (id) ON DELETE CASCADE`, so every stored entry has its feed row and the
+        // handler's read always has one for it. So the rule is read on the shape, not over a socket.
+        let entry = Entry()
+        entry.id = 7
+        entry.userID = 1
+        entry.feedID = 3
+        entry.status = .unread
+        entry.hash = "h-7"
+        entry.title = "Hello"
+        entry.url = "https://example.com/one"
+        entry.content = "word"
+        entry.author = ""
+        entry.starred = false
+        entry.publishedAt = 1_000_000_000
+        entry.createdAt = 1_000_000_000
+        entry.updatedAt = 1_000_000_000
+
+        let rewrite: (Entry) -> String = { $0.content }
+        let document = RestV1Shape.entriesPageDocument(total: 5, entries: [entry], content: rewrite,
+            enclosures: [:], feeds: [:],
+            context: RestV1FeedContext(categories: [:], iconExternalIDs: [:]))
+
+        #expect(document.written() ==
+            "{\"total\":5,\"entries\":[{\"id\":7,\"user_id\":1,\"feed_id\":3,\"status\":\"unread\","
+            + "\"hash\":\"h-7\",\"title\":\"Hello\",\"url\":\"https://example.com/one\","
+            + "\"comments_url\":\"\",\"language\":\"\",\"published_at\":\"2001-09-09T01:46:40Z\","
+            + "\"created_at\":\"2001-09-09T01:46:40Z\",\"changed_at\":\"2001-09-09T01:46:40Z\","
+            + "\"content\":\"word\",\"author\":\"\",\"share_code\":\"\",\"starred\":false,"
+            + "\"reading_time\":1,\"enclosures\":[],\"feed\":null,\"tags\":[]}]}",
+            "the count, the page, and the null for a feed the read has no row for")
+    }
+
     @Test func theAccountDocumentIsTheReferenceModelWithItsColumnDefaults() {
         let user = User()
         user.id = 7

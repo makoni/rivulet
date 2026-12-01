@@ -1,5 +1,6 @@
-// Ported from Miniflux internal/model/user.go and the feed document of
-// internal/storage/feed_query_builder.go (Apache-2.0); adapted for Swift/SQLite.
+// Ported from Miniflux internal/model/user.go, internal/model/entry.go, internal/model/enclosure.go
+// and internal/model/category.go, and the feed document of internal/storage/feed_query_builder.go
+// (Apache-2.0); adapted for Swift/SQLite.
 
 import Foundation
 import RivuletCore
@@ -29,65 +30,144 @@ enum RestV1Shape {
     /// order is the order the struct declares, which the pin reads on an input where swapping two of
     /// them changes the bytes.
     static func feedDocument(_ feed: Feed, context: RestV1FeedContext) -> JSONValue {
-        let fields: [(key: String, value: JSONValue)] = [
-            (key: "id", value: .integer(feed.id ?? 0)),
-            (key: "user_id", value: .integer(feed.userID)),
-            (key: "feed_url", value: .string(feed.url)),
-            (key: "site_url", value: .string(feed.siteURL)),
-            (key: "title", value: .string(feed.title)),
-            (key: "description", value: .string(feed.feedDescription)),
-            (key: "language", value: .string("")),
-            (key: "checked_at", value: .string(goTime(seconds: feed.fetchedAt ?? feed.createdAt))),
-            (key: "next_check_at", value: .string(goTime(seconds: feed.nextCheckAt ?? feed.createdAt))),
-            (key: "etag_header", value: .string(feed.etag)),
-            (key: "last_modified_header", value: .string(feed.lastModified)),
-            (key: "parsing_error_message", value: .string(feed.parsingErrorMessage)),
-            (key: "parsing_error_count", value: .integer(feed.parsingErrorCount)),
-            (key: "scraper_rules", value: .string(feed.scraperRules)),
-            (key: "rewrite_rules", value: .string("")),
-            (key: "blocklist_rules", value: .string("")),
-            (key: "keeplist_rules", value: .string("")),
-            (key: "block_filter_entry_rules", value: .string("")),
-            (key: "keep_filter_entry_rules", value: .string("")),
-            (key: "urlrewrite_rules", value: .string("")),
-            (key: "user_agent", value: .string(feed.userAgent)),
-            (key: "cookie", value: .string("")),
-            (key: "username", value: .string("")),
-            (key: "password", value: .string("")),
-            (key: "disabled", value: .boolean(feed.disabled)),
-            (key: "no_media_player", value: .boolean(false)),
-            (key: "ignore_http_cache", value: .boolean(feed.ignoreHTTPCache)),
-            (key: "allow_self_signed_certificates", value: .boolean(false)),
-            (key: "fetch_via_proxy", value: .boolean(feed.fetchViaProxy)),
-            (key: "hide_globally", value: .boolean(false)),
-            (key: "disable_http2", value: .boolean(false)),
-            (key: "pushover_enabled", value: .boolean(false)),
-            (key: "ntfy_enabled", value: .boolean(false)),
-            (key: "crawler", value: .boolean(feed.crawler)),
-            (key: "ignore_entry_updates", value: .boolean(false)),
-            (key: "apprise_service_urls", value: .string("")),
-            (key: "webhook_url", value: .string("")),
-            (key: "ntfy_priority", value: .integer(0)),
-            (key: "ntfy_topic", value: .string("")),
-            (key: "pushover_priority", value: .integer(0)),
-            (key: "proxy_url", value: .string("")),
-        ]
-        return .object(fields + [(key: "category", value: categoryPair(feed: feed, context: context)),
-            (key: "icon", value: iconPair(feed: feed, context: context))])
+        feedFields([
+            "id": .integer(feed.id ?? 0),
+            "user_id": .integer(feed.userID),
+            "feed_url": .string(feed.url),
+            "site_url": .string(feed.siteURL),
+            "title": .string(feed.title),
+            "description": .string(feed.feedDescription),
+            "language": .string(""),
+            "checked_at": .string(goTime(seconds: feed.fetchedAt ?? feed.createdAt)),
+            "next_check_at": .string(goTime(seconds: feed.nextCheckAt ?? feed.createdAt)),
+            "etag_header": .string(feed.etag),
+            "last_modified_header": .string(feed.lastModified),
+            "parsing_error_message": .string(feed.parsingErrorMessage),
+            "parsing_error_count": .integer(feed.parsingErrorCount),
+            "scraper_rules": .string(feed.scraperRules),
+            "rewrite_rules": .string(""),
+            "blocklist_rules": .string(""),
+            "keeplist_rules": .string(""),
+            "block_filter_entry_rules": .string(""),
+            "keep_filter_entry_rules": .string(""),
+            "urlrewrite_rules": .string(""),
+            "user_agent": .string(feed.userAgent),
+            "cookie": .string(""),
+            "username": .string(""),
+            "password": .string(""),
+            "disabled": .boolean(feed.disabled),
+            "no_media_player": .boolean(false),
+            "ignore_http_cache": .boolean(feed.ignoreHTTPCache),
+            "allow_self_signed_certificates": .boolean(false),
+            "fetch_via_proxy": .boolean(feed.fetchViaProxy),
+            "hide_globally": .boolean(false),
+            "disable_http2": .boolean(false),
+            "pushover_enabled": .boolean(false),
+            "ntfy_enabled": .boolean(false),
+            "crawler": .boolean(feed.crawler),
+            "ignore_entry_updates": .boolean(false),
+            "apprise_service_urls": .string(""),
+            "webhook_url": .string(""),
+            "ntfy_priority": .integer(0),
+            "ntfy_topic": .string(""),
+            "pushover_priority": .integer(0),
+            "proxy_url": .string(""),
+        ], category: categoryPair(feed: feed, userID: feed.userID, context: context),
+            icon: iconPair(feed: feed, context: context))
+    }
+
+    /// The `feed` attribute of an entry document: the same keys in the same order as
+    /// ``feedDocument``, for the row the entry's `feed_id` names, but with the reference's zero value
+    /// for every field the entry builder does not read. From the row come only `id`, `user_id` — the
+    /// entry's user, as the builder sets it rather than the feed row's own — `feed_url`, `site_url`,
+    /// `title`, `description`, `checked_at` (same fallback as the feed document), `scraper_rules`,
+    /// `crawler` and `user_agent`; `next_check_at` is the zero `time.Time`, which `encoding/json`
+    /// writes as `0001-01-01T00:00:00Z`, and the other fields carry `""`, `0` or `false` as the
+    /// struct declares them. The category and the icon are the same pairs as the feed document,
+    /// with the entry's user inside the category.
+    static func entryFeedDocument(_ feed: Feed, userID: Int, context: RestV1FeedContext) -> JSONValue {
+        feedFields([
+            "id": .integer(feed.id ?? 0),
+            "user_id": .integer(userID),
+            "feed_url": .string(feed.url),
+            "site_url": .string(feed.siteURL),
+            "title": .string(feed.title),
+            "description": .string(feed.feedDescription),
+            "language": .string(""),
+            "checked_at": .string(goTime(seconds: feed.fetchedAt ?? feed.createdAt)),
+            "next_check_at": .string("0001-01-01T00:00:00Z"),
+            "etag_header": .string(""),
+            "last_modified_header": .string(""),
+            "parsing_error_message": .string(""),
+            "parsing_error_count": .integer(0),
+            "scraper_rules": .string(feed.scraperRules),
+            "rewrite_rules": .string(""),
+            "blocklist_rules": .string(""),
+            "keeplist_rules": .string(""),
+            "block_filter_entry_rules": .string(""),
+            "keep_filter_entry_rules": .string(""),
+            "urlrewrite_rules": .string(""),
+            "user_agent": .string(feed.userAgent),
+            "cookie": .string(""),
+            "username": .string(""),
+            "password": .string(""),
+            "disabled": .boolean(false),
+            "no_media_player": .boolean(false),
+            "ignore_http_cache": .boolean(false),
+            "allow_self_signed_certificates": .boolean(false),
+            "fetch_via_proxy": .boolean(false),
+            "hide_globally": .boolean(false),
+            "disable_http2": .boolean(false),
+            "pushover_enabled": .boolean(false),
+            "ntfy_enabled": .boolean(false),
+            "crawler": .boolean(feed.crawler),
+            "ignore_entry_updates": .boolean(false),
+            "apprise_service_urls": .string(""),
+            "webhook_url": .string(""),
+            "ntfy_priority": .integer(0),
+            "ntfy_topic": .string(""),
+            "pushover_priority": .integer(0),
+            "proxy_url": .string(""),
+        ], category: categoryPair(feed: feed, userID: userID, context: context),
+            icon: iconPair(feed: feed, context: context))
+    }
+
+    /// The 41 field keys the two feed documents share, in the order `model.Feed` declares them,
+    /// written once for whichever values the caller gives. `values` must carry every key of this
+    /// list; the pins read the bytes, so a key a caller leaves out or an order a patch changes
+    /// answers different bytes there.
+    private static let feedFieldKeys: [String] = [
+        "id", "user_id", "feed_url", "site_url", "title", "description", "language",
+        "checked_at", "next_check_at", "etag_header", "last_modified_header",
+        "parsing_error_message", "parsing_error_count", "scraper_rules", "rewrite_rules",
+        "blocklist_rules", "keeplist_rules", "block_filter_entry_rules",
+        "keep_filter_entry_rules", "urlrewrite_rules", "user_agent", "cookie",
+        "username", "password", "disabled", "no_media_player", "ignore_http_cache",
+        "allow_self_signed_certificates", "fetch_via_proxy", "hide_globally",
+        "disable_http2", "pushover_enabled", "ntfy_enabled", "crawler",
+        "ignore_entry_updates", "apprise_service_urls", "webhook_url", "ntfy_priority",
+        "ntfy_topic", "pushover_priority", "proxy_url",
+    ]
+
+    private static func feedFields(_ values: [String: JSONValue], category: JSONValue,
+        icon: JSONValue) -> JSONValue {
+        .object(feedFieldKeys.map { (key: $0, value: values[$0] ?? .null) }
+            + [(key: "category", value: category), (key: "icon", value: icon)])
     }
 
     /// The `category` attribute: the row the feed's `category_id` names, or the reference's zero
-    /// values for a title and a flag when that id names no row of the account. `user_id` is the feed's
-    /// user, as the reference's builder sets it rather than the category row's own. The reference's
-    /// join to the category table has no account condition, so a `category_id` naming another
-    /// account's row answers that row's title there; the context holds only this account's rows, and a
-    /// handler that reads the pair guards it for the account before a row it does not have reaches the
-    /// document.
-    private static func categoryPair(feed: Feed, context: RestV1FeedContext) -> JSONValue {
+    /// values for a title and a flag when that id names no row of the account. `user_id` is the user
+    /// the caller passes, which is the feed's user for the feed document and the entry's user for the
+    /// entry document's nested feed, as the reference's builder sets it rather than the category
+    /// row's own. The reference's join to the category table has no account condition, so a
+    /// `category_id` naming another account's row answers that row's title there; the context holds
+    /// only this account's rows, and a handler that reads the pair guards it for the account before a
+    /// row it does not have reaches the document.
+    private static func categoryPair(feed: Feed, userID: Int, context: RestV1FeedContext) -> JSONValue {
         let category = context.categories[feed.categoryID]
         return .object([(key: "id", value: .integer(feed.categoryID)),
             (key: "title", value: .string(category?.title ?? "")),
-            (key: "user_id", value: .integer(feed.userID)),
+            (key: "user_id", value: .integer(userID)),
             (key: "hide_globally", value: .boolean(category?.hideGlobally ?? false))])
     }
 
@@ -117,14 +197,25 @@ enum RestV1Shape {
             (key: "data", value: .string(icon.dataURL()))])
     }
 
-    /// `response.JSON(w, r, entry)` for one row of the entry read.
+    /// `response.JSON(w, r, entry)` for one row of the entry read: the 20 fields `model.Entry`
+    /// declares, in the order the struct declares them, which the pin reads on an input where
+    /// swapping two of them changes the bytes.
     ///
-    /// The reference's struct declares 20 fields it writes; this port writes the 13 its schema has
-    /// columns for, in the order the struct declares them, which `docs/parity.md` records. The key the
-    /// reference names `changed_at` carries the value this port's `updated_at` column holds, and the
-    /// content is the value the caller passes, which is the row's content after the media proxy
-    /// rewrite, as the reference rewrites it before the document is built.
-    static func entryDocument(_ entry: Entry, content: String) -> JSONValue {
+    /// The three times are Go's `time.Time` JSON in UTC (`goTime`), which is what the reference
+    /// writes for a user in the default `UTC` timezone; the second count this port's columns hold
+    /// answers the shape with no fraction. `changed_at` carries the value this port's `updated_at`
+    /// column holds. `content` is the value the caller passes, which is the row's content after the
+    /// media proxy rewrite, as the reference's handler rewrites it before the document is built,
+    /// while `reading_time` is the estimate for the stored content, which is what the reference
+    /// stores when it stores the entry and so answers the same value for content that has not
+    /// changed. `comments_url`, `language` and `share_code` are the empty string, and `tags` is the
+    /// empty array, because this port's schema has no columns for them; `media_progression` inside an
+    /// enclosure is the zero the reference reads for a stored row. `enclosures` is the documents for
+    /// the rows the caller read, with the urls already pointed at the media proxy as the reference's
+    /// handler does, and `feed` is the nested document the caller built, or the reference's `null`
+    /// when the read found no row for the entry's `feed_id`.
+    static func entryDocument(_ entry: Entry, content: String, enclosures: [Enclosure],
+        feed: JSONValue) -> JSONValue {
         .object([(key: "id", value: .integer(entry.id ?? 0)),
             (key: "user_id", value: .integer(entry.userID)),
             (key: "feed_id", value: .integer(entry.feedID)),
@@ -132,19 +223,54 @@ enum RestV1Shape {
             (key: "hash", value: .string(entry.hash)),
             (key: "title", value: .string(entry.title)),
             (key: "url", value: .string(entry.url)),
-            (key: "published_at", value: .integer(entry.publishedAt)),
-            (key: "created_at", value: .integer(entry.createdAt)),
-            (key: "changed_at", value: .integer(entry.updatedAt)),
+            (key: "comments_url", value: .string("")),
+            (key: "language", value: .string("")),
+            (key: "published_at", value: .string(goTime(seconds: entry.publishedAt))),
+            (key: "created_at", value: .string(goTime(seconds: entry.createdAt))),
+            (key: "changed_at", value: .string(goTime(seconds: entry.updatedAt))),
             (key: "content", value: .string(content)),
             (key: "author", value: .string(entry.author)),
-            (key: "starred", value: .boolean(entry.starred))])
+            (key: "share_code", value: .string("")),
+            (key: "starred", value: .boolean(entry.starred)),
+            (key: "reading_time", value: .integer(ReadingTime.estimate(content: entry.content))),
+            (key: "enclosures", value: .array(enclosures.map {
+                enclosureDocument($0, userID: entry.userID)
+            })),
+            (key: "feed", value: feed),
+            (key: "tags", value: .array([]))])
+    }
+
+    /// One element of the entry document's `enclosures`: the seven fields `model.Enclosure` declares,
+    /// in the order the struct declares them. `user_id` is the entry's user, which the reference sets
+    /// from the entry because the enclosure table has no user column, and `media_progression` is the
+    /// zero the reference reads for a stored row. The url is the value the row holds as the caller
+    /// passed it, which the reference's handler rewrote through the media proxy before the document
+    /// was built.
+    private static func enclosureDocument(_ enclosure: Enclosure, userID: Int) -> JSONValue {
+        .object([(key: "id", value: .integer(enclosure.id ?? 0)),
+            (key: "user_id", value: .integer(userID)),
+            (key: "entry_id", value: .integer(enclosure.entryID)),
+            (key: "url", value: .string(enclosure.url)),
+            (key: "mime_type", value: .string(enclosure.mimeType)),
+            (key: "size", value: .integer(enclosure.size)),
+            (key: "media_progression", value: .integer(0))])
     }
 
     /// `response.JSON(w, r, &entriesResponse{Total: count, Entries: entries})` — the two keys the
     /// response struct declares, in the order it declares them, with the count read without the page.
-    /// `content` is the rewrite each row's content goes through before its document is built.
-    static func entriesPageDocument(total: Int, entries: [Entry], content: (Entry) -> String) -> JSONValue {
-        let documents = entries.map { entryDocument($0, content: content($0)) }
+    /// `content` is the rewrite each row's content goes through before its document is built; the
+    /// enclosures are the rows the caller read for the page's entry ids, with the urls already
+    /// rewritten, and each entry's nested feed is the document ``entryFeedDocument`` writes for the
+    /// feed row its `feed_id` names, or `null` when the caller's read has no row for it.
+    static func entriesPageDocument(total: Int, entries: [Entry], content: (Entry) -> String,
+        enclosures: [Int: [Enclosure]], feeds: [Int: Feed], context: RestV1FeedContext) -> JSONValue {
+        let documents = entries.map { entry in
+            let nestedFeed = feeds[entry.feedID].map {
+                entryFeedDocument($0, userID: entry.userID, context: context)
+            } ?? .null
+            return entryDocument(entry, content: content(entry),
+                enclosures: enclosures[entry.id ?? 0] ?? [], feed: nestedFeed)
+        }
         return .object([(key: "total", value: .integer(total)), (key: "entries", value: .array(documents))])
     }
 
@@ -212,9 +338,9 @@ enum RestV1Shape {
         return second + "." + digits + "Z"
     }
 
-    /// The same shape written for a whole second, which is what the feed row holds for its two clock
-    /// fields: a second count and not a timestamp with microseconds, so the fraction is always zero
-    /// and there is no separator at all.
+    /// The same shape written for a whole second, which is what the feed and entry rows hold for their
+    /// clock fields: a second count and not a timestamp with microseconds, so the fraction is always
+    /// zero and there is no separator at all.
     static func goTime(seconds: Int) -> String {
         goTime(Date(timeIntervalSince1970: TimeInterval(seconds)))
     }
@@ -227,14 +353,15 @@ enum RestV1Shape {
 
     /// `response.JSON(w, r, category)` for one row of the category read.
     ///
-    /// The four keys are the fields the struct declares and this port has columns for. The two counts
-    /// are pointers with `omitempty`: the half that read them writes them even for a zero, and the
-    /// half that did not writes nothing, which is the rule `RestV1ShapeTests` pins.
+    /// The four keys are the fields the struct declares and this port has columns for, in the order
+    /// the struct declares them: `id`, `title`, `user_id`, `hide_globally`. The two counts are
+    /// pointers with `omitempty`: the half that read them writes them even for a zero, and the half
+    /// that did not writes nothing, which is the rule `RestV1ShapeTests` pins.
     static func categoryDocument(_ category: Category, counts: CategoryCounts?) -> JSONValue {
         var keys: [(key: String, value: JSONValue)] = [
             (key: "id", value: .integer(category.id ?? 0)),
-            (key: "user_id", value: .integer(category.userID)),
             (key: "title", value: .string(category.title)),
+            (key: "user_id", value: .integer(category.userID)),
             (key: "hide_globally", value: .boolean(category.hideGlobally)),
         ]
         if let counts {

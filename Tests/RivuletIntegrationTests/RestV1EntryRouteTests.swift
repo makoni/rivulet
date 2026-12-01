@@ -42,10 +42,14 @@ import Vapor
 ///   both halves fires on, one patch per half;
 /// - the account condition of the two writes and of the toggle statement, which a patch that took it
 ///   out of each statement fires on;
-/// - the single-row document: the 13 keys this port has columns for in the order the reference's struct
-///   declares them, and the escape class the document writer has for the three HTML-sensitive characters,
-///   read on a content value that carries all three — the content is the media proxy rewrite's answer for
-///   the row, so the ampersand is read as the renderer writes it;
+/// - the single-row document: the 20 fields `model.Entry` writes in the order the reference's struct
+///   declares them — the three times as `goTime` strings, the `reading_time` as the estimate for the
+///   stored content, the empty `comments_url`, `language`, `share_code` and `tags`, the empty
+///   `enclosures`, and the nested feed with the reference's zero values for the fields the entry
+///   builder does not read — and the escape class the document writer has for the three HTML-sensitive
+///   characters, read on a content value that carries all three — the content is the media proxy
+///   rewrite's answer for the row, so the ampersand is read as the renderer writes it, while the
+///   reading time is read as the estimate for the stored row;
 /// - the status each answer carries, one patch per status the pin reads: the listing, the feed
 ///   listing, the single-row read, the row that is not there, the rule block, the segment, the write
 ///   path and the toggle.
@@ -62,14 +66,13 @@ import Vapor
 /// no field for, so the consumer's `changed_after` has nothing to be applied to and the pin records the
 /// answer the port gives without it; the nine other filter names that block reads — the eight id and
 /// date names plus `search` — which this handler does not read at all because the consumer sends none of
-/// them, so the pins name only the filter the consumer sends; the `globally_visible` half, which has no column here; the tags and the enclosures
-/// the reference's builder adds, which this port has no table for; the storage failure each read can
-/// answer with, which this suite cannot trigger on the list paths; the fields the reference's entry
-/// struct declares and this port has no column for, which the document pin records as the keys the
-/// port writes; the `updated_at` stamp the writes make, which no pin reads; and for the two paths that
-/// answer 204 the assertion that the answer carries no document, because the client does not read a
-/// body for a 204 — a patch that wrote one for that status could not reach these pins, so only the
-/// status half of each is falsifiable here.
+/// them, so the pins name only the filter the consumer sends; the `globally_visible` half, which has no
+/// column here; the tags, which this port has no table for, so the document answers the empty list the
+/// reference's `NewEntry` makes for every row; the storage failure each read can answer with, which this
+/// suite cannot trigger on the list paths; the `updated_at` stamp the writes make, which no pin reads;
+/// and for the two paths that answer 204 the assertion that the answer carries no document, because the
+/// client does not read a body for a 204 — a patch that wrote one for that status could not reach these
+/// pins, so only the status half of each is falsifiable here.
 @Suite struct RestV1EntryRouteTests: RestV1Suite {
     init() {
         TestLogging.bootstrapOnce()
@@ -181,8 +184,9 @@ import Vapor
                 let alice = try #require(try await UserRepository(connection)
                     .create(username: "alice", passwordHash: storedHash, isAdmin: false).id)
                 try await insertKey(connection, userID: alice, token: token)
-                _ = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
+                let aliceFeed = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
                     url: "https://example.com/a")
+                try await setFeedCreatedAt(connection, id: try aliceFeed.requireID())
                 try await seedEntry(connection, userID: 1, feedID: 1, hash: "h-1", title: "One",
                     publishedAt: 1_000_000_003, starred: false)
                 try await seedEntry(connection, userID: 1, feedID: 1, hash: "h-2", title: "Two",
@@ -208,8 +212,9 @@ import Vapor
                 let alice = try #require(try await UserRepository(connection)
                     .create(username: "alice", passwordHash: storedHash, isAdmin: false).id)
                 try await insertKey(connection, userID: alice, token: token)
-                _ = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
+                let aliceFeed = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
                     url: "https://example.com/a")
+                try await setFeedCreatedAt(connection, id: try aliceFeed.requireID())
                 try await seedEntry(connection, userID: 1, feedID: 1, hash: "h-1", title: "One",
                     publishedAt: 1_000_000_003, starred: false)
                 try await seedEntry(connection, userID: 1, feedID: 1, hash: "h-2", title: "Two",
@@ -244,8 +249,9 @@ import Vapor
                 let alice = try #require(try await UserRepository(connection)
                     .create(username: "alice", passwordHash: storedHash, isAdmin: false).id)
                 try await insertKey(connection, userID: alice, token: token)
-                _ = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
+                let aliceFeed = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
                     url: "https://example.com/a")
+                try await setFeedCreatedAt(connection, id: try aliceFeed.requireID())
                 try await seedEntry(connection, userID: 1, feedID: 1, hash: "h-1", title: "One",
                     publishedAt: 1_000_000_003, starred: false)
                 try await seedEntry(connection, userID: 1, feedID: 1, hash: "h-2", title: "Two",
@@ -276,8 +282,9 @@ import Vapor
                 let alice = try #require(try await UserRepository(connection)
                     .create(username: "alice", passwordHash: storedHash, isAdmin: false).id)
                 try await insertKey(connection, userID: alice, token: token)
-                _ = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
+                let aliceFeed = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
                     url: "https://example.com/a")
+                try await setFeedCreatedAt(connection, id: try aliceFeed.requireID())
                 try await seedEntry(connection, userID: 1, feedID: 1, hash: "h-1", title: "One",
                     publishedAt: 1_000_000_001, starred: false)
                 try await seedEntry(connection, userID: 1, feedID: 1, hash: "h-2", title: "Two",
@@ -360,8 +367,9 @@ import Vapor
                 let bob = try #require(try await UserRepository(connection)
                     .create(username: "bob", passwordHash: storedHash, isAdmin: false).id)
                 try await insertKey(connection, userID: alice, token: token)
-                _ = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
+                let aliceFeed = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
                     url: "https://example.com/a")
+                try await setFeedCreatedAt(connection, id: try aliceFeed.requireID())
                 _ = try await FeedRepository(connection).create(userID: bob, categoryID: 2,
                     url: "https://example.com/bob")
                 try await seedEntry(connection, userID: alice, feedID: 1, hash: "h-one", title: "Hello",
@@ -381,9 +389,12 @@ import Vapor
             #expect(response.status == .ok, "the registered path answers the read")
             #expect(try body(of: response) == "{\"id\":1,\"user_id\":1,\"feed_id\":1,\"status\":\"unread\","
                 + "\"hash\":\"h-one\",\"title\":\"Hello\",\"url\":\"https://example.com/one\","
-                + "\"published_at\":1000000000,\"created_at\":1000000001,\"changed_at\":1000000002,"
-                + "\"content\":\"\\u003cp\\u003eA\\u0026amp;B\\u003c/p\\u003e\",\"author\":\"Ada\",\"starred\":false}",
-                "the keys this port has columns for, in the order the reference's struct declares them")
+                + "\"comments_url\":\"\",\"language\":\"\",\"published_at\":\"2001-09-09T01:46:40Z\","
+                + "\"created_at\":\"2001-09-09T01:46:41Z\",\"changed_at\":\"2001-09-09T01:46:42Z\","
+                + "\"content\":\"\\u003cp\\u003eA\\u0026amp;B\\u003c/p\\u003e\",\"author\":\"Ada\","
+                + "\"share_code\":\"\",\"starred\":false,\"reading_time\":1,\"enclosures\":[],"
+                + "\"feed\":\(nestedEntryFeed()),\"tags\":[]}",
+                "the whole document `model.Entry` writes, in the order its struct declares them")
         }
     }
 
@@ -391,12 +402,48 @@ import Vapor
 
     func entryDocument(id: Int, hash: String, title: String, publishedAt: Int,
         starred: Bool = false) -> String {
-        // The 13 keys this port has columns for, in the order the reference's struct declares them; the
-        // pin that reads the order is the single-row pin, which writes the whole document from literals.
+        // The whole document `model.Entry` writes, in the order the reference's struct declares
+        // them, for a row the pin seeded with nothing but the hash, the title, the publication time
+        // and the fixed creation and update times. The three times are `goTime` strings, which the
+        // format is pinned on in `RestV1ShapeTests`; the reading time is the estimate for the empty
+        // stored content; and the nested feed is `nestedEntryFeed` for the feed row the pin seeded.
         "{\"id\":\(id),\"user_id\":1,\"feed_id\":1,\"status\":\"unread\",\"hash\":\"\(hash)\","
-        + "\"title\":\"\(title)\",\"url\":\"\",\"published_at\":\(publishedAt),"
-        + "\"created_at\":1000000000,\"changed_at\":1000000000,\"content\":\"\",\"author\":\"\","
-        + "\"starred\":\(starred)}"
+        + "\"title\":\"\(title)\",\"url\":\"\",\"comments_url\":\"\",\"language\":\"\","
+        + "\"published_at\":\"\(RestV1Shape.goTime(seconds: publishedAt))\","
+        + "\"created_at\":\"2001-09-09T01:46:40Z\",\"changed_at\":\"2001-09-09T01:46:40Z\","
+        + "\"content\":\"\",\"author\":\"\",\"share_code\":\"\",\"starred\":\(starred),"
+        + "\"reading_time\":0,\"enclosures\":[],\"feed\":\(nestedEntryFeed()),\"tags\":[]}"
+    }
+
+    /// The nested feed as `entryFeedDocument` writes it for the feed row the pins seed: the default
+    /// category `All` the account read adds, no icon row, and `checked_at` as `goTime` for the fixed
+    /// creation time `setFeedCreatedAt` puts on the row, which is what the document falls back to
+    /// when the row has no fetch time. `next_check_at` is the zero `time.Time` the entry builder
+    /// writes, whatever the create path scheduled.
+    func nestedEntryFeed(feedID: Int = 1, feedURL: String = "https://example.com/a") -> String {
+        "{\"id\":\(feedID),\"user_id\":1,\"feed_url\":\"\(feedURL)\",\"site_url\":\"\",\"title\":\"\","
+        + "\"description\":\"\",\"language\":\"\",\"checked_at\":\"2001-09-09T01:46:40Z\","
+        + "\"next_check_at\":\"0001-01-01T00:00:00Z\",\"etag_header\":\"\",\"last_modified_header\":\"\","
+        + "\"parsing_error_message\":\"\",\"parsing_error_count\":0,\"scraper_rules\":\"\","
+        + "\"rewrite_rules\":\"\",\"blocklist_rules\":\"\",\"keeplist_rules\":\"\","
+        + "\"block_filter_entry_rules\":\"\",\"keep_filter_entry_rules\":\"\",\"urlrewrite_rules\":\"\","
+        + "\"user_agent\":\"\",\"cookie\":\"\",\"username\":\"\",\"password\":\"\",\"disabled\":false,"
+        + "\"no_media_player\":false,\"ignore_http_cache\":false,\"allow_self_signed_certificates\":false,"
+        + "\"fetch_via_proxy\":false,\"hide_globally\":false,\"disable_http2\":false,"
+        + "\"pushover_enabled\":false,\"ntfy_enabled\":false,\"crawler\":false,"
+        + "\"ignore_entry_updates\":false,\"apprise_service_urls\":\"\",\"webhook_url\":\"\","
+        + "\"ntfy_priority\":0,\"ntfy_topic\":\"\",\"pushover_priority\":0,\"proxy_url\":\"\","
+        + "\"category\":{\"id\":1,\"title\":\"All\",\"user_id\":1,\"hide_globally\":false},"
+        + "\"icon\":{\"feed_id\":\(feedID),\"icon_id\":0,\"external_icon_id\":\"\"}}"
+    }
+
+    /// The create path stamps `created_at` with the clock it runs at, which a pin cannot name, so the
+    /// pins that read an entry document put a fixed time on the feed row; the document writes it as
+    /// `checked_at`.
+    func setFeedCreatedAt(_ connection: any Database, id: Int) async throws {
+        try await RawSQL.sql(on: connection).raw("""
+            UPDATE feeds SET created_at = \(bind: 1_000_000_000) WHERE id = \(bind: id)
+            """).run()
     }
 
     func seedEntry(_ connection: any Database, userID: Int, feedID: Int, hash: String,

@@ -1508,13 +1508,22 @@ this port's `EntrySort.Field` has: `published_at` and `id`. The reference answer
 `order=title` and orders the listing by its `title` column; this port answers 400 for the same
 input, which is what the pin reads, and the reference's side has nothing to pin here.
 
-- The entry document: the reference's struct declares 20 fields and this port writes the 13 its
-schema has columns for, in the order the struct declares them. The key the reference names
-`changed_at` carries the value this port's `updated_at` column holds. The content goes through the
-media proxy rewrite before the document is built, as the reference's handler rewrites it; the tags and
-the enclosures its builder adds (`WithTags`, `WithEnclosures`) are read from tables this port does not
-have. The reference's builder also applies a `globally_visible` query
-parameter, which this handler does not read and which has no column here.
+- The entry document writes the 20 fields `model.Entry` declares, in the order its struct declares
+them, so a client that reads every field can decode it — Capy Reader's `minifluxclient` model is the
+one pinned here. The three times are `goTime` strings, which is what `encoding/json` writes for a
+`time.Time` in the default `UTC` timezone, where the reference's struct declares them as `time.Time`
+and this port stores them as whole seconds. `reading_time` is `ReadingTime.estimate` for the content as
+the row stores it, which is what the reference stores when it stores an entry. The three fields this
+port has no columns for — `comments_url`, `language`, `share_code` — answer the empty string, and
+`tags` the empty list the reference's `NewEntry` makes for every row. `enclosures` is read from the
+table this port has: `user_id` inside each element is the entry's user, as the reference sets it from
+the entry because the enclosure table has no user column, and `media_progression` is the zero a stored
+row reads as; the urls go through the media proxy next to the content rewrite, as the reference's
+handler does. The nested `feed` is the feed document for the row the entry's `feed_id` names, with the
+reference's zero value for every field the entry builder does not read — `next_check_at` is the zero
+`time.Time`, which `encoding/json` writes as `0001-01-01T00:00:00Z` — and `null` when no row answers
+that id. The reference's builder also applies a `globally_visible` query parameter, which this handler
+does not read and which has no column here.
 
 - The filter block (`configureFilters`) reads ten names there and one here. The handler reads only
 `starred`, the one name the consumer sends, so the other nine — `before_entry_id`, `after_entry_id`,

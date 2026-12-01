@@ -101,24 +101,37 @@ import Vapor
         }
     }
 
-    @Test func theRestEntryReadAndTheListingRewriteTheContent() async throws {
+    @Test func theRestEntryReadAndTheListingRewriteTheContentAndTheAttachmentUrl() async throws {
         try await withServedApp(environment: ["MEDIA_PROXY_PRIVATE_KEY": "test"]) { storage, app, base in
             let entryID = try await storage.withConnection { connection in
                 let alice = try #require(try await UserRepository(connection)
                     .create(username: "alice", passwordHash: storedHash, isAdmin: false).id)
                 try await insertKey(connection, userID: alice, token: token)
-                return try await seedEntryFor(connection, userID: alice, content: stored)
+                let categoryID = try await seedCategory(connection, userID: alice, title: "Tech")
+                let feedID = try await seedFeed(connection, userID: alice, categoryID: categoryID,
+                    url: "https://example.com/feed")
+                let entryID = try await seedEntry(connection, userID: alice, feedID: feedID, hash: "h1",
+                    content: stored)
+                try await EntryRepository(connection).upsert(userID: alice, feedID: feedID,
+                    input: entryInput(hash: "h1", content: stored, enclosures: [
+                        .init(url: "http://website/folder/image.png", mimeType: "image/png")]),
+                    updateExisting: true)
+                return entryID
             }
 
             let single = try await request(app, base, method: .GET, path: "/v1/entries/\(entryID)")
             #expect(single.status == .ok, "the single row read")
             #expect(try body(of: single).contains("\"content\":\"\(rewritten)\""),
                 "the document writes the rewritten content")
+            #expect(try body(of: single).contains("\"url\":\"\(proxyLink)\""),
+                "and the attachment url as the handler proxifies it next to the content rewrite")
 
             let listing = try await request(app, base, method: .GET, path: "/v1/entries")
             #expect(listing.status == .ok, "the listing")
             #expect(try body(of: listing).contains("\"content\":\"\(rewritten)\""),
                 "with the same rewrite applied to each row")
+            #expect(try body(of: listing).contains("\"url\":\"\(proxyLink)\""),
+                "and the same attachment url, read for the page's ids in one query")
         }
     }
 
@@ -171,6 +184,8 @@ import Vapor
                 path: "/v1/entries/\(entryID)"))
             #expect(entryDocument.contains("\"content\":\"\(storedAsWritten)\""),
                 "and so is the entry document")
+            #expect(entryDocument.contains("\"url\":\"http://website/folder/image.png\""),
+                "and the attachment url is written as the row holds it, because the mode does not cover it")
             #expect(!entryDocument.contains("/proxy/"), "with no rewrite anywhere")
         }
     }
