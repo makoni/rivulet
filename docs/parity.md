@@ -1428,8 +1428,9 @@ Issue 104 asked for the Google Reader shared entries (`share_code`) and the tags
   item are the reading list, the feed's category as a label, `read` and `starred`, which
   `GoogleReaderItemCategoriesTests` pins.
 - A share code is written only by the reference's web UI (`POST /entry/share/{entryID}` and the public
-  page `GET /share/{shareCode}` in `internal/ui/share.go`); no client API writes or reads one. The
-  archive keeps a shared entry (`share_code=''` in `ArchiveEntries`). This port has no web UI, so it
+  page `GET /share/{shareCode}` in `internal/ui/share.go`); no client API writes one, and REST v1 only
+  writes the value out in its entry document. The archive and `FlushHistory` keep a shared entry
+  (`share_code=''`). This port has no web UI, so it
   has no share code to write, the REST v1 entry document answers the empty `share_code` the reference
   writes for an entry nobody shared, and the archive has no shared entry to keep.
 
