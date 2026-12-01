@@ -28,18 +28,20 @@ extension RivuletCLI {
     /// pushover or telegram — reading that provider's fields in the order the `integrations` table
     /// declares them. The ntfy api token, the ntfy password, the Pushover token and the Telegram bot
     /// token are read as secure input — the port's own choice, as the reference's form shows them as
-    /// plain text fields; the webhook secret is not a prompt, because the reference generates it. A blank read keeps what the row holds, a `-`
-    /// clears the text field, a flag reads `yes`/`no`/`y`/`n`/`true`/`false`/`1`/`0` in any case,
-    /// the nullable topic id reads an integer, and an unparsable flag or topic id ends the run
-    /// before anything is written. On the webhook the reference's rule is ported as it reads: an
-    /// enabled run with no url turns the flag off and clears the secret, an enabled run with a url
-    /// generates the secret when none is stored, an already-set secret is kept, and a disabled run
-    /// clears the url and the secret. The run prints `Saved <provider> settings for <account>.`, and
-    /// on the webhook the secret it stored before that line.
+    /// plain text fields; the webhook secret is not a prompt, because the reference generates it. A
+    /// blank read keeps what the row holds, a `-` clears the text field, a flag reads
+    /// `yes`/`no`/`y`/`n`/`true`/`false`/`1`/`0` in any case, the nullable topic id reads an
+    /// integer, and an unparsable flag or topic id ends the run before anything is written. On the
+    /// webhook the reference's rule is ported as it reads: an enabled run with no url turns the flag
+    /// off and clears the secret, an enabled run with a url generates the secret when none is
+    /// stored, an already-set secret is kept, and a disabled run clears the url and the secret. The
+    /// run prints `Saved <provider> settings for <account>.`, and on the webhook the secret it stored
+    /// before that line.
     struct IntegrationCredentials: AsyncCommand {
         struct Signature: CommandSignature {
             @Option(name: "provider",
-                help: "One provider's settings instead of the credential pairs: webhook, ntfy, apprise, pushover or telegram")
+                help: "One provider's settings instead of the credential pairs: "
+                    + "webhook, ntfy, apprise, pushover or telegram")
             var provider: String?
 
             init() {}
@@ -51,7 +53,8 @@ extension RivuletCLI {
         let environment: [String: String]
 
         var help: String {
-            "Sets one account's Google Reader and Fever credentials and prints the Fever api_key, or one provider's settings with --provider."
+            "Sets one account's Google Reader and Fever credentials and prints the Fever api_key, "
+                + "or one provider's settings with --provider."
         }
 
         func run(using context: CommandContext, signature: Signature) async throws {

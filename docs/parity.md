@@ -919,9 +919,9 @@ rule read as the reference reads it (its lines 64-74, after the form is merged i
 enabled submission with no url turns the flag off and clears the secret, an enabled submission with a
 url generates the secret when none is stored, an already-set secret is kept, and a disabled
 submission clears the url and the secret). The run reads one provider's fields and writes the whole
-row, so the other providers' values stay as the row holds them, as a submission of the reference's
-form that changes one provider leaves the others as they were. The prompts are the port's own: they follow the
-provider's columns in schema order, a blank keeps what the row holds, the dash clears the text field
+row, so the other providers' values stay as the row holds them; the reference's handler writes every
+field its form posts, and the form echoes the stored values, so that rule is the port's own. The
+prompts are the port's own: they follow the provider's columns in schema order, a blank keeps what the row holds, the dash clears the text field
 (the nullable topic id to null), a flag reads `yes`/`no`/`y`/`n`/`true`/`false`/`1`/`0` in any case
 where the reference's checkbox posts `1` or nothing, an unknown provider ends the run before any
 prompt, the secret is never a prompt because the reference generates it, and the run prints, on the

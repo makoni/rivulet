@@ -2,14 +2,14 @@
 // resolve them against the stored settings, write the row, print what was written. The reference has
 // this path only as its web form (`internal/ui/integration_update.go`), so the prompts, their order,
 // and the wording of the lines and failures are the port's own; what is ported is what that handler
-// does with the values it is given — the webhook rule (its lines 64-74) and the rule that a form
-// field submitted blank leaves the stored value as it was, which this port reads as "blank keeps,
-// dash clears". What these pins can fail on, each checked by patching the rule and reverting: the
+// does with the values it is given — the webhook rule (its lines 64-74). The reference's form posts
+// every field, so a blank submission clears its column there; "blank keeps, dash clears" is the
+// port's own, as the command line reads blank as "not given". What these pins can fail on, each checked by patching the rule and reverting: the
 // field is written to the column its prompt names, which a patch that wrote one field to another
 // column fails on, because every input carries a value the stored one is not; the order the prompts
 // run in, read through the values they answer and through the flag of each read; the four fields the
-// reference reads as secure input — the ntfy api token, the ntfy password, the Pushover token and the
-// Telegram bot token — which a patch that read a name or a url as secure input fails on, because the
+// port reads as secure input (its own choice: the reference's form shows them as text fields) — the
+// ntfy api token, the ntfy password, the Pushover token and the Telegram bot token — which a patch that read a name or a url as secure input fails on, because the
 // console records the flag of every read; the webhook rule, which pins for each of its four branches
 // fail on a patch that reads the flag alone: a run with no url turns the flag off and clears the
 // secret, a run with a url and no stored secret writes a 64-character lowercase hex, an already-set
