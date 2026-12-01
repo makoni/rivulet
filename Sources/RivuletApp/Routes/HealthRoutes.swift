@@ -9,13 +9,14 @@ import Vapor
 /// answer the shape `http.Error` writes: status 503, `Content-Type: text/plain; charset=utf-8`,
 /// `X-Content-Type-Options: nosniff`, and the message followed by a newline.
 ///
-/// Miniflux registers the probes on method-less `ServeMux` patterns, so the standard NIO method set is
+/// Miniflux registers the probes on method-less `ServeMux` patterns, so nine common methods are
 /// registered here to mirror that; a method outside the set answers as the router answers for an
 /// unregistered path. `GET /healthcheck` is the readiness probe on the application path, registered for
 /// GET only, as the reference registers it; Vapor answers HEAD through the GET route, as Go's `GET`
 /// pattern matches HEAD.
 enum HealthRoutes {
-    /// The methods the method-less upstream pattern matches (NIO's standard method set).
+    /// The methods registered for a method-less upstream pattern: the port's choice of nine common
+    /// methods NIO models as cases.
     private static let probeMethods: [HTTPMethod] = [
         .GET, .HEAD, .POST, .PUT, .PATCH, .DELETE, .OPTIONS, .TRACE, .CONNECT,
     ]

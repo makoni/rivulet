@@ -8,9 +8,9 @@ import RivuletCore
 /// shape of the readiness answer when the database ping fails.
 ///
 /// What these pins can fail on, each checked by patching the rule and reverting: that both liveness
-/// paths answer for the seven standard methods the pin sends (`CONNECT` and `TRACE`, the other two of
-/// the registered set, are not sent, so a patch that dropped only those two is not read here); that
-/// `HEAD /healthcheck` answers the probe, as Go's `GET` pattern does for HEAD; that the three readiness
+/// paths answer for the six methods other than HEAD the pin sends (`CONNECT` and `TRACE`, the other two
+/// of the registered set, are not sent, so a patch that dropped only those two is not read here); that
+/// the three readiness
 /// paths answer through the storage ping the factory wires — the pins on a healthy database cannot show
 /// that the ping is the storage's own, so the pin on the unreachable database is the one a patch that
 /// passes a no-op ping to the factory fails on, and the healthy pins claim no single-firing for that
@@ -22,9 +22,11 @@ import RivuletCore
 ///
 /// What these pins cannot fail on: the message text a real SQLite failure reports, which is the driver's
 /// wording and no test can name — the failing-pin uses a named description so it reads the quoting rule,
-/// and the pin on the unreachable database reads only the shape around the message. Routing is the
-/// framework's rule, not this file's: the reference answers 405 for a method its pattern does not name,
-/// while Vapor answers 404, so the pin for `POST /healthcheck` asserts only that the answer is not 200.
+/// and the pin on the unreachable database reads only the shape around the message. HEAD is answered
+/// through Vapor's GET fallback whether or not HEAD is registered, so the HEAD reads pin the answer a
+/// client gets, not the registration: a patch that dropped HEAD from the method set stays green. The
+/// answer for another method is the router's, so the pin for `POST /healthcheck` asserts only that the
+/// answer is not the probe's 200.
 @Suite struct HealthRoutesTests {
     init() {
         TestLogging.bootstrapOnce()
@@ -151,7 +153,8 @@ import RivuletCore
     @Test func headOnHealthcheckAnswersTheProbeAsGoesGetPatternDoes() async throws {
         try await withServedApp { _, application, base in
             // Go's `GET /healthcheck` pattern matches HEAD too; here Vapor answers HEAD through the GET
-            // route, so a registration that stopped answering HEAD fails here.
+            // route. The pin reads the answer a client gets: it goes red if the GET route goes, and a
+            // HEAD route that answered something else would fail it too.
             let response = try await Self.request(on: application, base: base, "healthcheck", method: .HEAD)
             #expect(response.status == .ok, "HEAD /healthcheck must answer the probe, got \(response.status)")
         }

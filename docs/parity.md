@@ -1429,12 +1429,13 @@ Vapor answers HEAD through the GET route.
 - Every path is at the root, as every route here is: the reference keeps its probes on the root mux and
   serves `GET /healthcheck` under the base path, so `BASE_URL` moves that path there and not here.
 - The reference's method-less patterns answer any method; here the four probe paths are registered for
-  the nine standard methods (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `TRACE`,
+  nine common methods (`GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `TRACE`,
   `CONNECT`), and another method answers 404.
-- Another method on `/healthcheck` answers 405 with `Allow: GET, HEAD` there and 404 with no `Allow`
-  here, which is Vapor's answer for a method a path is not registered for.
-- A trailing slash: Go redirects `/healthcheck/` to `/healthcheck` with a 301, while Vapor drops the
-  empty path component and answers the probe.
+- Another method on `/healthcheck` is not the probe on either side: the reference's app mux hands it to
+  the web UI through its catch-all `/`, and Vapor answers 404 for a method the path is not registered
+  for.
+- A trailing slash: `/healthcheck/` is not the probe in the reference, where the catch-all `/` hands it
+  to the web UI, while Vapor drops the empty path component and answers the probe.
 - The ping is a `SELECT 1` through the storage's checkout, with the session pragmas like any other
   checkout and no 5-second timeout of its own. The driver keeps one pooled connection per event loop,
   so while a long write holds it the checkout waits up to the pool's 10-second timeout and then fails,
@@ -1442,9 +1443,10 @@ Vapor answers HEAD through the GET route.
   SQLite's busy timeout. The reference pings on `database/sql`'s growing pool with a 5-second context,
   so it neither waits that long nor fails for that reason.
 - The message is the error's description (`String(describing:)`), which is SQLite's own wording for a
-  SQLite error and the type's name for an error with no description of its own, where the reference
-  quotes `err.Error()`. It is quoted with `\` and `"` escaped by a backslash only: Go's `%q` also
-  escapes the runes it cannot print (`\n`, `\t` and the like, otherwise `\xNN` or `\uXXXX`), so a
+  SQLite error and Swift's default description for an error with none of its own (an enum error prints
+  its case name, such as `connectionRequestTimeout` for the pool timeout), where the reference quotes
+  `err.Error()`. It is quoted with `\` and `"` escaped by a backslash only: Go's `%q` also escapes the
+  runes it cannot print (`\n`, `\t` and the like, otherwise `\xNN`, `\uXXXX` or `\UXXXXXXXX`), so a
   message carrying one is quoted differently here; printable non-ASCII passes through unchanged on both
   sides. The pin reads the quoting rule through a message without such a rune.
 
