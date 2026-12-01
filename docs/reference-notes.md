@@ -1078,9 +1078,14 @@ builds — `parsing_error_count DESC, title` — and the category title through 
     `url.Parse` failure is a `*url.Error` — so it is effectively unreachable upstream.
     `error.tls_error` is reachable upstream and Rivulet has no TLS category: a TLS failure arrives
     as a network error.
-  - Headers are forwarded to every hop verbatim. Go strips sensitive headers (`Authorization`,
-    `Cookie`, `Proxy-Authorization`) when a redirect leaves the initial domain and adds a `Referer`;
-    Rivulet does neither — no effect today, because the request builder sets none of those headers.
+  - Headers are copied to the next hop as Go's copier copies them: the six sensitive names
+    (`Authorization`, `Www-Authenticate`, `Cookie`, `Cookie2`, `Proxy-Authorization`,
+    `Proxy-Authenticate`) are dropped once a hop leaves the initial host and its subdomains, and the
+    four body names (`Content-Type`, `Content-Encoding`, `Content-Language`, `Content-Location`) once a
+    hop drops the body. Go also sets `Referer` on a hop and compares IDN hosts in punycode form; Rivulet
+    does neither. Rivulet's feed request builder sets none of those names (the reference's sets
+    `Authorization` for feed credentials, which are not ported), so this matters only for the
+    integration client's requests.
   - A response name that appears twice is read as its first value: `textproto.ReadMIMEHeader`
     appends the values in the order they arrive, and `Header.Get` answers the first of that list, so
     the first `Location` is the hop `Client.Get` follows. The key is the canonical spelling

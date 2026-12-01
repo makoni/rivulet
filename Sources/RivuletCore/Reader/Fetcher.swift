@@ -73,6 +73,11 @@ public actor Fetcher {
     public func fetch(_ request: FetchRequest) async throws -> FetchResponse {
         var hop = request
         var followed = 0
+        // Go's headers copier reads the initial request's headers on every hop and makes the strip
+        // decision against the initial URL, so the original host is what the rule compares; once the
+        // decision is made it stands for the rest of the chain, so it is remembered here.
+        let originalHost = request.url.host?.lowercased()
+        var sensitiveHeadersDropped = false
         // The reference computes one deadline for the whole call — connection, redirects and body
         // reading together — so the hops share it rather than each starting a fresh timeout.
         let deadline = NIODeadline.now() + Self.amount(for: options.timeout)
@@ -100,8 +105,32 @@ public actor Fetcher {
             }
 
             followed += 1
-            hop = FetchRequest(url: target.absoluteURL, headers: hop.headers, proxyURL: request.proxyURL,
-                followsRedirects: request.followsRedirects)
+
+            // The next hop is built as Go's `Client.do` builds it: `redirectBehavior` decides the
+            // method and the body, and the copier keeps the headers except the sensitive ones once
+            // a hop leaves the original host or its subdomains, and the body ones once the body goes. Go also sets `Referer` on a
+            // redirect; this port does not, recorded in `docs/parity.md`.
+            let nextHost = target.absoluteURL.host?.lowercased()
+            if !sensitiveHeadersDropped
+                && !Self.shouldCopySensitiveHeaders(originalHost: originalHost, nextHost: nextHost) {
+                sensitiveHeadersDropped = true
+            }
+
+            let nextMethodAndBody = Self.redirectBehavior(status: response.status, method: hop.method)
+            // Go strips the body headers on the hop that drops the body; the body never comes back
+            // once dropped, so the headers stripped here stay stripped for the rest of the chain.
+            let stripsBodyHeaders = !nextMethodAndBody.keepsBody
+            hop = FetchRequest(
+                url: target.absoluteURL,
+                headers: hop.headers.filter { name, _ in
+                    !(sensitiveHeadersDropped && Self.isSensitiveHeader(name))
+                        && !(stripsBodyHeaders && Self.isBodyHeader(name))
+                },
+                proxyURL: request.proxyURL,
+                followsRedirects: request.followsRedirects,
+                method: nextMethodAndBody.method,
+                body: nextMethodAndBody.keepsBody ? hop.body : nil
+            )
         }
     }
 
@@ -129,7 +158,12 @@ public actor Fetcher {
         // connection: turning the URL into a client request refuses a scheme it will not serve.
         let response: HTTPClient.Response
         do {
-            var ahcRequest = try HTTPClient.Request(url: request.url, method: .GET)
+            var ahcRequest = try HTTPClient.Request(url: request.url, method: request.method)
+            // AsyncHTTPClient writes Content-Length from the body it is given, which is what Go's
+            // `http.NewRequest` does for the reader body the reference builds on.
+            if let body = request.body {
+                ahcRequest.body = .bytes(body)
+            }
             for (name, value) in request.headers {
                 ahcRequest.headers.add(name: name, value: value)
             }

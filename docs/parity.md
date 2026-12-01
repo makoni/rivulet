@@ -1622,3 +1622,25 @@ words: the reference writes its builder's server-error shape with the storage er
 writes its own storage wording, `entry #2 does not exist`. The order between the status write and
 the starred write is not observable, because both write different columns of the same rows, so it is
 stated in the suite header rather than pinned.
+
+## Integration HTTP client (stage 9)
+
+The integration client is the port's fetcher, so the address rule is the fetcher's: any non-public
+answer refuses the host, where the reference's dialer for this client picks the first public answer
+out of a lookup and dials that — the same difference the fetcher section records in
+`docs/reference-notes.md`.
+
+- The user agent is `Rivulet/<version>`; the reference writes `Miniflux/<version>` on this path.
+- The body cap applies. The reference has none for this client, so a large answer from a
+  notification endpoint is refused here where it is read there.
+- Redirects follow Go's method and body rule (`redirectBehavior`), its sensitive-header rule
+  (`shouldCopyHeaderOnRedirect` and `isDomainOrSubdomain`, the IPv6 guard included, with the strip
+  kept for the rest of the chain) and its body-header rule (`stripBodyHeaders`), with two
+  differences: `Referer` is not set on a hop, because the port adds no header of its own there; and
+  hosts are compared in the spelling Foundation's `URL.host` gives, which is the punycode form for a
+  non-ASCII host as Go's is, except that Go refuses to copy for a host it cannot convert.
+- A 307 or 308 sends the request body again to whatever host the `Location` names, as Go does: the
+  sensitive-header rule covers headers, not the body, so a provider's body can leave the original
+  host on such a hop. The address rule still applies to that hop.
+- A caller's `User-Agent` in any case is replaced by the client's, as Go canonicalizes the name
+  before `Header.Set`.

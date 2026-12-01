@@ -37,11 +37,13 @@ Sources/
 │   ├── Storage/            # Fluent models, repositories and raw SQLKit queries
 │   ├── Reader/             # fetcher (+ address resolver seam and address policy), parser, dates,
 │   │                       # charset, sanitizer, OPML, the icon finder, the subscription scan,
-│   │                       # the scraper and its predefined rules
+│   │                       # the scraper and its predefined rules; the fetcher also sends a provider's
+│   │                       # POST with Go's redirect rule for its method, body and sensitive headers
 │   ├── Scheduler/          # refresh loop plus the retention pass it runs on the cleanup frequency
 │   ├── MediaProxy/         # the media link rewrite the client APIs apply, the /proxy/ link check
 │   ├── Integration/        # the Fever api_key derivation and the Google Reader contract rules —
-│   │                       # the item-id forms, the stream branches, the tag read, the `ts` rule
+│   │                       # the item-id forms, the stream branches, the tag read, the `ts` rule,
+│   │                       # and the HTTP client the notification providers send through
 │   └── Validation/         # user-name, password and duplicate-name rules, in the reference's order
 ├── RivuletApp/             # application layer — the only target that knows Vapor
 │   ├── Commands/           # serve, migrate, version, refresh, status, create-admin,

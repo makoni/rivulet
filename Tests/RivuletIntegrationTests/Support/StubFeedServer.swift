@@ -41,6 +41,12 @@ final class StubFeedServer: Sendable {
         /// Request target as it arrived, which for these tests is the path the behavior table is
         /// keyed by.
         let target: String
+        /// The method as it arrived, which the fetcher's method tests read.
+        let method: String
+        /// The request body as it arrived, recorded from the body parts, which the fetcher's body
+        /// tests read. It stays empty for a request that sent none. It is filled in after the entry
+        /// is recorded, so it is a `var` rather than a `let`.
+        var body: Data
         let headers: [String: String]
     }
 
@@ -228,12 +234,24 @@ final class StubFeedServer: Sendable {
                 for (name, value) in request.headers {
                     headers[name] = value
                 }
-                received.withLockedValue { $0[path, default: []].append(Received(target: path, headers: headers)) }
+                received.withLockedValue { $0[path, default: []].append(
+                    Received(target: path, method: String(describing: request.method), body: Data(), headers: headers)
+                ) }
                 arrivals.record(path)
+            case .body(let buffer):
+                // The body parts come after the head, so they fill in the last entry recorded for
+                // this path; the stub assumes one request in flight per path at a time.
+                received.withLockedValue { recorded in
+                    guard var entries = recorded[path], !entries.isEmpty else {
+                        return
+                    }
+                    var entry = entries[entries.count - 1]
+                    entry.body += Data(buffer.readableBytesView)
+                    entries[entries.count - 1] = entry
+                    recorded[path] = entries
+                }
             case .end:
                 answer(context.channel, behaviors.withLockedValue { $0[path] ?? Behavior() })
-            default:
-                break
             }
         }
 
