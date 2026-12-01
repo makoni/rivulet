@@ -600,8 +600,8 @@ reference's `interval < 0` guard could skip a status only because nothing else c
 there, while here a feed with an override of its own is still cleaned and a feed without one keeps
 everything. `rivulet retention` is the port's own command, as the reference has no per-feed setting to
 read or set; it takes a number of days, `never` (stored as -1, because ConsoleKit reads a negative
-number on the command line as an option) or `default` (clears the feed's value). The rule is pinned by `RetentionPerFeedTests` and the command by
-`FeedRetentionCommandTests`.
+number on the command line as an option) or `default` (clears the feed's value). The rule is pinned
+by `RetentionPerFeedTests` and the command by `FeedRetentionCommandTests`.
 
 ### The serve wiring and the signal path
 

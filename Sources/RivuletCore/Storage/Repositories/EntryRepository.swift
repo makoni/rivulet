@@ -131,7 +131,9 @@ public struct EntryRepository {
     /// the global setting. An entry is archived when that effective age is non-negative and
     /// `created_at` is older than the age clamped to one day, so a negative age — the feed's own or
     /// the global one — never archives this feed's entries of this status, and a zero age clamps to
-    /// one day. The pass runs for every feed: a negative global age skips nothing, it only leaves
+    /// one day. An age so large that the day product overflows a 64-bit integer keeps the entries
+    /// too: SQLite answers the overflowed product as a real number, so the threshold falls below
+    /// every `created_at`. The pass runs for every feed: a negative global age skips nothing, it only leaves
     /// the feeds without an override of their own keeping everything.
     ///
     /// Starred entries are kept. A non-positive `limit` deletes nothing; the limit counts across feeds.

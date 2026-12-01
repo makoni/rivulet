@@ -14,8 +14,8 @@ import RivuletApp
 /// tombstone was written), on a patch that swaps the two numbers in the report, and on a patch that
 /// drops the star guard (the starred row is archived as well, so both the report and the row read go
 /// red); pin 2 fails on a patch that reads the reference default instead of the environment value, and on
-/// a patch that clamps a negative age to that default rather than reading it as the switch that skips the
-/// status — pin 1 is the pin that can fail on a run that archives nothing, so the two pins together show
+/// a patch that clamps a negative age to that default rather than reading it as the value that keeps the
+/// status for a feed without an age of its own — pin 1 is the pin that can fail on a run that archives nothing, so the two pins together show
 /// that the pass runs and that the value reaches it.
 ///
 /// What these pins cannot fail on: the cadence, because this command makes one pass and no pin can show
