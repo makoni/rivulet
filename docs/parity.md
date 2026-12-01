@@ -1415,6 +1415,25 @@ FNV-128a, as the icon section records for the icon hash. The value is opaque to 
 - The routes are registered at the root whatever path `BASE_URL` carries, as every route here is, so
 a base path in `BASE_URL` is for a reverse proxy that strips it.
 
+## Shared entries and the tags beyond star (stage 9)
+
+Issue 104 asked for the Google Reader shared entries (`share_code`) and the tags beyond star. Miniflux
+2.3.3 has neither in its Google Reader API, so there is nothing to port there:
+
+- `checkAndSimplifyTags` (`internal/googlereader/handler.go`) reads `read`, `kept-unread` and
+  `starred`; it accepts `broadcast` and `like` and writes nothing for them ("Broadcast & Like tags are
+  not implemented!"), and it answers `unsupported tag type` for any other stream, a label included.
+  This port does the same, pinned by `GoogleReaderTagsTests`
+  (`broadcastAndLikeWriteNothingAndAreNotAnError` and the unsupported-type pins). The categories of an
+  item are the reading list, the feed's category as a label, `read` and `starred`, which
+  `GoogleReaderItemCategoriesTests` pins.
+- A share code is written only by the reference's web UI (`POST /entry/share/{entryID}` and the public
+  page `GET /share/{shareCode}` in `internal/ui/share.go`); no client API writes one, and REST v1 only
+  writes the value out in its entry document. The archive and `FlushHistory` keep a shared entry
+  (`share_code=''`). This port has no web UI, so it
+  has no share code to write, the REST v1 entry document answers the empty `share_code` the reference
+  writes for an entry nobody shared, and the archive has no shared entry to keep.
+
 ## REST v1 api keys (stage 10)
 
 **Known differences.** The reference's behavior on this path is recorded in
