@@ -52,11 +52,12 @@ A small, single-binary RSS/Atom reader for a personal server:
 | `rivulet cleanup` | Runs the retention pass once (archives old entries per `CLEANUP_ARCHIVE_*`), then exits |
 | `rivulet status` | Shows each feed's last fetch, errors and next check, plus totals; `--json` for machine-readable output |
 | `rivulet create-admin` | Creates the admin account (and its default category) |
-| `rivulet integration-credentials` | Sets the account's Fever and Google Reader login pairs |
+| `rivulet integration-credentials` | Sets the account's Fever and Google Reader login pairs, or one provider's settings with `--provider` (`webhook`, `ntfy`, `apprise`, `pushover` or `telegram`) |
 | `rivulet create-api-key <description>` | Creates an API key for the REST v1 API (`X-Auth-Token`) |
 | `rivulet add <url>` | Subscribes to a feed; it is fetched on the next refresh (`--user` picks the account when there is more than one) |
 | `rivulet remove <url>` | Unsubscribes from a feed and deletes its entries |
 | `rivulet retention <url>` | Shows or sets a feed's own retention ages (`--read-days`, `--unread-days`: a number of days, `never`, or `default`) |
+| `rivulet feed-notifications <url>` | Shows or sets a feed's own notification values (`--user` picks the account; `--webhook-url`, `--ntfy-topic`, `--apprise-service-urls`: a value or `default`; `--ntfy`, `--pushover`: `on` or `off`; `--ntfy-priority`: an integer; `--pushover-priority`: an integer, `lowest` or `low`) |
 | `rivulet list` | Lists feeds; `--categories` lists categories, `--users` lists accounts |
 | `rivulet import <file>` | Imports subscriptions from an OPML file or an http(s) URL |
 | `rivulet export` | Writes the subscriptions as OPML to stdout, or to `--file` |

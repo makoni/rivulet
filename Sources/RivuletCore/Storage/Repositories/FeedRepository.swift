@@ -21,7 +21,9 @@ public struct FeedRepository {
     }
 
     /// Creates a feed with the reference defaults: empty strings, a 60-minute polling interval, no
-    /// parsing errors, enabled, and due for the first check immediately.
+    /// parsing errors, enabled, due for the first check immediately, and the notification columns at
+    /// their column defaults — the flags off, `ntfy_priority` 3, `pushover_priority` 0, and the three
+    /// url fields empty, which is the shape that means "the account's value applies".
     public func create(userID: Int, categoryID: Int, url: String) async throws -> Feed {
         let now = Int(Date.now.timeIntervalSince1970)
         let feed = Feed()
@@ -44,6 +46,13 @@ public struct FeedRepository {
         feed.ignoreHTTPCache = false
         feed.fetchViaProxy = false
         feed.disabled = false
+        feed.webhookURL = ""
+        feed.ntfyEnabled = false
+        feed.ntfyPriority = 3
+        feed.ntfyTopic = ""
+        feed.pushoverEnabled = false
+        feed.pushoverPriority = 0
+        feed.appriseServiceURLs = ""
         feed.fetchedAt = nil
         feed.createdAt = now
         feed.updatedAt = now

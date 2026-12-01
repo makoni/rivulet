@@ -48,6 +48,37 @@ public struct SchemaV1: AsyncMigration {
         )
         """,
         """
+        CREATE TABLE integrations (
+            user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
+            webhook_enabled INTEGER NOT NULL DEFAULT 0,
+            webhook_url TEXT NOT NULL DEFAULT '',
+            webhook_secret TEXT NOT NULL DEFAULT '',
+            ntfy_enabled INTEGER NOT NULL DEFAULT 0,
+            ntfy_url TEXT NOT NULL DEFAULT '',
+            ntfy_topic TEXT NOT NULL DEFAULT '',
+            ntfy_api_token TEXT NOT NULL DEFAULT '',
+            ntfy_username TEXT NOT NULL DEFAULT '',
+            ntfy_password TEXT NOT NULL DEFAULT '',
+            ntfy_icon_url TEXT NOT NULL DEFAULT '',
+            ntfy_internal_links INTEGER NOT NULL DEFAULT 0,
+            apprise_enabled INTEGER NOT NULL DEFAULT 0,
+            apprise_url TEXT NOT NULL DEFAULT '',
+            apprise_services_url TEXT NOT NULL DEFAULT '',
+            pushover_enabled INTEGER NOT NULL DEFAULT 0,
+            pushover_user TEXT NOT NULL DEFAULT '',
+            pushover_token TEXT NOT NULL DEFAULT '',
+            pushover_device TEXT NOT NULL DEFAULT '',
+            pushover_prefix TEXT NOT NULL DEFAULT '',
+            telegram_bot_enabled INTEGER NOT NULL DEFAULT 0,
+            telegram_bot_token TEXT NOT NULL DEFAULT '',
+            telegram_bot_chat_id TEXT NOT NULL DEFAULT '',
+            telegram_bot_topic_id INTEGER,
+            telegram_bot_disable_web_page_preview INTEGER NOT NULL DEFAULT 0,
+            telegram_bot_disable_notification INTEGER NOT NULL DEFAULT 0,
+            telegram_bot_disable_buttons INTEGER NOT NULL DEFAULT 0
+        )
+        """,
+        """
         CREATE TABLE api_keys (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -104,6 +135,13 @@ public struct SchemaV1: AsyncMigration {
             fetch_via_proxy INTEGER NOT NULL DEFAULT 0,
             archive_read_days INTEGER,
             archive_unread_days INTEGER,
+            webhook_url TEXT NOT NULL DEFAULT '',
+            ntfy_enabled INTEGER NOT NULL DEFAULT 0,
+            ntfy_priority INTEGER NOT NULL DEFAULT 3,
+            ntfy_topic TEXT NOT NULL DEFAULT '',
+            pushover_enabled INTEGER NOT NULL DEFAULT 0,
+            pushover_priority INTEGER NOT NULL DEFAULT 0,
+            apprise_service_urls TEXT NOT NULL DEFAULT '',
             fetched_at INTEGER,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL,
@@ -197,6 +235,7 @@ public struct SchemaV1: AsyncMigration {
         "DROP TABLE icons",
         "DROP TABLE categories",
         "DROP TABLE api_keys",
+        "DROP TABLE integrations",
         "DROP TABLE users",
     ]
 }

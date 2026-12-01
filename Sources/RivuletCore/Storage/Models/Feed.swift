@@ -90,6 +90,36 @@ public final class Feed: Model, @unchecked Sendable {
     /// in the reference).
     @OptionalField(key: "archive_unread_days") public var archiveUnreadDays: Int?
 
+    /// This feed's own webhook url (upstream: `feeds.webhook_url`); empty means the account's
+    /// webhook url from the integration settings applies.
+    @Field(key: "webhook_url") public var webhookURL: String
+
+    /// Send this feed's new entries through ntfy (upstream: `feeds.ntfy_enabled`). The send needs
+    /// both the account's ntfy flag and this feed's flag; false alone means nothing is sent for
+    /// this feed even when the account flag is on.
+    @Field(key: "ntfy_enabled") public var ntfyEnabled: Bool
+
+    /// The ntfy priority for this feed's notifications (upstream: `feeds.ntfy_priority`); the
+    /// column default is 3.
+    @Field(key: "ntfy_priority") public var ntfyPriority: Int
+
+    /// This feed's own ntfy topic (upstream: `feeds.ntfy_topic`); empty means the account's topic
+    /// from the integration settings applies.
+    @Field(key: "ntfy_topic") public var ntfyTopic: String
+
+    /// Send this feed's new entries through Pushover (upstream: `feeds.pushover_enabled`). The send
+    /// needs both the account's Pushover flag and this feed's flag; false alone means nothing is
+    /// sent for this feed even when the account flag is on.
+    @Field(key: "pushover_enabled") public var pushoverEnabled: Bool
+
+    /// The Pushover priority for this feed's notifications (upstream: `feeds.pushover_priority`);
+    /// the column default is 0.
+    @Field(key: "pushover_priority") public var pushoverPriority: Int
+
+    /// This feed's own Apprise service urls (upstream: `feeds.apprise_service_urls`); empty means
+    /// the account's services from the integration settings apply.
+    @Field(key: "apprise_service_urls") public var appriseServiceURLs: String
+
     /// Unix seconds of the last check, successful or not; `nil` until the
     /// first check (upstream: `checked_at`).
     @OptionalField(key: "fetched_at") public var fetchedAt: Int?

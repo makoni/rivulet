@@ -63,7 +63,8 @@ Sources/
 | --- | --- |
 | `users` | id, username, password_hash (bcrypt), is_admin, google_reader_username, google_reader_password_hash, fever_username, fever_token, created_at, updated_at |
 | `categories` | id, user_id, title, position, created_at, updated_at |
-| `feeds` | id, user_id, category_id, url, site_url, title, description, icon_id, etag, last_modified, next_check_at, check_interval, parsing_error_count, parsing_error_message, user_agent, crawler, scraper_rules, disabled, ignore_http_cache, fetch_via_proxy, fetched_at, created_at, updated_at |
+| `integrations` | user_id (primary key, cascades with the user), the settings of the five notification providers: webhook (enabled, url, secret), ntfy, Apprise, Pushover and the Telegram bot; created on the first write |
+| `feeds` | id, user_id, category_id, url, site_url, title, description, icon_id, etag, last_modified, next_check_at, check_interval, parsing_error_count, parsing_error_message, user_agent, crawler, scraper_rules, disabled, ignore_http_cache, fetch_via_proxy, archive_read_days, archive_unread_days, the notification values (webhook_url, ntfy_enabled, ntfy_priority, ntfy_topic, pushover_enabled, pushover_priority, apprise_service_urls), fetched_at, created_at, updated_at |
 | `entries` | id, user_id, feed_id, hash, title, url, author, content (sanitized HTML), content_text (plain text), status (`unread` / `read`), starred, published_at, created_at, updated_at |
 | `entry_tombstones` | feed_id, hash, deleted_at — a tombstoned entry must never be re-inserted |
 | `enclosures` | id, entry_id, url, mime_type, size |
@@ -127,8 +128,10 @@ non-zero exit status — everything else lives in `RivuletApp`.
   lowercase the account name gets. A blank read keeps what the row already holds. The duplicate
   checks run in the reference's order, with the reference's guard that an empty name is not read at
   all, and a hit ends the command with nothing written; the command prints the value it stored.
-  Migrations run when the flag is on, as the other commands have them gated.
-- The rest: `create-api-key` (a REST v1 key), the feed commands `add`, `remove`, `retention` and `list`, the OPML
+  Migrations run when the flag is on, as the other commands have them gated. With `--provider`
+  (`webhook`, `ntfy`, `apprise`, `pushover` or `telegram`) it reads that provider's settings into the
+  account's `integrations` row instead, keeping the other providers' values.
+- The rest: `create-api-key` (a REST v1 key), the feed commands `add`, `remove`, `retention`, `feed-notifications` and `list`, the OPML
   commands `import` and `export`, and the maintenance commands `backup`, `vacuum` and `cleanup` (the
   retention pass once with the `CLEANUP_ARCHIVE_*` values, then exit). The README has
   the full table.

@@ -62,6 +62,16 @@ import Testing
                 #expect(stored?.disabled == false)
                 #expect(stored?.fetchedAt == nil)
                 #expect(stored?.createdAt == stored?.updatedAt)
+
+                // The seven notification columns: the create writes the column defaults, which the
+                // pin reads apart from the values a patch that wrote the wrong default would answer.
+                #expect(stored?.webhookURL == "")
+                #expect(stored?.ntfyEnabled == false)
+                #expect(stored?.ntfyPriority == 3)
+                #expect(stored?.ntfyTopic == "")
+                #expect(stored?.pushoverEnabled == false)
+                #expect(stored?.pushoverPriority == 0)
+                #expect(stored?.appriseServiceURLs == "")
                 #expect((stored?.nextCheckAt ?? -1) >= before)
                 #expect((stored?.nextCheckAt ?? -1) <= after)
             }
@@ -87,6 +97,36 @@ import Testing
                 let stored = try await feeds.fetch(id: feedID)
                 #expect(stored?.ignoreHTTPCache == true)
                 #expect(stored?.fetchViaProxy == true)
+            }
+        }
+    }
+
+    @Test func theNotificationColumnsRoundTripThroughTheModelRead() async throws {
+        try await withMigratedStorage { _, storage in
+            try await storage.withConnection { connection in
+                let feeds = FeedRepository(connection)
+                let feed = try await seedFeed(connection).2
+                let feedID = try #require(feed.id)
+
+                // Each column carries a value the column default is not, so a patch that wrote one
+                // field to another column answers a row the pin can tell apart.
+                feed.webhookURL = "https://hooks.example.com/hook"
+                feed.ntfyEnabled = true
+                feed.ntfyPriority = 4
+                feed.ntfyTopic = "digests"
+                feed.pushoverEnabled = true
+                feed.pushoverPriority = 5
+                feed.appriseServiceURLs = "telpush://user:token@host"
+                try await feed.save(on: connection)
+
+                let stored = try await feeds.fetch(id: feedID)
+                #expect(stored?.webhookURL == "https://hooks.example.com/hook")
+                #expect(stored?.ntfyEnabled == true)
+                #expect(stored?.ntfyPriority == 4)
+                #expect(stored?.ntfyTopic == "digests")
+                #expect(stored?.pushoverEnabled == true)
+                #expect(stored?.pushoverPriority == 5)
+                #expect(stored?.appriseServiceURLs == "telpush://user:token@host")
             }
         }
     }

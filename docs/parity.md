@@ -913,6 +913,24 @@ three.
 two password fields, and the integration names are stored as given, without the lowercase the
 account name gets. The password itself is stored on neither side: the reference's form field feeds
 the derivation, and the column that once held it is dropped by `migrations.go:413`.
+- With `--provider` the form becomes one run per provider — webhook, ntfy, apprise, pushover or
+telegram — and what is ported is what the handler does with the values: the flags, and the webhook
+rule read as the reference reads it (its lines 64-74, after the form is merged into the row: an
+enabled submission with no url turns the flag off and clears the secret, an enabled submission with a
+url generates the secret when none is stored, an already-set secret is kept, and a disabled
+submission clears the url and the secret). The run reads one provider's fields and writes the whole
+row, so the other providers' values stay as the row holds them; the reference's handler writes every
+field its form posts, and the form echoes the stored values, so that rule is the port's own. The
+prompts are the port's own: they follow the provider's columns in schema order, a blank keeps what the row holds, the dash clears the text field
+(the nullable topic id to null), a flag reads `yes`/`no`/`y`/`n`/`true`/`false`/`1`/`0` in any case
+where the reference's checkbox posts `1` or nothing, an unknown provider ends the run before any
+prompt, the secret is never a prompt because the reference generates it, and the run prints, on the
+webhook, the secret it stored and then the provider it saved. The ntfy api token, the ntfy password,
+the Pushover token and the Telegram bot token are read as secure input; the reference's form shows
+them as plain text fields, so that is the port's own choice. An unparsable flag or topic id ends the
+run before anything is written, where the reference reads an unparsable topic id as `0`
+(`optionalInt64Field` ignores the parse error) and saves. The pins are
+`IntegrationProviderSettingsTests`.
 - The reference reads each duplicate check and then derives that pair's value, in the order its form
 fields are handled; this port reads both checks before deriving anything, which cannot change the
 outcome because a hit writes nothing.
@@ -928,7 +946,7 @@ difference is what the control pin shows.
 
 | Case | Reference | Rivulet | Impact |
 | --- | --- | --- | --- |
-| Where the values live | a separate `integrations` table keyed by `user_id`, with an `*_enabled` flag per integration | the credential columns of `users`, and no flag: a credential is present or it is not | The flag is not ported, so the reference's branch that clears a pair when its flag is off has nothing to pin here |
+| Where the values live | one `integrations` table keyed by `user_id`, created with the user, holds everything — the two credential pairs included — with an `*_enabled` flag per integration | the credential pairs stay in the `users` columns, with no flag: a credential is present or it is not; the five provider settings read and write a ported `integrations` table with the reference's flags, created on the first write, so an account with no row answers the column defaults | The row's creation time is the port's own, pinned by `IntegrationRepositoryTests`; the credential path still has no flag, and the reference's branch that clears a pair when its form flag is off has nothing to pin there, while the provider path ports the flag and the webhook rule that reads it |
 | A blank name field | writes what was submitted, so a blank field clears the stored name | keeps what the row already holds, because a command line reads blank as "not given" | A blank name behaves differently: the duplicate check sees the kept name here where upstream's guard would skip an empty field, and the value derived from the pair is the digest of the kept name rather than of an empty part. The pins read the keep rule, and the difference is stated in the command comment |
 | Whitespace around a read | the form writes what the request submitted, untrimmed | the console read trims the line before the value is used | A read with spaces around it behaves differently here; the pins read the trim |
 | Unique index | none on `fever_username`, `googlereader_username` or `fever_token` | `fever_token` carries `UNIQUE` from stage 0's schema | Two accounts with the same token are refused here and accepted upstream; the rule is the schema, so no patch can reach it and it is not pinned |
@@ -1170,6 +1188,17 @@ command applies and the storage rule it reads, not the shape of the command line
 `FeedCommandTests`, `FeedManagementReadsTests` and `FeedValidationTests`, and for the listings
 `ListingCommandTests` with the two reads pinned by `CategoryRepositoryTests` and
 `UserRepositoryTests`.
+
+`rivulet feed-notifications` is the port's own command too: the reference stores the per-feed
+notification values on the feeds table but reaches them only through its web form, so there is no
+command there to match. What is ported is the meaning of the stored values — the feed's own value
+wins over the account's settings, and the empty text field is the value that means the account's
+apply, which is why the word `default` clears the stored value rather than storing the word; the two
+switch flags and the priorities are the per-feed flags the form posts. The words `lowest` and `low`
+store the negative Pushover priorities because ConsoleKit reads a negative number on the command line
+as an option, and no word is read for `--ntfy-priority`, whose reference values are never negative.
+The name, the flags, and the line the command prints are the port's own. The pins are
+`FeedNotificationsCommandTests`.
 
 **Known differences.**
 
@@ -1519,8 +1548,9 @@ what a run showed or what the reference's code declares.
 - The feed document: the reference writes the 41 fields `model.Feed` declares for the row it read, in
 the order the struct declares them, plus the two attributes its query builder fills from other tables —
 the category and the icon. This port writes the same 43 keys in the same order: the fields its schema has
-columns for come from the row, and the settings it has no columns for carry the reference's zero values,
-so a value a user changed in the reference's web UI has no counterpart here. `checked_at` is the last
+columns for come from the row — the seven notification values among them, set by
+`rivulet feed-notifications` — and the settings it has no columns for carry the reference's zero
+values, so a value a user changed in the reference's web UI has no counterpart here. `checked_at` is the last
 check time the row holds (`fetched_at`) and `next_check_at` the scheduled check, each falling back to
 the creation time, which is the reference's column default `now()` at creation. The category is written
 by the id the feed row carries, and its `user_id` is the feed's user, as the reference's builder sets it
@@ -1612,10 +1642,12 @@ present and the value parses, so a value the parse fails on applies nothing rath
 This port's form for that is `RestV1Query.optionalBoolean`, which is kept apart from
 `boolean(..., default:)` for exactly this reason, and the pin reads the difference over a socket.
 
-- `has_integrations`: the reference's rule reads the twenty-four flags of the `integrations` table. This
-port has no such table and no save integration — the credential pairs live on the account row — so
-the answer is false for every account, including one that carries a credential pair. The pin reads
-the answer the port gives; the reference's side of the rule has nothing to pin here.
+- `has_integrations`: the reference's rule reads twenty-four flags of the `integrations` table, among
+them `webhook_enabled` and `apprise_enabled` (not the ntfy, Pushover or Telegram flags). This port has
+the table for the five provider settings but no save integration yet — the credential pairs live on
+the account row — so the route answers false for every account, including one that carries a
+credential pair, where the reference answers true for an account whose webhook or Apprise flag is on.
+The pin reads the answer the port gives; reading the two flags comes with the providers that send.
 
 - The toggle path answers 500 for a statement that updated nothing on both sides, but with different
 words: the reference writes its builder's server-error shape with the storage error, this port
