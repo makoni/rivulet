@@ -56,6 +56,11 @@ public struct Config: Sendable, Equatable {
     /// The media proxy values (`MEDIA_PROXY_*`), as the reference reads them through `config.Opts`.
     public let mediaProxy: MediaProxyOptions
 
+    /// Whether the notification integrations may reach private and loopback addresses
+    /// (`INTEGRATION_ALLOW_PRIVATE_NETWORKS`), as the reference reads it through `config.Opts`.
+    /// It is off by default, and the integration client blocks private targets unless it is on.
+    public let integrationAllowPrivateNetworks: Bool
+
     /// Creates a configuration value.
     public init(
         listenAddress: ListenAddress,
@@ -68,7 +73,8 @@ public struct Config: Sendable, Equatable {
         scheduler: SchedulerOptions = SchedulerOptions.defaults,
         cleanup: CleanupOptions = CleanupOptions.defaults,
         nextCheck: NextCheckPolicy = NextCheckPolicy(),
-        mediaProxy: MediaProxyOptions = MediaProxyOptions.defaults
+        mediaProxy: MediaProxyOptions = MediaProxyOptions.defaults,
+        integrationAllowPrivateNetworks: Bool = false
     ) {
         self.listenAddress = listenAddress
         self.baseURL = baseURL
@@ -81,6 +87,7 @@ public struct Config: Sendable, Equatable {
         self.cleanup = cleanup
         self.nextCheck = nextCheck
         self.mediaProxy = mediaProxy
+        self.integrationAllowPrivateNetworks = integrationAllowPrivateNetworks
     }
 
     /// Loads the configuration from an environment dictionary.
@@ -118,7 +125,12 @@ public struct Config: Sendable, Equatable {
             scheduler: try parseSchedulerOptions(environment: environment),
             cleanup: try parseCleanupOptions(environment: environment),
             nextCheck: try parseNextCheckPolicy(environment: environment),
-            mediaProxy: try parseMediaProxyOptions(environment: environment)
+            mediaProxy: try parseMediaProxyOptions(environment: environment),
+            integrationAllowPrivateNetworks: try parseBoolean(
+                variable: "INTEGRATION_ALLOW_PRIVATE_NETWORKS",
+                value: environment["INTEGRATION_ALLOW_PRIVATE_NETWORKS"],
+                fallback: false
+            )
         )
     }
 

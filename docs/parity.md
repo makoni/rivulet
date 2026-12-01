@@ -1622,3 +1622,18 @@ words: the reference writes its builder's server-error shape with the storage er
 writes its own storage wording, `entry #2 does not exist`. The order between the status write and
 the starred write is not observable, because both write different columns of the same rows, so it is
 stated in the suite header rather than pinned.
+
+## Integration HTTP client (stage 9)
+
+The integration client is the port's fetcher, so the address rule is the fetcher's: any non-public
+answer refuses the host, where the reference's dialer for this client picks the first public answer
+out of a lookup and dials that — the same difference the fetcher section records in
+`docs/reference-notes.md`.
+
+- The user agent is `Rivulet/<version>`; the reference writes `Miniflux/<version>` on this path.
+- The body cap applies. The reference has none for this client, so a large answer from a
+  notification endpoint is refused here where it is read there.
+- Redirects follow Go's method and body rule (`redirectBehavior`) and its sensitive-header rule
+  (`shouldCopyHeaderOnRedirect`, with the strip kept for the rest of the chain), except that
+  `Referer` is not set on a redirect: the port sends the headers the request was given and adds no
+  header of its own on a hop.
