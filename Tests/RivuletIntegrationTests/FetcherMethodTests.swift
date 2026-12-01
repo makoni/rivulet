@@ -110,6 +110,35 @@ import RivuletCore
         }
     }
 
+    @Test func theBodyHeadersGoWithTheBodyAndStayWithAKeptBody() async throws {
+        try await FetchTestSupport.withServer(behaviors: [
+            "/b303": StubFeedServer.Behavior(status: 303, headers: ["Location": "/after303"]),
+            "/b307": StubFeedServer.Behavior(status: 307, headers: ["Location": "/after307"]),
+            "/after303": StubFeedServer.Behavior(body: Data("final".utf8)),
+            "/after307": StubFeedServer.Behavior(body: Data("final".utf8)),
+        ]) { server in
+            try await FetchTestSupport.withFetcher(options: FetchTestSupport.options()) { fetcher in
+                // Go's copier strips `Content-Type`, `Content-Encoding`, `Content-Language` and
+                // `Content-Location` on the hop that drops the body (`stripBodyHeaders`), so the GET a
+                // 303 turns a POST into carries no content type; a 307 keeps the body and the header.
+                for (path, keepsBody) in [("b303", false), ("b307", true)] {
+                    let request = FetchRequest(url: server.url("/\(path)"),
+                        headers: ["Content-Type": "application/json", "Content-Language": "en",
+                            "X-Keep": "kept"],
+                        method: .POST, body: requestBody)
+                    _ = try await fetcher.fetch(request)
+
+                    let target = keepsBody ? "/after307" : "/after303"
+                    let sent = try sent(server, for: target)
+                    #expect((sent.headers["Content-Type"] != nil) == keepsBody, "Content-Type at \(target)")
+                    #expect((sent.headers["Content-Language"] != nil) == keepsBody,
+                        "Content-Language at \(target)")
+                    #expect(sent.headers["X-Keep"] == "kept", "a header outside the body set at \(target)")
+                }
+            }
+        }
+    }
+
     @Test func theSensitiveHeaderReachesARedirectTargetOnTheSameHost() async throws {
         try await FetchTestSupport.withServer(behaviors: [
             "/start": StubFeedServer.Behavior(status: 302, headers: ["Location": "/target"]),

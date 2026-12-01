@@ -17,14 +17,34 @@ extension Fetcher {
         }
     }
 
-    /// Go's `shouldCopyHeaderOnRedirect` (`net/http/client.go`): the sensitive headers may be copied
-    /// only to the same host or to a subdomain of the original host, hosts compared lowercased with
-    /// the ports ignored. Internal so the rule can be pinned.
+    /// Go's `shouldCopyHeaderOnRedirect` and `isDomainOrSubdomain` (`net/http/client.go`): the
+    /// sensitive headers may be copied only to the same host or to a subdomain of the original host,
+    /// hosts compared lowercased with the ports ignored. A next host with a `:` or a `%` is an IPv6
+    /// address, never a subdomain, so its zone text cannot pass the suffix check
+    /// (`::1%.www.example.com` is not under `www.example.com`). Go also compares IDN hosts in their
+    /// punycode form, which this does not (`docs/parity.md`). Internal so the rule can be pinned.
     static func shouldCopySensitiveHeaders(originalHost: String?, nextHost: String?) -> Bool {
         guard let originalHost, let nextHost else {
             return false
         }
-        return nextHost == originalHost || nextHost.hasSuffix(".\(originalHost)")
+        if nextHost == originalHost {
+            return true
+        }
+        if nextHost.contains(":") || nextHost.contains("%") {
+            return false
+        }
+        return nextHost.hasSuffix(".\(originalHost)")
+    }
+
+    /// The names Go's headers copier strips on the hop that drops the body (`stripBodyHeaders` in
+    /// `net/http/client.go`), compared case-insensitively. Internal so the rule can be pinned.
+    static func isBodyHeader(_ name: String) -> Bool {
+        switch name.lowercased() {
+        case "content-encoding", "content-language", "content-location", "content-type":
+            return true
+        default:
+            return false
+        }
     }
 
     /// The names Go's headers copier strips when the host changes (`sensitiveHeaders` in

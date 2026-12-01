@@ -108,7 +108,7 @@ public actor Fetcher {
 
             // The next hop is built as Go's `Client.do` builds it: `redirectBehavior` decides the
             // method and the body, and the copier keeps the headers except the sensitive ones once
-            // a hop leaves the original host or its subdomains. Go also sets `Referer` on a
+            // a hop leaves the original host or its subdomains, and the body ones once the body goes. Go also sets `Referer` on a
             // redirect; this port does not, recorded in `docs/parity.md`.
             let nextHost = target.absoluteURL.host?.lowercased()
             if !sensitiveHeadersDropped
@@ -117,11 +117,15 @@ public actor Fetcher {
             }
 
             let nextMethodAndBody = Self.redirectBehavior(status: response.status, method: hop.method)
+            // Go strips the body headers on the hop that drops the body; the body never comes back
+            // once dropped, so the headers stripped here stay stripped for the rest of the chain.
+            let stripsBodyHeaders = !nextMethodAndBody.keepsBody
             hop = FetchRequest(
                 url: target.absoluteURL,
-                headers: sensitiveHeadersDropped
-                    ? hop.headers.filter { name, _ in !Self.isSensitiveHeader(name) }
-                    : hop.headers,
+                headers: hop.headers.filter { name, _ in
+                    !(sensitiveHeadersDropped && Self.isSensitiveHeader(name))
+                        && !(stripsBodyHeaders && Self.isBodyHeader(name))
+                },
                 proxyURL: request.proxyURL,
                 followsRedirects: request.followsRedirects,
                 method: nextMethodAndBody.method,

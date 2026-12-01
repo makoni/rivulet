@@ -78,8 +78,8 @@ public actor IntegrationHTTPClient {
         self.fetcher = Fetcher(options: FetcherOptions(
             timeout: Self.timeout,
             userAgent: Self.userAgent,
-            // The reference sends no `Accept` on this path, so the option carries an empty value and
-            // the request is built without the header at all rather than with an empty one.
+            // `send` builds the headers itself, so the agent and accept options are not read on this
+            // path; the reference sends no `Accept` here, and `send` adds none.
             acceptHeader: "",
             maxBodySize: FetcherOptions.defaultMaxBodySize,
             maxRedirects: 10,
@@ -107,8 +107,9 @@ public actor IntegrationHTTPClient {
         }
 
         // `Do` adds the builder's headers and then sets `User-Agent`, so the agent is the last word
-        // on that name; the other names are what the caller set.
-        var headers = request.headers
+        // on that name whatever case the caller spelled it in, as Go canonicalizes a name before
+        // `Header.Set`; the other names are what the caller set.
+        var headers = request.headers.filter { $0.key.lowercased() != "user-agent" }
         headers["User-Agent"] = Self.userAgent
 
         return try await fetcher.fetch(FetchRequest(

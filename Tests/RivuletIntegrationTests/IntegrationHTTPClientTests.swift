@@ -14,8 +14,8 @@ import RivuletCore
 /// writes `User-Agent` before the caller's headers, or that skips it, fails; no `Accept` is sent,
 /// which a client that adds the fetcher's default accept header fails; `withJSONBody` sets the
 /// content type as `WithJSONBody` does, which a version that only sets the body fails; the private
-/// rule is read from the flag rather than from the fetcher's, which a client that passes
-/// `allowPrivateNetworks` through unchanged fails; and the response comes back as the fetcher's,
+/// rule follows the flag the client is given, which a client that ignored it or hard-wired either
+/// value fails on one of the pair; and the response comes back as the fetcher's,
 /// which a client that reports only the status fails. What they cannot fail on: the timeout value,
 /// which is read as the constant the task names and pinned as data, since a stub cannot show a
 /// request cut by it without sleeping.
@@ -68,6 +68,25 @@ import RivuletCore
                 // The reference sends no `Accept` on this path, so an empty accept header must not
                 // reach the wire as an empty header.
                 #expect(sent.headers["Accept"] == nil)
+            }
+        }
+    }
+
+    @Test func theUserAgentWinsWhateverCaseTheCallerSpellsTheName() async throws {
+        try await FetchTestSupport.withServer(behaviors: [
+            "/hook": StubFeedServer.Behavior(body: Data("ok".utf8)),
+        ]) { server in
+            try await withClient(allowPrivateNetworks: true) { client in
+                // Go canonicalizes a header name before `Header.Set`, so a caller's `user-agent` is the
+                // same name as the client's `User-Agent` and only the client's value is sent.
+                let request = IntegrationRequest(url: server.url("/hook").absoluteString, method: .POST,
+                    headers: ["user-agent": "caller/1"])
+                _ = try await client.send(request)
+
+                let sent = try #require(server.received(for: "/hook").first)
+                let agents = sent.headers.filter { $0.key.lowercased() == "user-agent" }
+                #expect(agents.count == 1, "one user agent on the wire: \(agents)")
+                #expect(agents.values.first == "Rivulet/\(RivuletCore.version)")
             }
         }
     }
@@ -137,7 +156,7 @@ import RivuletCore
         }
     }
 
-    @Test func anInvalidURLIsRefusedBeforeAnythingConnects() async throws {
+    @Test func anInvalidURLIsRefusedWithTheFetchersError() async throws {
         try await withClient(allowPrivateNetworks: false) { client in
             do {
                 _ = try await client.send(IntegrationRequest(url: "http://[bad"))

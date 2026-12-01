@@ -1633,7 +1633,11 @@ out of a lookup and dials that — the same difference the fetcher section recor
 - The user agent is `Rivulet/<version>`; the reference writes `Miniflux/<version>` on this path.
 - The body cap applies. The reference has none for this client, so a large answer from a
   notification endpoint is refused here where it is read there.
-- Redirects follow Go's method and body rule (`redirectBehavior`) and its sensitive-header rule
-  (`shouldCopyHeaderOnRedirect`, with the strip kept for the rest of the chain), except that
-  `Referer` is not set on a redirect: the port sends the headers the request was given and adds no
-  header of its own on a hop.
+- Redirects follow Go's method and body rule (`redirectBehavior`), its sensitive-header rule
+  (`shouldCopyHeaderOnRedirect` and `isDomainOrSubdomain`, the IPv6 guard included, with the strip
+  kept for the rest of the chain) and its body-header rule (`stripBodyHeaders`), with two
+  differences: `Referer` is not set on a hop, because the port adds no header of its own there; and
+  hosts are compared in the spelling Foundation's `URL.host` gives, where Go compares IDN hosts in
+  punycode form and refuses to copy for a host it cannot convert.
+- A caller's `User-Agent` in any case is replaced by the client's, as Go canonicalizes the name
+  before `Header.Set`.
