@@ -1,8 +1,10 @@
 // The five providers, against the stub server. Each file pins the request the provider sends: the
 // method and the path, the exact body bytes for an input whose titles carry `<`, `&` and `"`, so the
-// HTML escaping and the key order are read, the headers, the optional keys present and absent, the
-// failure for status 400 with its exact message, and the guard that sends nothing when a setting is
-// missing. The goldens are Go's own output for the same input, produced from the reference's structs.
+// HTML escaping and the key order are read, the headers, the optional keys present and absent, and
+// the failures the reference reports — the status check where it has one (Telegram reads the answer's
+// `ok` instead) and the settings guard where it has one (ntfy and Telegram have none). Each file's own
+// header lists what its pins read. The goldens are Go's own output for the same input, produced from
+// the reference's structs.
 
 import Foundation
 import Testing
@@ -19,7 +21,8 @@ import Crypto
 /// last in the save-entry document, which the new-entries order fails; the three headers, which a
 /// missing header or a header named without the reference's `X-Miniflux-` prefix fails; the signature,
 /// which an uppercase hex or a key swapped with the body fails; the no-entries rule, which a client
-/// that sends an empty document fails; the guard, which a client that sends before checking fails on
+/// that sends an empty document fails, and its place before the url guard, which a client that checked
+/// the url first fails; the guard, which a client that sends before checking fails on
 /// the "nothing was sent" read; and the two failure messages, which a message without the provider's
 /// prefix or with a different wording fails. What these pins cannot fail on: the encoding-failure
 /// branch, which cannot arise for a document this type can build.
@@ -112,6 +115,15 @@ import Crypto
                     .sendNewEntries(feed: feed, entries: [], using: client)
                 #expect(server.received(for: "/hook").isEmpty, "the reference returns before it builds")
             }
+        }
+    }
+
+    /// The reference answers for no entries before the url guard, so no entries with no url is not
+    /// the guard's failure.
+    @Test func noEntriesAnswerBeforeTheURLGuard() async throws {
+        try await IntegrationTestSupport.withClient { client in
+            try await WebhookClient(url: "", secret: "s3cret")
+                .sendNewEntries(feed: feed, entries: [], using: client)
         }
     }
 

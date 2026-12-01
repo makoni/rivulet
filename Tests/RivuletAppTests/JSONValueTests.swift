@@ -8,8 +8,8 @@ import Testing
 /// with no spaces, which a pretty-printing write fails on; the key order, which a write that sorted
 /// the keys fails on — the document below is one where the two orders differ; the solidus written
 /// as it is, which the standard Swift encoder escapes; the three HTML-sensitive characters and the
-/// two line separators, which a write that left them as they are fails on; the three control
-/// characters with their short forms, against the `\u00XX` form every other character below U+0020
+/// two line separators, which a write that left them as they are fails on; the five control
+/// characters with their short forms (`\b`, `\f`, `\n`, `\r`, `\t`), against the `\u00XX` form every other character below U+0020
 /// gets; a valid replacement character written as it is; and the empty array written as `[]`, which
 /// is what an empty slice gives rather than the `null` an unset one gives.
 ///
@@ -49,10 +49,10 @@ import Testing
             "the reference's output for the same string")
     }
 
-    @Test func theThreeControlCharactersHaveTheirShortForms() {
-        #expect(JSONValue.string("tab\t nl\n cr\r \u{0b} \u{01}").written() ==
-            "\"tab\\t nl\\n cr\\r \\u000b \\u0001\"",
-            "the three short forms against the escaped form the rest below U+0020 gets")
+    @Test func theFiveControlCharactersHaveTheirShortForms() {
+        #expect(JSONValue.string("tab\t nl\n cr\r bs\u{08} ff\u{0c} \u{0b} \u{01}").written() ==
+            "\"tab\\t nl\\n cr\\r bs\\b ff\\f \\u000b \\u0001\"",
+            "the five short forms against the escaped form the rest below U+0020 gets")
     }
 
     @Test func theLineSeparatorsAreEscaped() throws {

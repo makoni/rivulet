@@ -8,14 +8,15 @@ import Testing
 /// endpoint joined with `/bot<token>/sendMessage`, so a client that left the token or the method out
 /// fails on the path read, and a base path that is kept with one slash before the token, which a client
 /// that appended the elements to an endpoint ending in a slash fails; the body bytes for an input whose
-/// titles carry `<`, `&` and `"`, which a write that sorted the struct's keys fails on because `text` would move after `parse_mode`; the
-/// text itself, which is the reference's `%q` over the entry url — the quotes around the href are
+/// titles carry `<`, `&` and `"`, which a write that sorted the struct's keys fails on because `text`
+/// would move after `parse_mode`; the text itself, which is the reference's `%q` over the entry url — the quotes around the href are
 /// `GoQuote`'s, so a builder that wrote the url bare fails; the three `omitempty` classes, each pinned
 /// present and absent: the topic on both sides (nil and zero both drop the key, which a write that only
 /// checked nil fails on), the parse mode, and the reply markup when buttons are disabled; a button whose
 /// url is empty, which is the case that keeps `url` out of the button; the two plain booleans, which are
 /// written whatever they are, so a write that treated them as `omitempty` fails; the `ok` branches, where
-/// a false answer names the description and the error code; the decode failure, whose message is the
+/// a false answer names the description and the error code; a `null` body, which is the zero answer
+/// and not a decode failure, and a top-level array, which is the type error; the decode failure, whose message is the
 /// reference's phrase with the reader's error after it; and the transport wrap. What these pins cannot
 /// fail on: the encoding branch, which cannot arise for a document this type can build. The row holds only
 /// the article button: the reference's Miniflux button needs a web UI this port does not have, and the
@@ -143,6 +144,17 @@ import Testing
                         "telegram: unable to send message: bot was blocked by the user (error code is 403)")
                 }
             }
+        }
+    }
+
+    /// `Decode` of `null` into the reference's struct succeeds and leaves every field at its zero value,
+    /// so the answer is a false `ok` with an empty description and code 0 — not a decode failure. A
+    /// top-level value of another type is the decode failure, as the reference's `UnmarshalTypeError`.
+    @Test func aNullBodyIsTheZeroAnswerAndAnArrayIsTheDecodeFailure() throws {
+        #expect(try TelegramClient.answer(from: Self.json("null")) == TelegramAnswer())
+        #expect(throws: JSONError.unmarshalTypeError(value: "array",
+            target: "telegrambot.MessageResponse")) {
+            try TelegramClient.answer(from: Self.json("[]"))
         }
     }
 

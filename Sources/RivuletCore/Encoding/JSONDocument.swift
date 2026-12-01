@@ -8,10 +8,10 @@ import Foundation
 /// This is `json.Marshal`, not `JSONEncoder`: the reference writes the compact form with no spaces,
 /// keeps the object's keys in the order the document declares them, and does not escape a solidus —
 /// which is where Swift's own encoder differs. The escape classes are the reference's: the quote
-/// and the backslash, the three control characters that have a short form, every other character
-/// below U+0020, the three HTML-sensitive ones, and the two line separators. `JSONValueTests` pins
-/// each class against the reference's output, and the key order with an input where an alphabetical
-/// write would differ.
+/// and the backslash, the five control characters that have a short form (`\b`, `\f`, `\n`, `\r`,
+/// `\t`), every other character below U+0020, the three HTML-sensitive ones, and the two line
+/// separators. `JSONValueTests` pins each class against the reference's output, and the key order
+/// with an input where an alphabetical write would differ.
 ///
 /// This is the writer. The reader's tree of the same name (`JSONValue`) is the parsed document, so
 /// the two do not share a name; `RivuletApp` keeps `JSONValue` as a name for this type.
@@ -55,8 +55,8 @@ public enum JSONDocument: Sendable {
         }
     }
 
-    /// `encoder.encodeString`: the quote, the backslash, the three control characters written with
-    /// their short forms, every other character below U+0020 as `\u00XX`, the three HTML-sensitive
+    /// `appendString`: the quote, the backslash, the five control characters written with their
+    /// short forms, every other character below U+0020 as `\u00XX`, the three HTML-sensitive
     /// characters and the two line separators as `\uXXXX` with lowercase digits, and everything
     /// else as it is. A Swift `String` always holds valid UTF-8, so the reference's case of an
     /// invalid byte becoming `\ufffd` cannot arise here; a valid U+FFFD is written as it is, which
@@ -67,6 +67,8 @@ public enum JSONDocument: Sendable {
             switch scalar {
             case "\"": written += "\\\""
             case "\\": written += "\\\\"
+            case "\u{08}": written += "\\b"
+            case "\u{0C}": written += "\\f"
             case "\t": written += "\\t"
             case "\n": written += "\\n"
             case "\r": written += "\\r"

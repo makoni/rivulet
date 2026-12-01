@@ -23,6 +23,7 @@ enum JSONError: Error, Equatable, Sendable {
     /// `UnmarshalTypeError`: the value the machine read is not the type the field it is assigned
     /// to is. This is the field read's failure rather than the machine's, so it names the
     /// value word Go uses for the literal and the type Go names for the target. The byte offset
-    /// the reference keeps is not modelled, because nothing in the port reads the message.
+    /// the reference keeps is not modelled; the one message that carries this case is the Telegram
+    /// decode failure, which `docs/parity.md` records.
     case unmarshalTypeError(value: String, target: String)
 }

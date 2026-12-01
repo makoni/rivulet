@@ -84,7 +84,8 @@ public struct NotificationEnclosure: Sendable, Equatable {
 ///
 /// The three times are seconds, as the entry rows hold them. The port has no columns for the
 /// reference's `comments_url`, `share_code` or tags, so the providers write those as the empty string
-/// and the empty list, which is what the reference writes for an entry whose fields are unset.
+/// and the empty list — the empty list because the reference's entries are built by `model.NewEntry`,
+/// which makes the tag and enclosure slices empty rather than nil.
 public struct NotificationEntry: Sendable, Equatable {
     /// The entry row's id.
     public var id: Int

@@ -8,8 +8,9 @@ import Testing
 /// the client was given rather than to `url/topic`, which a builder that appends the topic to the path
 /// fails on — the path read is the pin for that rule; the body bytes, which a write that sorted the
 /// keys or escaped nothing fails; the three `omitempty` classes, each pinned present and absent; the
-/// bearer name, the basic name, and the basic winning over the bearer when both are set, which a client
-/// that wrote the basic first fails; the stop at the first failure, which a loop that kept going fails
+/// bearer name, the basic name, the basic written only when both of its halves are set, which a client
+/// that wrote it for either half fails, and the basic winning over the bearer when both are set, which a
+/// client that wrote the basic first fails; the stop at the first failure, which a loop that kept going fails
 /// on the request count; the status message; and the default url, which an empty url that stayed empty
 /// fails. What these pins cannot fail on: the internal-links rule, which is not ported because this port
 /// has no web UI to point the click at, as `docs/parity.md` records.
@@ -90,6 +91,15 @@ import Testing
                 #expect(sent.headers["Authorization"] == "Basic dXNyOnBhc3M=")
             }
         }
+    }
+
+    /// `SetBasicAuth` runs only when both halves are set, so a user name or a password alone leaves the
+    /// bearer token, or nothing, as the header.
+    @Test func oneHalfOfTheBasicPairIsNotSent() {
+        #expect(NtfyClient.authHeaders(apiToken: "", username: "usr", password: "") == [:])
+        #expect(NtfyClient.authHeaders(apiToken: "", username: "", password: "pass") == [:])
+        #expect(NtfyClient.authHeaders(apiToken: "tok123", username: "usr", password: "")
+            == ["Authorization": "Bearer tok123"])
     }
 
     @Test func basicWinsWhenBothCredentialsAreSet() async throws {

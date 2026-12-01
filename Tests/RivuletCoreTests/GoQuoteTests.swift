@@ -8,7 +8,8 @@ import RivuletCore
 /// `strconv.Quote` — the Go string literal `%q` writes.
 ///
 /// What these pins can fail on, each checked by patching the rule and reverting: the short forms for
-/// the seven runes that have them; the quote and the backslash; `\x` plus two lowercase hex digits
+/// the seven runes that have them; the quote, read by an extra row because Go's table has none, and
+/// the backslash; `\x` plus two lowercase hex digits
 /// for the runes below the space and for the delete; `\u` plus four lowercase hex digits for a rune
 /// below U+10000 and `\U` plus eight for one above it; the printable runes written as they are, which
 /// a write that escaped everything fails, and the non-printable ones, which a write that escaped
@@ -37,10 +38,12 @@ import RivuletCore
         }
     }
 
-    /// Rows beyond Go's table, with the output `strconv.Quote` gives for them: the punctuation and mark
+    /// Rows beyond Go's table, with the output `strconv.Quote` gives for them: the double quote, which
+    /// Go's table has no row for although it is printable and still escaped; the punctuation and mark
     /// categories Go's table does not reach — the initial and final quotes (Pi, Pf) and a spacing mark
     /// (Mc) are printable — and the format characters (Cf) and an unassigned rune, which are not.
     @Test func everyPrintableCategoryIsWrittenAsItIsAndTheFormatRunesAreEscaped() {
+        #expect(GoQuote.quote("say \"hi\"") == "\"say \\\"hi\\\"\"")
         #expect(GoQuote.quote("\u{00AB}a\u{00BB}") == "\"\u{00AB}a\u{00BB}\"")
         #expect(GoQuote.quote("\u{201C}x\u{201D}") == "\"\u{201C}x\u{201D}\"")
         #expect(GoQuote.quote("\u{0915}\u{0903}") == "\"\u{0915}\u{0903}\"")

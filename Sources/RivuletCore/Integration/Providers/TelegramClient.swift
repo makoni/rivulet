@@ -134,15 +134,25 @@ public struct TelegramClient: Sendable {
         return JSONDocument.object(pairs).written()
     }
 
-    /// `json.NewDecoder(response.Body).Decode(&messageResponse)` for the three fields the answer reads.
+    /// `json.NewDecoder(response.Body).Decode(&messageResponse)` for the three fields the answer reads. A
+    /// `null` document is the zero answer and any other non-object the type error, as for the struct.
     /// The field read is `JSONFieldRead`'s rule: `null` leaves a field as it started, a value of the wrong
     /// type is `UnmarshalTypeError` — which is what the decode failure reports — and a key written twice
     /// keeps the last assignment the field's type accepts. `result` is not read because the caller returns
     /// the message and the provider does not use it.
     static func answer(from body: Data) throws -> TelegramAnswer {
-        guard case .object(let members) = try JSONReader.read(body) else { throw JSONError.unexpectedEnd }
-
         var answer = TelegramAnswer()
+        let document = try JSONReader.read(body)
+        let members: [JSONMember]
+        switch document {
+        case .object(let read): members = read
+        // `literalStore` ignores `null` for a struct, so the decode succeeds with every field at zero.
+        case .null: return answer
+        default:
+            throw JSONError.unmarshalTypeError(value: Self.word(document),
+                target: "telegrambot.MessageResponse")
+        }
+
         for member in members {
             switch member.key {
             case "ok":

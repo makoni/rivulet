@@ -35,7 +35,7 @@ public struct IntegrationRequest: Sendable, Equatable {
     ///
     /// Ported from Miniflux `internal/http/client/client.go` (`WithJSONBody`, Apache-2.0); adapted
     /// for Swift. The reference marshals its payload with this as `WithJSON`, and a provider that
-    /// needs the encoded bytes for another purpose — the Pushover signature in the reference — passes
+    /// needs the encoded bytes for another purpose — the webhook signature in the reference — passes
     /// them here, so the body is what the caller was given and only the content type is added.
     public func withJSONBody(_ body: Data) -> IntegrationRequest {
         var copy = self

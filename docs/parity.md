@@ -392,7 +392,7 @@ so they are kept because the tree is built from them.
 | Case | Reference | Rivulet | Impact |
 | --- | --- | --- | --- |
 | The path that reads the document | `Decode` — the path the reference's JSON adapter takes — reads one value and breaks at the first `scanEnd`, so nothing after the top-level value is examined; `Unmarshal`, which validates the whole document with `checkValid` first, does examine it and reports the failure at the first byte after the value | the `Decode` path: for a container the byte that closes it is the last byte read, because `readValue` tests `scanEnd` against an invented space, and for a scalar the byte that ends the literal is read, because it is what decides whether the literal had ended, but `stateEndTop` reports `scanEnd` for whatever it is, so the machine stops there | `1garbage`, `1 2` and `{"a":1}garbage` read here without a failure. `Unmarshal` reports invalid character 'g' after top-level value ` for `1garbage ` and the same for the other two, and `Decode reports no syntax error at all for them |
-| An empty document | `Decode` reports `io.EOF` when nothing was read and `io.ErrUnexpectedEOF` when a value is left open; `checkValid` reports both as `unexpected end of JSON input` | one failure, `unexpectedEnd`, for the two | Only the error identity separates them in the reference, and nothing in the port reads the message |
+| An empty document | `Decode` reports `io.EOF` when nothing was read and `io.ErrUnexpectedEOF` when a value is left open; `checkValid` reports both as `unexpected end of JSON input` | one failure, `unexpectedEnd`, for the two | Only the error identity separates them in the reference; the one message the port carries is the Telegram decode failure, recorded in "Notification providers (stage 9)" |
 | Input that ends where a state still needs a byte | `readValue` uses the invented space only to decide whether to break, so it reports `io.ErrUnexpectedEOF` there, while `checkValid` reports that space as invalid in the state's context — `invalid character ' ' in numeric literal` for `{"a":-` | the end of input, `unexpectedEnd`, which is what `readValue` reports; the context the state names is not kept | None on the `Decode` path; a reader that validated the whole document would name the state |
 | Invalid UTF-8 inside a string | `unquoteBytes` coerces the bytes to well-formed UTF-8, one U+FFFD per byte that is not a valid encoding, because `utf8.DecodeRune` reports one byte at a time and rejects an overlong form, an encoding of a surrogate and a form above U+10FFFF | the same checks, written out rather than left to Swift's UTF-8 decoder, so the one-byte-at-a-time rule is the reader's own | None; Swift's decoder answers the same for the cases pinned, so the difference is which code keeps the rule |
 | The order an object keeps | `map[string]any` keeps no order and one value per key, so a repeated key is folded and the value it holds is the last assignment | the tree keeps the members as the document wrote them, so a repeated key stays two members; the last-wins rule is pinned in `JSONFieldReadTests` | Order is what the field read walks, which the reference could not pin |
@@ -424,7 +424,7 @@ the table has.
 | Case | Reference | Rivulet | Impact |
 | --- | --- | --- | --- |
 | The name a field matches | `foldName` also accepts a case-insensitive name, as the reader section records | not ported: the walk matches the name as the document wrote it | `{"Title": "x"}` matches `title` in the reference and not here; pinned by `JSONFieldReadTests.nameMatchIsExact` |
-| `UnmarshalTypeError` | keeps the value word, the type and the byte offset, and the message is built from them: `json: cannot unmarshal number into Go value of type string` | the two words are the case's values — the kind the literal is, and Go's rendering of the field type (`json.JSONFeed`, `json.JSONAuthor`, `json.JSONHub`, `[]json.JSONItem`, `[]json.JSONAttachment`, `[]string`, `int64`, `int`, `bool`, `string`) — and the offset is not modelled | None, because nothing in the port reads the message; the pins name the two words |
+| `UnmarshalTypeError` | keeps the value word, the type and the byte offset, and the message is built from them: `json: cannot unmarshal number into Go value of type string` | the two words are the case's values — the kind the literal is, and Go's rendering of the field type (`json.JSONFeed`, `json.JSONAuthor`, `json.JSONHub`, `[]json.JSONItem`, `[]json.JSONAttachment`, `[]string`, `int64`, `int`, `bool`, `string`) — and the offset is not modelled | None for the adapter, whose pins name the two words; the Telegram decode failure carries the case as the port names it, recorded in "Notification providers (stage 9)" |
 
 ## Parser fixture corpus (stage 3)
 
@@ -965,7 +965,8 @@ spaces, the object keys in the order the document declares them, and the solidus
 Swift's own encoder is compact too, but its key order is the dictionary's, which is not the order
 the document declares them in, and it escapes the solidus and leaves the three HTML-sensitive
 characters as they are, so the port writes the document with Go's escape classes: the quote and the
-backslash, the three control characters with their short forms, every other character below U+0020
+backslash, the five control characters with their short forms (`\b`, `\f`, `\n`, `\r`, `\t`), every
+other character below U+0020
 as `\u00XX`, the three HTML-sensitive characters and the two line separators as `\uXXXX` with
 lowercase digits. `JSONValueTests` pins each class against the reference's output at the toolchain
 `go.mod` pins, and the key order with a document where the two orders differ.
@@ -1685,8 +1686,8 @@ of them; what follows is what the providers themselves do differently from the r
 
 - The document writer keeps the order the document declares, which is the reference's struct order for
   four providers. Apprise is the exception: the reference marshals a `map[string]any`, and Go sorts a
-  map's keys, so the port sorts that one document — `body`, `title`, `urls` — and keeps the declared
-  order everywhere else.
+  map's keys, so the port declares that one document's keys in sorted order — `body`, `title`, `urls` —
+  and keeps the struct order everywhere else.
 - `GoQuote` ports `strconv.Quote`, so the quotes around the value, the short forms, and the `\xNN`,
   `\uXXXX` and `\UXXXXXXXX` classes are the reference's. The only difference left is the table: Swift's
   Unicode tables may be newer than the reference's generated `IsPrint` table, so a rune assigned after
@@ -1716,6 +1717,16 @@ of them; what follows is what the providers themselves do differently from the r
 - Pushover reads the status line through NIO's `HTTPResponseStatus`, whose reason phrases match Go's
   canonical `http.StatusText` table for the codes these providers see; a custom reason phrase the server
   sends is what Go keeps in `resp.Status` and what this port replaces with the canonical phrase.
+- The Pushover error body and the Telegram answer are read for the fields the providers use — `errors`,
+  and `ok`, `error_code` and `description` — where the reference's `Decode` type-checks every field
+  its struct declares. A body whose other fields carry the wrong type (`{"errors":["a"],"status":"1"}`,
+  `{"ok":true,"result":"x"}`) fails the reference's decode — the Pushover message falls back to the
+  status line and the Telegram send reports the decode failure — and is read here. A `null` body is
+  the zero answer on both sides.
+- The Telegram decode failure carries the reader's error as this port names it, such as
+  `unexpectedEnd` for an empty body or `unmarshalTypeError(value: "string", target: "bool")`, after the
+  reference's phrase, where the reference carries Go's message (`EOF`, `json: cannot unmarshal string
+  into Go struct field MessageResponse.ok of type bool`).
 - The reference's `unable to create request` phrase cannot arise here: `http.NewRequest` fails on an
   endpoint it cannot read, which this port reports through the fetcher's own error, so the transport
   failure is the only shape a provider can report before the status check.
