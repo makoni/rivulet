@@ -71,24 +71,24 @@ Each item is one issue. The order below is the suggested order of work.
   the star rule and the batch rule are pinned there too, and `RetentionTests` pins the global rule the
   override does not replace). The command is the port's own too: `rivulet retention <url>` with
   `--read-days` and `--unread-days`, a number of days, `never` or `default` (`FeedRetentionCommandTests`).
-
-## Features that can be finished and tested locally
-
-1. Issue 104 — Google Reader shared entries (`share_code`) and tags beyond star.
+- Issue 104 — nothing to port: Miniflux 2.3.3's Google Reader API ignores `broadcast` and `like`
+  and refuses a label on an item, which `GoogleReaderTagsTests` already pins, and its share codes
+  belong to the web UI, which Rivulet does not have (`docs/parity.md`, "Shared entries and the tags
+  beyond star").
 
 ## Features whose final check needs an outside service
 
 The behaviour is tested against stub servers; a round trip with the real service is a manual check.
 
-2. Issue 107 — five integration providers.
-3. Issue 108 — OIDC authentication.
-4. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
+1. Issue 107 — five integration providers.
+2. Issue 108 — OIDC authentication.
+3. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
    the commands.
 
 ## Release
 
-5. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
+4. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
    which runs an integration and waits for issue 107 (see stage 10).
-6. Issue 111 — versioned migrations, starting with the first release.
-7. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-8. Issue 130 — the release checklist: the manual client, build and deployment checks.
+5. Issue 111 — versioned migrations, starting with the first release.
+6. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+7. Issue 130 — the release checklist: the manual client, build and deployment checks.
