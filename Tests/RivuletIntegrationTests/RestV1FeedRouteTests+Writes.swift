@@ -17,6 +17,7 @@ extension RestV1FeedRouteTests {
                 try await insertKey(connection, userID: alice, token: token)
                 _ = try await FeedRepository(connection).create(userID: alice, categoryID: 1,
                     url: "https://example.com/kept")
+                try await setFeedDocumentFields(connection, id: 1)
             }
 
             let response = try await request(app, base, method: .PUT, path: "/v1/feeds/1",
@@ -38,6 +39,7 @@ extension RestV1FeedRouteTests {
                     url: "https://example.com/kept")
                 try await setFeedTitle(connection, id: 1, title: "Kept", errorCount: 5,
                     errorMessage: "boom")
+                try await setFeedDocumentFields(connection, id: 1)
             }
 
             let response = try await request(app, base, method: .PUT, path: "/v1/feeds/1",

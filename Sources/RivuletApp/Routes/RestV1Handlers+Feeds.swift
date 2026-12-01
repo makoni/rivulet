@@ -16,16 +16,19 @@ import Vapor
 /// written there.
 extension RestV1Handlers {
     /// `getFeedsHandler`: the read answers the order the reference's query builder sorts by, which is
-    /// the parsing-error count descending with the lowercased title as the tiebreaker.
+    /// the parsing-error count descending with the lowercased title as the tiebreaker. The two values
+    /// the reference's builder joins onto each row, the category and the icon external id, are read
+    /// once for the answer on the same checkout rather than for each row.
     func feeds(request: Request, userID: Int) async throws -> Response {
         let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
 
         let documents: [JSONValue]
         do {
             documents = try await storage.withConnection { connection in
-                try await FeedRepository(connection)
+                let feeds = try await FeedRepository(connection)
                     .listSortedByErrorCountThenTitle(userID: userID)
-                    .map { RestV1Shape.feedDocument($0) }
+                let context = try await RestV1FeedContext.read(connection, userID: userID)
+                return feeds.map { RestV1Shape.feedDocument($0, context: context) }
             }
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),
@@ -34,7 +37,9 @@ extension RestV1Handlers {
         return RestV1Response.response(status: .ok, document: .array(documents), headers: headers)
     }
 
-    /// `getFeedHandler`: the segment is read before anything is read against the storage layer.
+    /// `getFeedHandler`: the segment is read before anything is read against the storage layer. The
+    /// row is read before the context, both on the same checkout, and the document is built after the
+    /// guard for a row that is not there.
     func feed(request: Request, userID: Int) async throws -> Response {
         let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
 
@@ -43,20 +48,22 @@ extension RestV1Handlers {
             return answer(status: .badRequest, message: "invalid feed ID", headers: headers)
         }
 
-        let feed: Feed?
+        let document: JSONValue?
         do {
-            feed = try await storage.withConnection { connection in
-                try await FeedRepository(connection).fetch(userID: userID, id: feedID)
+            document = try await storage.withConnection { connection in
+                let feed = try await FeedRepository(connection).fetch(userID: userID, id: feedID)
+                guard let feed else { return nil }
+                return RestV1Shape.feedDocument(feed,
+                    context: try await RestV1FeedContext.read(connection, userID: userID))
             }
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),
                 headers: headers)
         }
-        guard let feed else {
+        guard let document else {
             return answer(status: .notFound, message: "resource not found", headers: headers)
         }
-        return RestV1Response.response(status: .ok, document: RestV1Shape.feedDocument(feed),
-            headers: headers)
+        return RestV1Response.response(status: .ok, document: document, headers: headers)
     }
 
     /// `createFeedHandler`: the body is read, then the category fallback runs for a zero category, then
@@ -224,16 +231,18 @@ extension RestV1Handlers {
     }
 
     /// Writes the row and builds the answer document. The reference reads the row again after the write
-    /// and answers that read, so the document is built from the row as it is after the write.
+    /// and answers that read, so the document is built from the row as it is after the write, with the
+    /// context read after it on the same checkout.
     private func updateFeedDocument(feed: Feed, feedID: Int, userID: Int) async throws -> JSONValue {
         try await storage.withConnection { connection in
             let repository = FeedRepository(connection)
             try await repository.save(feed: feed)
             let written = try await repository.fetch(userID: userID, id: feedID)
+            let context = try await RestV1FeedContext.read(connection, userID: userID)
             guard let written else {
-                return RestV1Shape.feedDocument(feed)
+                return RestV1Shape.feedDocument(feed, context: context)
             }
-            return RestV1Shape.feedDocument(written)
+            return RestV1Shape.feedDocument(written, context: context)
         }
     }
 

@@ -1,5 +1,6 @@
 // Ported from Miniflux internal/api/entry_handlers.go (Apache-2.0); adapted for Swift/SQLite.
 
+import FluentKit
 import RivuletCore
 import Vapor
 
@@ -45,6 +46,12 @@ extension RestV1Handlers {
 
     /// `getEntryHandler` through `getEntryFromBuilder`: the segment is read before anything is read
     /// against the storage layer, and the read answers the 404 shape for a row it does not find.
+    ///
+    /// The reference's builder reads the row with the joined feed fields and fetches the entry's
+    /// enclosures in one more query, and the handler then rewrites the content and the enclosure urls
+    /// through the media proxy before the document is built. The same reads run here on one checked-out
+    /// connection: the row, its enclosures, the account's feeds for the nested feed, and the feed
+    /// context.
     func entry(request: Request, userID: Int) async throws -> Response {
         let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
 
@@ -54,21 +61,29 @@ extension RestV1Handlers {
         }
 
         let query = EntryQuery(userID: userID, entryIDs: [entryID])
-        let rows: [Entry]
+        let document: JSONValue?
         do {
-            rows = try await storage.withConnection { connection in
-                try await EntryRepository(connection).list(query)
+            document = try await storage.withConnection { connection -> JSONValue? in
+                let entries = EntryRepository(connection)
+                guard let row = try await entries.list(query).first else { return nil }
+                let rowID = try row.requireID()
+                let enclosures = try await entries.fetchEnclosures(entryIDs: [rowID])
+                let feeds = try await entryFeeds(connection, userID: userID)
+                let context = try await RestV1FeedContext.read(connection, userID: userID)
+                let nestedFeed = feeds[row.feedID].map {
+                    RestV1Shape.entryFeedDocument($0, userID: row.userID, context: context)
+                } ?? .null
+                return RestV1Shape.entryDocument(row, content: mediaProxy.rewriteDocument(row.content),
+                    enclosures: proxify(enclosures[rowID] ?? []), feed: nestedFeed)
             }
         } catch {
             return answer(status: .internalServerError, message: String(describing: error), headers: headers)
         }
 
-        guard let row = rows.first else {
+        guard let document else {
             return answer(status: .notFound, message: "resource not found", headers: headers)
         }
-        return RestV1Response.response(status: .ok,
-            document: RestV1Shape.entryDocument(row, content: mediaProxy.rewriteDocument(row.content)),
-            headers: headers)
+        return RestV1Response.response(status: .ok, document: document, headers: headers)
     }
 
     /// `setEntryStatusAndStarredHandler`: the body is read before the rule block, and the block's rules
@@ -165,10 +180,11 @@ extension RestV1Handlers {
                 userID: userID, feedID: feedID, categoryID: categoryID)
 
             let page = try await findEntriesPage(built)
-            return RestV1Response.response(status: .ok,
-                document: RestV1Shape.entriesPageDocument(total: page.total, entries: page.rows,
-                    content: { mediaProxy.rewriteDocument($0.content) }),
-                headers: headers)
+            let document = RestV1Shape.entriesPageDocument(total: page.total, entries: page.rows,
+                content: { mediaProxy.rewriteDocument($0.content) },
+                enclosures: page.enclosures.mapValues(proxify),
+                feeds: page.feeds, context: page.context)
+            return RestV1Response.response(status: .ok, document: document, headers: headers)
         } catch {
             return answer(status: .internalServerError, message: String(describing: error),
                 headers: headers)
@@ -260,13 +276,46 @@ extension RestV1Handlers {
         return entryQuery
     }
 
-    /// The listing and the count, in the reference's order.
-    private func findEntriesPage(_ query: EntryQuery) async throws -> (total: Int, rows: [Entry]) {
+    /// What the listing reads for one answer, in the reference's order: the page, then the count
+    /// without the page, then the enclosures for the ids the page answered — which the reference's
+    /// builder fetches in one query (`EnclosuresByEntryIDs`) — then the account's feeds for the nested
+    /// feed, and the feed context the pairs read.
+    private struct FindEntriesPage {
+        let total: Int
+        let rows: [Entry]
+        let enclosures: [Int: [Enclosure]]
+        let feeds: [Int: Feed]
+        let context: RestV1FeedContext
+    }
+
+    /// The listing, the count, the enclosures, the feeds and the context, on one checked-out
+    /// connection.
+    private func findEntriesPage(_ query: EntryQuery) async throws -> FindEntriesPage {
         // Bound as a constant before the read, because the read runs in concurrently-executing code.
         try await storage.withConnection { connection in
             let entries = EntryRepository(connection)
             let rows = try await entries.list(query)
-            return (try await entries.count(query), rows)
+            let total = try await entries.count(query)
+            let enclosures = try await entries.fetchEnclosures(entryIDs: rows.compactMap(\.id))
+            let feeds = try await entryFeeds(connection, userID: query.userID)
+            let context = try await RestV1FeedContext.read(connection, userID: query.userID)
+            return FindEntriesPage(total: total, rows: rows, enclosures: enclosures,
+                feeds: feeds, context: context)
+        }
+    }
+
+    /// The account's feeds, keyed by row id, for the entry documents' nested feed.
+    private func entryFeeds(_ connection: any Database, userID: Int) async throws -> [Int: Feed] {
+        Dictionary(uniqueKeysWithValues: try await FeedRepository(connection).list(userID: userID)
+            .map { (try $0.requireID(), $0) })
+    }
+
+    /// `ProxifyEnclosureURL`: the reference points every attachment url at the media proxy next to the
+    /// content rewrite, so the document writer receives the urls as the proxy answers them.
+    private func proxify(_ enclosures: [Enclosure]) -> [Enclosure] {
+        enclosures.map { enclosure in
+            enclosure.url = mediaProxy.enclosureURL(enclosure.url, mimeType: enclosure.mimeType)
+            return enclosure
         }
     }
 }

@@ -56,6 +56,7 @@ extension RestV1CategoryRouteTests {
                 let other = try await seedCategory(connection, userID: alice, title: "Other")
                 let newsFeed = try await seedFeed(connection, userID: alice, categoryID: news,
                     url: "https://example.com/news")
+                try await setFeedCreatedAt(connection, id: newsFeed)
                 let otherFeed = try await seedFeed(connection, userID: alice, categoryID: other,
                     url: "https://example.com/other")
                 try await seedEntry(connection, userID: alice, feedID: newsFeed, hash: "h-news",
@@ -260,10 +261,45 @@ extension RestV1CategoryRouteTests {
     // MARK: - Rows and requests
 
     /// The entry document as the listing writes it for a row the fixture seeded with nothing but the
-    /// status, the hash and the fixed times.
+    /// status, the hash and the fixed times: the whole `model.Entry` document in the order the
+    /// reference's struct declares them, the three times as `goTime` strings for the fixed seconds,
+    /// the reading time as the estimate for the empty stored content, and the nested feed as
+    /// `entryFeedDocument` writes it for the feed row the fixture seeded, whose `checked_at` is the
+    /// fixed creation time `setFeedCreatedAt` puts on it.
     private func entryDocument(id: Int, feedID: Int, hash: String) -> String {
         "{\"id\":\(id),\"user_id\":1,\"feed_id\":\(feedID),\"status\":\"unread\",\"hash\":\"\(hash)\","
-        + "\"title\":\"\",\"url\":\"\",\"published_at\":1000000000,\"created_at\":1000000000,"
-        + "\"changed_at\":1000000000,\"content\":\"\",\"author\":\"\",\"starred\":false}"
+        + "\"title\":\"\",\"url\":\"\",\"comments_url\":\"\",\"language\":\"\","
+        + "\"published_at\":\"2001-09-09T01:46:40Z\",\"created_at\":\"2001-09-09T01:46:40Z\","
+        + "\"changed_at\":\"2001-09-09T01:46:40Z\",\"content\":\"\",\"author\":\"\",\"share_code\":\"\","
+        + "\"starred\":false,\"reading_time\":0,\"enclosures\":[],"
+        + "\"feed\":\(nestedEntryFeed(feedID: feedID)),\"tags\":[]}"
+    }
+
+    /// The nested feed for this suite's feed row: the category `News` the fixture seeded, no icon row,
+    /// and the reference's zero values for the fields the entry builder does not read.
+    private func nestedEntryFeed(feedID: Int) -> String {
+        "{\"id\":\(feedID),\"user_id\":1,\"feed_url\":\"https://example.com/news\",\"site_url\":\"\","
+        + "\"title\":\"\",\"description\":\"\",\"language\":\"\",\"checked_at\":\"2001-09-09T01:46:40Z\","
+        + "\"next_check_at\":\"0001-01-01T00:00:00Z\",\"etag_header\":\"\",\"last_modified_header\":\"\","
+        + "\"parsing_error_message\":\"\",\"parsing_error_count\":0,\"scraper_rules\":\"\","
+        + "\"rewrite_rules\":\"\",\"blocklist_rules\":\"\",\"keeplist_rules\":\"\","
+        + "\"block_filter_entry_rules\":\"\",\"keep_filter_entry_rules\":\"\",\"urlrewrite_rules\":\"\","
+        + "\"user_agent\":\"\",\"cookie\":\"\",\"username\":\"\",\"password\":\"\",\"disabled\":false,"
+        + "\"no_media_player\":false,\"ignore_http_cache\":false,\"allow_self_signed_certificates\":false,"
+        + "\"fetch_via_proxy\":false,\"hide_globally\":false,\"disable_http2\":false,"
+        + "\"pushover_enabled\":false,\"ntfy_enabled\":false,\"crawler\":false,"
+        + "\"ignore_entry_updates\":false,\"apprise_service_urls\":\"\",\"webhook_url\":\"\","
+        + "\"ntfy_priority\":0,\"ntfy_topic\":\"\",\"pushover_priority\":0,\"proxy_url\":\"\","
+        + "\"category\":{\"id\":2,\"title\":\"News\",\"user_id\":1,\"hide_globally\":false},"
+        + "\"icon\":{\"feed_id\":\(feedID),\"icon_id\":0,\"external_icon_id\":\"\"}}"
+    }
+
+    /// The create path stamps `created_at` with the clock it runs at, which a pin cannot name, so the
+    /// pin that reads an entry document puts a fixed time on the feed row; the document writes it as
+    /// `checked_at`.
+    private func setFeedCreatedAt(_ connection: any Database, id: Int) async throws {
+        try await RawSQL.sql(on: connection).raw("""
+            UPDATE feeds SET created_at = \(bind: 1_000_000_000) WHERE id = \(bind: id)
+            """).run()
     }
 }

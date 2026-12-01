@@ -1450,13 +1450,31 @@ request path, which this port has no piece for, so a new row is written with not
 `docs/reference-notes.md`; what follows is where the port reads it differently, and each line is
 what a run showed or what the reference's code declares.
 
+- The feed document: the reference writes the 41 fields `model.Feed` declares for the row it read, in
+the order the struct declares them, plus the two attributes its query builder fills from other tables —
+the category and the icon. This port writes the same 43 keys in the same order: the fields its schema has
+columns for come from the row, and the settings it has no columns for carry the reference's zero values,
+so a value a user changed in the reference's web UI has no counterpart here. `checked_at` is the last
+check time the row holds (`fetched_at`) and `next_check_at` the scheduled check, each falling back to
+the creation time, which is the reference's column default `now()` at creation. The category is written
+by the id the feed row carries, and its `user_id` is the feed's user, as the reference's builder sets it
+from the feed row rather than from the category row. The reference's join to the category table has
+no account condition, so a `category_id` naming another account's row would answer that row's title
+there; this port reads only the account's categories and answers the empty title and `false`, a state
+the writes of neither side produce. The icon is the reference's zero pair (`0` and the
+empty string) when the feed has no icon row or that row has no external id. The two clock keys are
+written in UTC, where the reference writes the user's zone: its builder converts both through
+`timezone.Convert`, and this port has no user zone to convert with. `RestV1ShapeTests` pins the field
+set and its order, and `RestV1FeedRouteTests` pins the answer over a socket.
+
 - The account document: the reference writes the 31 fields its model struct declares for the row it
 read, one of the 32 being `Password`, which carries the tag `json:"-"` so that it is not written
-there either. This port writes the three its schema has columns for — `id`, `username`, `is_admin` —
-in the order the struct declares them, which is what the shape pin reads as the bytes the writer
-answers.
-
-- The other 28 fields are not written, because the schema has no columns for them.
+there either. This port writes the same 31, in the order the struct declares them: `id`, `username`
+and `is_admin` come from the row, and the settings the schema has no columns for carry the
+reference's column defaults, so a value a user changed in the reference's web UI has no counterpart
+here. `last_login_at` is the time of the request, which is what the reference answers because its
+auth middleware stamps the login (`SetLastLogin`) before the handler reads the row, written in UTC
+where the reference writes the database session's zone.
 
 - The answer for a path this port registers no route for, which is where the first walk on the phone
 ended: the reference runs its auth chain before its mux, so an unauthenticated request for such a
@@ -1493,13 +1511,28 @@ this port's `EntrySort.Field` has: `published_at` and `id`. The reference answer
 `order=title` and orders the listing by its `title` column; this port answers 400 for the same
 input, which is what the pin reads, and the reference's side has nothing to pin here.
 
-- The entry document: the reference's struct declares 20 fields and this port writes the 13 its
-schema has columns for, in the order the struct declares them. The key the reference names
-`changed_at` carries the value this port's `updated_at` column holds. The content goes through the
-media proxy rewrite before the document is built, as the reference's handler rewrites it; the tags and
-the enclosures its builder adds (`WithTags`, `WithEnclosures`) are read from tables this port does not
-have. The reference's builder also applies a `globally_visible` query
-parameter, which this handler does not read and which has no column here.
+- The entry document writes the 20 fields `model.Entry` declares, in the order its struct declares
+them, so a client that reads every field can decode it — Capy Reader's `minifluxclient` model is the
+one pinned here. The three times are `goTime` strings, which is what `encoding/json` writes for a
+`time.Time` in the default `UTC` timezone, where the reference's struct declares them as `time.Time`
+and this port stores them as whole seconds. `reading_time` is `ReadingTime.estimate` for the content as
+the row stores it, computed when the document is written: the reference stores the column when it
+stores or updates an entry (`updateEntryReadingTime`, and the REST update handler) with the same
+estimate for an ordinary entry, but it stores a podcast item's `itunes:duration` in minutes, and the
+watch time it fetches for YouTube, Nebula, Odysee and Bilibili links, which this port does not read.
+The three fields this port has no columns for — `comments_url`, `language`, `share_code` — answer the
+empty string, and `tags` the empty list the reference's `NewEntry` makes for every row. `enclosures` is
+read from the table this port has: `user_id` inside each element is the entry's user, which is the
+value the reference's `enclosures.user_id` column holds, since it writes the column from the entry; and
+`media_progression` is always zero, because this port has no column for the playback position the
+reference stores. The urls go through the media proxy next to the content rewrite, as the reference's
+handler does. The nested `feed` is the feed document for the row the entry's `feed_id` names, with the
+reference's zero value for every field the entry builder does not read — `next_check_at` is the zero
+`time.Time`, which `encoding/json` writes as `0001-01-01T00:00:00Z`. The shape writes `null` for an
+entry whose feed row the read does not have; no request reaches that state, because the schema
+deletes a feed's entries with it, where the reference's `INNER JOIN feeds` leaves such an entry out
+of the answer. The reference's builder also applies a `globally_visible` query parameter, which this
+handler does not read and which has no column here.
 
 - The filter block (`configureFilters`) reads ten names there and one here. The handler reads only
 `starred`, the one name the consumer sends, so the other nine — `before_entry_id`, `after_entry_id`,

@@ -23,11 +23,13 @@ import Testing
 /// read answers one row per feed, so an icon two feeds point at appears twice and a read that went
 /// through the icon table alone fails that pin, and the order that read answers is the icon row
 /// then the feed row, which a patch that ordered by the feeds fails on — the pins write the rows so
-/// the two orders part; the `data` field is the stored content type, a semicolon and the standard
-/// base64 with its padding, which a patch that dropped the padding or used the url-safe alphabet
-/// fails on; and the orphan pass deletes only icons no feed points at, so a patch that deletes the
-/// row it just wrote, or one that keeps an icon another feed still points at, fails the pins that
-/// name those; and the count the pass returns is the number of rows it deleted.
+/// the two orders part; the external-ids read answers one entry per icon row this account's feeds
+/// point at, so a patch that took the account condition out of its join, or that read the icon table
+/// without the join, fails that pin; the `data` field is the stored content type, a semicolon and
+/// the standard base64 with its padding, which a patch that dropped the padding or used the
+/// url-safe alphabet fails on; and the orphan pass deletes only icons no feed points at, so a patch
+/// that deletes the row it just wrote, or one that keeps an icon another feed still points at, fails
+/// the pins that name those; and the count the pass returns is the number of rows it deleted.
 ///
 /// What they cannot fail on: the randomness of `external_id`, which the pins read only as the shape
 /// Go's `GenerateRandomStringHex(20)` produces; the single transaction the reference wraps the
@@ -315,6 +317,54 @@ import Testing
                 let plus = try await IconRepository(connection).insert(hash: "hash-b",
                     mimeType: "image/gif", content: Data([0x47, 0x49, 0x46, 0x00, 0xF8, 0x00, 0xF8]))
                 #expect(plus.dataURL() == "image/gif;base64,R0lGAPgA+A==", "the standard alphabet")
+            }
+        }
+    }
+
+    @Test func theExternalIDsReadAnswersOnlyTheIconsTheFeedsOfThisAccountPointAt() async throws {
+        // The light read the REST v1 feed document needs: the external id keyed by the icon id, for
+        // every icon a feed of this account points at, read without the icon content. The input has a
+        // row for each account and a feed of this account with no icon, so a patch that took the
+        // account condition out of the join answered the other account's row here, and a patch that
+        // read the icon table without the join answered the stored-but-unused row too.
+        try await withMigratedStorage { _, storage in
+            try await storage.withConnection { connection in
+                let alice = try await seedUser(connection)
+                let aliceCategory = try await seedCategory(connection, userID: alice, title: "News")
+                let firstFeed = try await seedFeed(connection, userID: alice, categoryID: aliceCategory,
+                    url: "https://example.org/a")
+                let secondFeed = try await seedFeed(connection, userID: alice, categoryID: aliceCategory,
+                    url: "https://example.org/b")
+                // A feed with no icon row, which the join answers nothing for.
+                _ = try await seedFeed(connection, userID: alice, categoryID: aliceCategory,
+                    url: "https://example.org/c")
+
+                let icons = IconRepository(connection)
+                let first = try await icons.insert(hash: "hash-a", mimeType: "image/png",
+                    content: Data([1]))
+                let second = try await icons.insert(hash: "hash-b", mimeType: "image/png",
+                    content: Data([2]))
+                let bobIcon = try await icons.insert(hash: "hash-c", mimeType: "image/png",
+                    content: Data([3]))
+                let firstIcon = try #require(first.id)
+                let secondIcon = try #require(second.id)
+                let bobIconID = try #require(bobIcon.id)
+                try await icons.link(feedID: firstFeed, iconID: firstIcon)
+                try await icons.link(feedID: secondFeed, iconID: secondIcon)
+
+                let bob = try await seedUser(connection, username: "bob")
+                let bobCategory = try await seedCategory(connection, userID: bob, title: "News")
+                let bobFeed = try await seedFeed(connection, userID: bob, categoryID: bobCategory,
+                    url: "https://example.org/d")
+                try await icons.link(feedID: bobFeed, iconID: bobIconID)
+
+                let answer = try await icons.externalIDs(userID: alice)
+                #expect(answer.keys.sorted() == [firstIcon, secondIcon],
+                    "exactly the two ids this account's feeds point at")
+                #expect(answer[firstIcon] == first.externalID,
+                    "the external id of each, as the row holds it")
+                #expect(answer[secondIcon] == second.externalID)
+                #expect(answer[bobIconID] == nil, "the stored row another account's feed uses")
             }
         }
     }

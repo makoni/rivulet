@@ -70,9 +70,9 @@ import Vapor
             let response = try await request(app, base, method: .GET, path: "/v1/categories")
             #expect(response.status == .ok, "the registered path answers the read, not the router")
             #expect(try body(of: response) ==
-                "[{\"id\":1,\"user_id\":1,\"title\":\"All\",\"hide_globally\":false},"
-                + "{\"id\":3,\"user_id\":1,\"title\":\"Amy\",\"hide_globally\":false},"
-                + "{\"id\":2,\"user_id\":1,\"title\":\"Zeta\",\"hide_globally\":false}]",
+                "[{\"id\":1,\"title\":\"All\",\"user_id\":1,\"hide_globally\":false},"
+                + "{\"id\":3,\"title\":\"Amy\",\"user_id\":1,\"hide_globally\":false},"
+                + "{\"id\":2,\"title\":\"Zeta\",\"user_id\":1,\"hide_globally\":false}]",
                 "the title order, and no counts for this half")
         }
     }
@@ -101,9 +101,9 @@ import Vapor
             let response = try await request(app, base, method: .GET,
                 path: "/v1/categories?counts=true")
             #expect(try body(of: response) ==
-                "[{\"id\":2,\"user_id\":1,\"title\":\"Zeta\",\"hide_globally\":false,"
+                "[{\"id\":2,\"title\":\"Zeta\",\"user_id\":1,\"hide_globally\":false,"
                 + "\"feed_count\":1,\"total_unread\":1},"
-                + "{\"id\":1,\"user_id\":1,\"title\":\"All\",\"hide_globally\":false,"
+                + "{\"id\":1,\"title\":\"All\",\"user_id\":1,\"hide_globally\":false,"
                 + "\"feed_count\":1,\"total_unread\":0}]",
                 "the unread count first, then the title, with the counts written, a zero included")
         }
@@ -123,12 +123,12 @@ import Vapor
             let notABoolean = try await request(app, base, method: .GET,
                 path: "/v1/categories?counts=maybe")
             #expect(try body(of: notABoolean) ==
-                "[{\"id\":1,\"user_id\":1,\"title\":\"All\",\"hide_globally\":false}]",
+                "[{\"id\":1,\"title\":\"All\",\"user_id\":1,\"hide_globally\":false}]",
                 "a value the read cannot answer as true is the default")
 
             let on = try await request(app, base, method: .GET, path: "/v1/categories?counts=1")
             #expect(try body(of: on) ==
-                "[{\"id\":1,\"user_id\":1,\"title\":\"All\",\"hide_globally\":false,"
+                "[{\"id\":1,\"title\":\"All\",\"user_id\":1,\"hide_globally\":false,"
                 + "\"feed_count\":0,\"total_unread\":0}]",
                 "the value the read answers as true reaches the counts half")
         }
@@ -147,7 +147,7 @@ import Vapor
 
             let response = try await request(app, base, method: .GET, path: "/v1/categories?counts=true")
             #expect(try body(of: response) ==
-                "[{\"id\":1,\"user_id\":1,\"title\":\"All\",\"hide_globally\":false,"
+                "[{\"id\":1,\"title\":\"All\",\"user_id\":1,\"hide_globally\":false,"
                 + "\"feed_count\":0,\"total_unread\":0}]",
                 "the account the read is given, not every row")
         }
@@ -200,7 +200,7 @@ import Vapor
                 body: "{\"title\":\"News\",\"hide_globally\":true}")
             #expect(response.status == .created, "the status the create path writes")
             #expect(try body(of: response) ==
-                "{\"id\":2,\"user_id\":1,\"title\":\"News\",\"hide_globally\":true}",
+                "{\"id\":2,\"title\":\"News\",\"user_id\":1,\"hide_globally\":true}",
                 "the document for the row the write made")
         }
     }
@@ -290,7 +290,7 @@ import Vapor
                 body: "{\"title\":\"Renamed\"}")
             #expect(response.status == .created, "the status the update path writes")
             #expect(try body(of: response) ==
-                "{\"id\":1,\"user_id\":1,\"title\":\"Renamed\",\"hide_globally\":true}",
+                "{\"id\":1,\"title\":\"Renamed\",\"user_id\":1,\"hide_globally\":true}",
                 "the field the request carried, and the one it did not left as the row had it")
         }
     }
