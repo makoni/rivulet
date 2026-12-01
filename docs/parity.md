@@ -1458,7 +1458,10 @@ so a value a user changed in the reference's web UI has no counterpart here. `ch
 check time the row holds (`fetched_at`) and `next_check_at` the scheduled check, each falling back to
 the creation time, which is the reference's column default `now()` at creation. The category is written
 by the id the feed row carries, and its `user_id` is the feed's user, as the reference's builder sets it
-from the feed row rather than from the category row; the icon is the reference's zero pair (`0` and the
+from the feed row rather than from the category row. The reference's join to the category table has
+no account condition, so a `category_id` naming another account's row would answer that row's title
+there; this port reads only the account's categories and answers the empty title and `false`, a state
+the writes of neither side produce. The icon is the reference's zero pair (`0` and the
 empty string) when the feed has no icon row or that row has no external id. The two clock keys are
 written in UTC, where the reference writes the user's zone: its builder converts both through
 `timezone.Convert`, and this port has no user zone to convert with. `RestV1ShapeTests` pins the field
@@ -1513,17 +1516,23 @@ them, so a client that reads every field can decode it — Capy Reader's `minifl
 one pinned here. The three times are `goTime` strings, which is what `encoding/json` writes for a
 `time.Time` in the default `UTC` timezone, where the reference's struct declares them as `time.Time`
 and this port stores them as whole seconds. `reading_time` is `ReadingTime.estimate` for the content as
-the row stores it, which is what the reference stores when it stores an entry. The three fields this
-port has no columns for — `comments_url`, `language`, `share_code` — answer the empty string, and
-`tags` the empty list the reference's `NewEntry` makes for every row. `enclosures` is read from the
-table this port has: `user_id` inside each element is the entry's user, as the reference sets it from
-the entry because the enclosure table has no user column, and `media_progression` is the zero a stored
-row reads as; the urls go through the media proxy next to the content rewrite, as the reference's
+the row stores it, computed when the document is written: the reference stores the column when it
+stores or updates an entry (`updateEntryReadingTime`, and the REST update handler) with the same
+estimate for an ordinary entry, but it stores a podcast item's `itunes:duration` in minutes, and the
+watch time it fetches for YouTube, Nebula, Odysee and Bilibili links, which this port does not read.
+The three fields this port has no columns for — `comments_url`, `language`, `share_code` — answer the
+empty string, and `tags` the empty list the reference's `NewEntry` makes for every row. `enclosures` is
+read from the table this port has: `user_id` inside each element is the entry's user, which is the
+value the reference's `enclosures.user_id` column holds, since it writes the column from the entry; and
+`media_progression` is always zero, because this port has no column for the playback position the
+reference stores. The urls go through the media proxy next to the content rewrite, as the reference's
 handler does. The nested `feed` is the feed document for the row the entry's `feed_id` names, with the
 reference's zero value for every field the entry builder does not read — `next_check_at` is the zero
-`time.Time`, which `encoding/json` writes as `0001-01-01T00:00:00Z` — and `null` when no row answers
-that id. The reference's builder also applies a `globally_visible` query parameter, which this handler
-does not read and which has no column here.
+`time.Time`, which `encoding/json` writes as `0001-01-01T00:00:00Z`. The shape writes `null` for an
+entry whose feed row the read does not have; no request reaches that state, because the schema
+deletes a feed's entries with it, where the reference's `INNER JOIN feeds` leaves such an entry out
+of the answer. The reference's builder also applies a `globally_visible` query parameter, which this
+handler does not read and which has no column here.
 
 - The filter block (`configureFilters`) reads ten names there and one here. The handler reads only
 `starred`, the one name the consumer sends, so the other nine — `before_entry_id`, `after_entry_id`,

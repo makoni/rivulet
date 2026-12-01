@@ -207,13 +207,13 @@ enum RestV1Shape {
     /// column holds. `content` is the value the caller passes, which is the row's content after the
     /// media proxy rewrite, as the reference's handler rewrites it before the document is built,
     /// while `reading_time` is the estimate for the stored content, which is what the reference
-    /// stores when it stores the entry and so answers the same value for content that has not
-    /// changed. `comments_url`, `language` and `share_code` are the empty string, and `tags` is the
-    /// empty array, because this port's schema has no columns for them; `media_progression` inside an
-    /// enclosure is the zero the reference reads for a stored row. `enclosures` is the documents for
-    /// the rows the caller read, with the urls already pointed at the media proxy as the reference's
-    /// handler does, and `feed` is the nested document the caller built, or the reference's `null`
-    /// when the read found no row for the entry's `feed_id`.
+    /// stores for an ordinary entry when it stores or updates it (`docs/parity.md` records the
+    /// podcast and video durations it stores instead). `comments_url`, `language` and `share_code`
+    /// are the empty string, and `tags` is the empty array, because this port's schema has no
+    /// columns for them. `enclosures` is the documents for the rows the caller read, with the urls
+    /// already pointed at the media proxy as the reference's handler does, and `feed` is the nested
+    /// document the caller built, or `null` when the read found no row for the entry's `feed_id`, a
+    /// state no request reaches because the schema deletes a feed's entries with it.
     static func entryDocument(_ entry: Entry, content: String, enclosures: [Enclosure],
         feed: JSONValue) -> JSONValue {
         .object([(key: "id", value: .integer(entry.id ?? 0)),
@@ -241,9 +241,9 @@ enum RestV1Shape {
     }
 
     /// One element of the entry document's `enclosures`: the seven fields `model.Enclosure` declares,
-    /// in the order the struct declares them. `user_id` is the entry's user, which the reference sets
-    /// from the entry because the enclosure table has no user column, and `media_progression` is the
-    /// zero the reference reads for a stored row. The url is the value the row holds as the caller
+    /// in the order the struct declares them. `user_id` is the entry's user, which is what the
+    /// reference's `enclosures.user_id` column holds, since it writes the column from the entry, and
+    /// `media_progression` is zero because this port has no column for the playback position. The url is the value the row holds as the caller
     /// passed it, which the reference's handler rewrote through the media proxy before the document
     /// was built.
     private static func enclosureDocument(_ enclosure: Enclosure, userID: Int) -> JSONValue {

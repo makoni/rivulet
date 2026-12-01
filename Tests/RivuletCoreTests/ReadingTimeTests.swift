@@ -126,4 +126,22 @@ private let samples: [String: String] = [
                 "isCJK(\(test.input), \(test.limit))")
         }
     }
+
+    /// The port's own cases for the three rules of the loop the original cases cannot fail on: the
+    /// count stops at the limit, the letter that reaches the limit is not checked, and only letters
+    /// are counted. A patch that dropped the limit, checked the limit letter before stopping, or
+    /// counted digits and punctuation as letters answers the other value on one of these.
+    @Test func theLimitAndTheLetterRuleDecideTheCount() {
+        let fortyLatinThenSixtyHan = String(repeating: "a", count: 40) + String(repeating: "漢", count: 60)
+        #expect(ReadingTime.isCJK(fortyLatinThenSixtyHan, limit: 50) == false,
+            "nine Han letters before the fiftieth letter, which is not more than half of fifty")
+        #expect(ReadingTime.isCJK(fortyLatinThenSixtyHan, limit: 100) == true,
+            "fifty-nine Han letters before the hundredth, which is more than half")
+
+        #expect(ReadingTime.isCJK("a漢漢", limit: 3) == false,
+            "the third letter reaches the limit and is not checked, so one of three is Han")
+
+        #expect(ReadingTime.isCJK("1234567890。漢", limit: 100) == true,
+            "digits and punctuation are not letters, so the one letter read is Han")
+    }
 }
