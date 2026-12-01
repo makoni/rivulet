@@ -189,7 +189,8 @@ import Testing
 
                 let deleted = try await entries.archive(
                     status: .read,
-                    createdBefore: stored.createdAt + 1,
+                    now: stored.createdAt + 1 + 86_400,
+                    defaultAgeDays: 1,
                     limit: 10
                 )
                 #expect(deleted == 1)
@@ -235,7 +236,8 @@ import Testing
 
                 let stored = try #require(try await entries.fetch(id: id))
                 try await entries.setStatus(userID: userID, entryIDs: [id], status: .read)
-                _ = try await entries.archive(status: .read, createdBefore: stored.createdAt + 1, limit: 10)
+                _ = try await entries.archive(status: .read, now: stored.createdAt + 1 + 86_400,
+                    defaultAgeDays: 1, limit: 10)
 
                 // Tombstoned entries stay known, so a refresh cannot resurrect them.
                 #expect(try await entries.isNewEntry(feedID: feedID, hash: "h1") == false)
@@ -343,7 +345,8 @@ import Testing
                 try await entries.setStatus(userID: userID, entryIDs: [id], status: .read)
                 _ = try await entries.archive(
                     status: .read,
-                    createdBefore: stored.createdAt + 1,
+                    now: stored.createdAt + 1 + 86_400,
+                    defaultAgeDays: 1,
                     limit: 10
                 )
                 #expect(try await searchCount(connection, term: "coroutines") == 0)

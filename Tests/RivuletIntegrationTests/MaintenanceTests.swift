@@ -138,7 +138,8 @@ import Vapor
             let deleted = try await storage.withTransaction {
                 try await EntryRepository($0).archive(
                     status: .unread,
-                    createdBefore: Int(Date.now.timeIntervalSince1970) + 1,
+                    now: Int(Date.now.timeIntervalSince1970) + 1 + 86_400,
+                    defaultAgeDays: 1,
                     limit: 100
                 )
             }

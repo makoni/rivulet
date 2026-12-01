@@ -78,6 +78,18 @@ public final class Feed: Model, @unchecked Sendable {
     /// Fetch this feed through the configured proxy; upstream `fetch_via_proxy`.
     @Field(key: "fetch_via_proxy") public var fetchViaProxy: Bool
 
+    /// The feed's own age for read entries, in days; `nil` means the global
+    /// `CLEANUP_ARCHIVE_READ_DAYS`. A negative value never archives this feed's
+    /// read entries (the retention rule of this port, which has no per-feed age
+    /// in the reference).
+    @OptionalField(key: "archive_read_days") public var archiveReadDays: Int?
+
+    /// The feed's own age for unread entries, in days; `nil` means the global
+    /// `CLEANUP_ARCHIVE_UNREAD_DAYS`. A negative value never archives this feed's
+    /// unread entries (the retention rule of this port, which has no per-feed age
+    /// in the reference).
+    @OptionalField(key: "archive_unread_days") public var archiveUnreadDays: Int?
+
     /// Unix seconds of the last check, successful or not; `nil` until the
     /// first check (upstream: `checked_at`).
     @OptionalField(key: "fetched_at") public var fetchedAt: Int?

@@ -179,7 +179,8 @@ import Testing
                 }
                 try await backdateCreatedAt(connection, id: boundaryReadID, createdAt: cutoff)
 
-                let deleted = try await entries.archive(status: .read, createdBefore: cutoff, limit: 100)
+                let deleted = try await entries.archive(status: .read, now: cutoff + 86_400,
+                    defaultAgeDays: 1, limit: 100)
 
                 #expect(deleted == 1)
                 #expect(try await entries.fetch(id: oldReadID) == nil)
@@ -227,13 +228,16 @@ import Testing
                 try await backdateCreatedAt(connection, id: middleID, createdAt: now - 2 * 3600)
                 try await backdateCreatedAt(connection, id: newestID, createdAt: now - 3600)
 
-                #expect(try await entries.archive(status: .read, createdBefore: now, limit: 0) == 0)
-                #expect(try await entries.archive(status: .read, createdBefore: now, limit: 1) == 1)
+                #expect(try await entries.archive(status: .read, now: now + 86_400, defaultAgeDays: 1,
+                    limit: 0) == 0)
+                #expect(try await entries.archive(status: .read, now: now + 86_400, defaultAgeDays: 1,
+                    limit: 1) == 1)
                 #expect(try await entries.fetch(id: oldestID) == nil)
                 #expect(try await entries.fetch(id: middleID) != nil)
                 #expect(try await entries.fetch(id: newestID) != nil)
 
-                #expect(try await entries.archive(status: .read, createdBefore: now, limit: 10) == 2)
+                #expect(try await entries.archive(status: .read, now: now + 86_400, defaultAgeDays: 1,
+                    limit: 10) == 2)
                 #expect(try await entryCount(connection) == 0)
                 #expect(try await tombstoneCount(connection) == 3)
             }
@@ -247,7 +251,8 @@ import Testing
                 let entries = EntryRepository(connection)
                 _ = try await Self.seedEntries(connection, userID: userID, feedID: feedID, hashes: [""])
 
-                #expect(try await entries.archive(status: .unread, createdBefore: nowInSeconds() + 1, limit: 10) == 1)
+                #expect(try await entries.archive(status: .unread, now: nowInSeconds() + 1 + 86_400,
+                    defaultAgeDays: 1, limit: 10) == 1)
                 #expect(try await entryCount(connection) == 0)
                 #expect(try await tombstoneCount(connection) == 0)
             }

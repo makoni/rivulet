@@ -54,6 +54,7 @@ A small, single-binary RSS/Atom reader for a personal server:
 | `rivulet create-api-key <description>` | Creates an API key for the REST v1 API (`X-Auth-Token`) |
 | `rivulet add <url>` | Subscribes to a feed; it is fetched on the next refresh (`--user` picks the account when there is more than one) |
 | `rivulet remove <url>` | Unsubscribes from a feed and deletes its entries |
+| `rivulet retention <url>` | Shows or sets a feed's own retention ages (`--read-days`, `--unread-days`: a number of days, `never`, or `default`) |
 | `rivulet list` | Lists feeds; `--categories` lists categories, `--users` lists accounts |
 | `rivulet import <file>` | Imports subscriptions from an OPML file or an http(s) URL |
 | `rivulet export` | Writes the subscriptions as OPML to stdout, or to `--file` |
@@ -86,8 +87,8 @@ Configuration is read from environment variables. Only `DATABASE_URL` is require
 | `SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL` | `1440` | Longest interval, also used for feeds with no recent entries (entry frequency) |
 | `SCHEDULER_ENTRY_FREQUENCY_FACTOR` | `1` | Multiplies the weekly entry count (entry frequency) |
 | `CLEANUP_FREQUENCY_HOURS` | `24` | Hours between retention passes |
-| `CLEANUP_ARCHIVE_READ_DAYS` | `60` | Read entries older than this are archived (negative = never) |
-| `CLEANUP_ARCHIVE_UNREAD_DAYS` | `180` | Unread entries older than this are archived (negative = never) |
+| `CLEANUP_ARCHIVE_READ_DAYS` | `60` | Read entries older than this are archived (negative = never); a feed's own value (`rivulet retention`) takes precedence |
+| `CLEANUP_ARCHIVE_UNREAD_DAYS` | `180` | Unread entries older than this are archived (negative = never); a feed's own value (`rivulet retention`) takes precedence |
 | `CLEANUP_ARCHIVE_BATCH_SIZE` | `10000` | Entries archived per status per pass |
 | `HTTP_CLIENT_TIMEOUT` | `20` | Fetch timeout, in seconds |
 | `HTTP_CLIENT_MAX_BODY_SIZE` | `15` | Largest feed body, in MiB |

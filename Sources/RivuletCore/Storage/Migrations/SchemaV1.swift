@@ -102,6 +102,8 @@ public struct SchemaV1: AsyncMigration {
             disabled INTEGER NOT NULL DEFAULT 0,
             ignore_http_cache INTEGER NOT NULL DEFAULT 0,
             fetch_via_proxy INTEGER NOT NULL DEFAULT 0,
+            archive_read_days INTEGER,
+            archive_unread_days INTEGER,
             fetched_at INTEGER,
             created_at INTEGER NOT NULL,
             updated_at INTEGER NOT NULL,

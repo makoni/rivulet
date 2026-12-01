@@ -8,9 +8,12 @@ import Foundation
 /// each in its own write transaction — mirroring the reference, which runs the
 /// two `ArchiveEntries` calls back to back (retention is not scoped to one
 /// user). Age is keyed on `created_at`, not `published_at`; starred entries
-/// are always kept.
+/// are always kept. The age a pass applies is the policy's global value, except
+/// for a feed that carries its own: a feed's own age replaces the global one for
+/// its entries, which the reference cannot do because it has no per-feed age.
 public struct Retention: Sendable {
-    /// The ages and batch size applied by ``run(on:now:)``.
+    /// The ages and batch size applied by ``run(on:now:)``; a feed's own value
+    /// wins over them for that feed's entries.
     public let policy: RetentionPolicy
 
     /// Creates a retention driver.
@@ -22,10 +25,11 @@ public struct Retention: Sendable {
 
     /// Runs the daily cleanup.
     ///
-    /// A non-positive `batchSize` archives nothing (reference guard
-    /// `limit <= 0`); a negative age skips that status (reference guard
-    /// `interval < 0`); a zero age clamps to one day (reference
-    /// `max(days, 1)`).
+    /// A non-positive `batchSize` archives nothing (reference guard `limit <= 0`). Both passes run
+    /// whatever the sign of the global ages: where the reference skips a status for a negative age
+    /// (`interval < 0`), here a negative global age means never for a feed with no value of its own,
+    /// while a feed with a value of its own is still cleaned. A zero age clamps to one day (reference
+    /// `max(days, 1)`), for the global age and for a feed's own.
     ///
     /// - Parameters:
     ///   - storage: The storage to clean.
@@ -42,30 +46,22 @@ public struct Retention: Sendable {
         guard policy.batchSize > 0 else {
             return archived
         }
-        if policy.readEntryAgeDays >= 0 {
-            archived.read = try await storage.withTransaction {
-                try await EntryRepository($0).archive(
-                    status: .read,
-                    createdBefore: now - Self.ageSeconds(policy.readEntryAgeDays),
-                    limit: policy.batchSize
-                )
-            }
+        archived.read = try await storage.withTransaction {
+            try await EntryRepository($0).archive(
+                status: .read,
+                now: now,
+                defaultAgeDays: policy.readEntryAgeDays,
+                limit: policy.batchSize
+            )
         }
-        if policy.unreadEntryAgeDays >= 0 {
-            archived.unread = try await storage.withTransaction {
-                try await EntryRepository($0).archive(
-                    status: .unread,
-                    createdBefore: now - Self.ageSeconds(policy.unreadEntryAgeDays),
-                    limit: policy.batchSize
-                )
-            }
+        archived.unread = try await storage.withTransaction {
+            try await EntryRepository($0).archive(
+                status: .unread,
+                now: now,
+                defaultAgeDays: policy.unreadEntryAgeDays,
+                limit: policy.batchSize
+            )
         }
         return archived
-    }
-
-    /// The reference truncates the interval to whole days and clamps to at
-    /// least one day: `days := max(int(interval/(24*time.Hour)), 1)`.
-    private static func ageSeconds(_ days: Int) -> Int {
-        max(days, 1) * 86_400
     }
 }
