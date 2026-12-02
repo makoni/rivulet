@@ -6,6 +6,9 @@ import Logging
 extension IntegrationDispatcher {
     /// The five branches, in the reference's order, one method per provider. Internal, with the log and
     /// metadata helpers, because this extension is a separate file from ``IntegrationDispatcher``.
+    ///
+    /// A cancelled push — ``IntegrationDispatcher/shutdown()`` cancels the running ones — runs no branch
+    /// after the one it was in, and Telegram's loop stops before its next entry.
     internal func runPushBranches(_ inputs: PushInputs, userID: Int, feedID: Int) async {
         let settings = inputs.settings
         let feed = IntegrationDispatcher.notificationFeed(from: inputs.feed,
@@ -17,13 +20,17 @@ extension IntegrationDispatcher {
         let base = pushMetadata(userID: userID, feedID: feedID, count: entries.count)
 
         if settings.webhookEnabled { await pushWebhook(inputs, feed: feed, entries: entries, base: base) }
+        if Task.isCancelled { return }
         if settings.ntfyEnabled && inputs.feed.ntfyEnabled {
             await pushNtfy(inputs, feed: feed, entries: entries, base: base)
         }
+        if Task.isCancelled { return }
         if settings.appriseEnabled { await pushApprise(inputs, feed: feed, entries: entries, base: base) }
+        if Task.isCancelled { return }
         if settings.pushoverEnabled && inputs.feed.pushoverEnabled {
             await pushPushover(inputs, feed: feed, entries: entries, base: base)
         }
+        if Task.isCancelled { return }
         if settings.telegramBotEnabled {
             await pushTelegram(inputs, feed: feed, entries: entries, userID: userID)
         }
@@ -111,6 +118,7 @@ extension IntegrationDispatcher {
             disableButtons: settings.telegramBotDisableButtons)
 
         for entry in entries {
+            if Task.isCancelled { break }
             let metadata = entryMetadata(userID: userID, entryID: entry.id, url: entry.url)
             log(.debug, "Sending a new entry to Telegram", metadata: metadata)
 

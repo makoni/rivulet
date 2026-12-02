@@ -209,8 +209,11 @@ public struct IntegrationDispatcher: Sendable {
 
     /// The second half: sends what ``prepareSaveEntries(_:userID:entries:readsEnclosures:)`` read, in the
     /// order it read them. A failing event is logged with the reference's message and the next one still runs.
+    /// A cancelled send — ``shutdown()`` cancels the running ones — stops before its next event, so the
+    /// events after the one it was sending are neither sent nor logged.
     public func sendSaveEntries(_ prepared: [PreparedSaveEntry]) async {
         for event in prepared {
+            if Task.isCancelled { break }
             let metadata = entryMetadata(userID: event.entry.userID, entryID: event.entry.id,
                 url: event.entry.url, webhookURL: event.webhookURL)
             log(.debug, "Sending entry to Webhook", metadata: metadata)

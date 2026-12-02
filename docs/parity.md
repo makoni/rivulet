@@ -487,9 +487,10 @@ ask for scraping, and is left alone for a crawler feed. The `crawler` half is pi
 does not have. Nothing on the refresh path reads it: the reference starts from the configured
 minimum on every call, so the pins assert that a stored interval disagreeing with the policy must
 not decide the schedule. It is a port-only column, not a place where behavior diverges.
-- The feed row's parsed language, the duplicate-feed check, the entry reading time and the user
-rules in the reference's processor — filters and rewrite — are not ported yet; they land with
-the later stages. The scraper rules are ported, as the "Scraper (stage 9)" section records. The icon
+- The feed row's parsed language, the duplicate-feed check, the stored entry reading time and the
+user rules in the reference's processor — filters and rewrite — are not ported yet; they land with
+the later stages. The documents that carry `reading_time` compute it when they are written, as the
+REST entry document's bullet records. The scraper rules are ported, as the "Scraper (stage 9)" section records. The icon
 checker is ported, with the call the refresh path makes for a feed, and
 the manual refresh path is not.
 
@@ -1771,6 +1772,13 @@ of them; what follows is what the providers themselves do differently from the r
   read does not load them; on the Fever path and the refresh path it carries the row's attachments.
 - The REST API's `POST /v1/entries/{entryID}/save`, the reference's third `SendEntry` caller, is not
   registered yet; it is tracked in issue #121.
+- `reading_time` in both events is `ReadingTime.estimate` for the content at the two default speeds,
+  computed when the document is written. The reference sends the stored column, which its processor fills
+  only for an account whose `show_reading_time` is on (`internal/reader/processor/reading_time.go`,
+  `updateEntryReadingTime`) and at the account's own reading speeds, so for an account with the setting
+  off it sends `0`. This port has neither setting — the user document answers `show_reading_time` as
+  true — so it always sends the estimate; the podcast and watch-time halves are the ones the REST entry
+  document's bullet records.
 - On the refresh path the reference hands `PushEntries` the feed and the entries it has in memory; this port
   reads the feed row, the rows by hash and their attachments after the transaction commits. A failing read
   there is logged as "Unable to read the entries for the integrations", a line the reference does not have
@@ -1778,8 +1786,10 @@ of them; what follows is what the providers themselves do differently from the r
   would send: an enclosure whose url is blank, or whose url repeats one already stored for the same row, is
   not stored at all (`createEnclosure` answers without inserting for a blank url and does nothing on the
   conflict), so the read can answer fewer attachments than the entry in memory carries; the tags are the
-  empty list here whatever the row holds, because the port has no tags column, which is the same answer the
-  reference gives for a refresh since its parsed entry has none; a row's status or starred flag can change
+  empty list here, because the port stores none, where the reference sends the categories its parser read
+  for the entry, or the feed's when the entry has none (`internal/reader/rss/adapter.go`,
+  `atom/atom_10_adapter.go`, `json/adapter.go`), and its `new_entries` event writes them
+  (`webhook.go`, `SendNewEntriesWebhookEvent`); a row's status or starred flag can change
   between the commit and this read, so the document can carry a state the entry in memory could not have
   had; and this read waits for a pooled connection, which can fail with a connection-pool timeout where the
   reference has no pool to wait on.

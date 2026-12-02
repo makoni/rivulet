@@ -2,10 +2,9 @@ import Foundation
 
 /// The sends one dispatcher starts, tracked so that no send outlives the dispatcher's `shutdown()`.
 ///
-/// An actor rather than a `Mutex`: `Package.swift` declares macOS 13, where `Synchronization.Mutex` is
-/// not available, and `shutdown()` awaits the tasks, which no lock could hold across its own awaits. The
-/// sends are the reference's goroutines; this bookkeeping is the port's own, recorded in
-/// `docs/parity.md`.
+/// An actor rather than a lock: `shutdown()` awaits the tasks, which no lock could be held across, and
+/// the actor orders a start against a shutdown without one. The sends are the reference's goroutines;
+/// this bookkeeping is the port's own, recorded in `docs/parity.md`.
 actor IntegrationSends {
     private var tasks: [Int: Task<Void, Never>] = [:]
     private var nextID = 0
@@ -33,7 +32,7 @@ actor IntegrationSends {
 
     /// Removes the send that finished.
     ///
-    /// - Parameter id: The id ``start(_:)_`` stored the task under; a missing entry is tolerated, because
+    /// - Parameter id: The id ``start(_:)`` stored the task under; a missing entry is tolerated, because
     ///   ``shutdown()`` can have taken it before the send finished.
     func finish(_ id: Int) {
         tasks.removeValue(forKey: id)
