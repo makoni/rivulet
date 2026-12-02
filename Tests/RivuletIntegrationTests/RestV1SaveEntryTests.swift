@@ -25,11 +25,14 @@
 // this path's route registers, or the configured private-network value to the client, answers nothing at
 // the stub, which is what the pins that read an arrival read.
 //
+// The 500 is pinned through the attachment read, which the reference's `GetEntry` runs with the row: the
+// pin drops that table so only that read can fail, and a patch that answered its failure as anything else
+// fires on it.
+//
 // What these pins cannot show: the settings read that the reference answers as a 500 cannot fail here
 // without failing the rule's own read first, because both read the same row and the rule keeps its own
-// answer for its failure, so the 500 branch of this handler is the row read's, which no request this
-// suite can build makes fail alone; and that the rule read, the row read and the settings read run on
-// one connection, which the pins read only through the answers they give.
+// answer for its failure; and that the rule read, the row read and the settings read run on one
+// connection, which the pins read only through the answers they give.
 import FluentKit
 import Foundation
 import NIOCore
@@ -62,8 +65,15 @@ import Vapor
             let trailing = try await request(app, base, method: .POST,
                 path: "\(Self.savePath)/\(ids.entryID)x/save")
             #expect(trailing.status == .badRequest,
-                "the read admits the digits and nothing else, so the row's own digits with a letter after them answer 0")
+                "the read admits a sign and the digits and nothing else, so a letter after them answers 0")
             #expect(try body(of: trailing) == "{\"error_message\":\"invalid entry ID\"}")
+
+            // `RouteInt64Param` answers 0 for a negative value, so the row's own digits with a minus sign
+            // answer the guard's 400 rather than the rule's.
+            let negative = try await request(app, base, method: .POST,
+                path: "\(Self.savePath)/-\(ids.entryID)/save")
+            #expect(negative.status == .badRequest, "the read answers 0 for a negative value")
+            #expect(try body(of: negative) == "{\"error_message\":\"invalid entry ID\"}")
         }
     }
 
@@ -84,7 +94,7 @@ import Vapor
         // can fail. `HasSaveEntry` keeps `false` for a scan that reports a failure rather than passing the
         // failure up, so the route answers the same document as it does for an account with nothing on its
         // row — a patch that let the scan's failure reach the handler answers the 500 here.
-        try await withCase(droppedSettingsTable: true) { _, app, base, _, ids in
+        try await withCase(droppedTable: "integrations") { _, app, base, _, ids in
             let response = try await request(app, base, method: .POST, path: "\(Self.savePath)/\(ids.entryID)/save")
             #expect(response.status == .badRequest, "the failing scan does not reach the handler")
             #expect(try body(of: response) == "{\"error_message\":\"no third-party integration enabled\"}",
@@ -101,6 +111,19 @@ import Vapor
             #expect(response.status == .badRequest, "the rule runs before the row read")
             #expect(try body(of: response) == "{\"error_message\":\"no third-party integration enabled\"}",
                 "so the rule's answer is the answer for an input that fails both")
+        }
+    }
+
+    @Test func aFailingAttachmentReadAnswersTheServerErrorAndSendsNothing() async throws {
+        // The reference's `GetEntry` loads the attachments with the row and answers its error as the 500.
+        // The table is dropped after the row and its attachment are written, so the rule and the row read
+        // pass and only the attachment read fails: a patch that answered the failure as anything else, or
+        // that sent the row without its attachments, fails here.
+        try await withCase(webhookEnabled: true, droppedTable: "enclosures") { _, app, base, server, ids in
+            let response = try await request(app, base, method: .POST, path: "\(Self.savePath)/\(ids.entryID)/save")
+            #expect(response.status == .internalServerError, "the read's failure is the server error")
+            #expect(try body(of: response).hasPrefix("{\"error_message\":"), "the error document's shape")
+            #expect(await arrivalCount(from: server, path: Self.hookPath) == 0, "and nothing is sent")
         }
     }
 
@@ -218,12 +241,13 @@ import Vapor
         let bobEntryID: Int
     }
 
-    /// Seeds the graph and runs `body`. `droppedSettingsTable` removes the table after the settings row is
-    /// written, so only the flag scan can fail: the key read and the row read still work. The stub is the
+    /// Seeds the graph and runs `body`. `droppedTable` names a table removed after everything is written, so
+    /// only the read of that table can fail: `integrations` fails the flag scan alone, `enclosures` the
+    /// attachment read alone, and the key read and the row read still work. The stub is the
     /// target the settings name, so the pins that read an arrival read the application's own client, with
     /// the configured private-network value.
     private func withCase(environment: [String: String] = ["INTEGRATION_ALLOW_PRIVATE_NETWORKS": "1"],
-        webhookEnabled: Bool = false, appriseEnabled: Bool = false, droppedSettingsTable: Bool = false,
+        webhookEnabled: Bool = false, appriseEnabled: Bool = false, droppedTable: String? = nil,
         behaviors: [String: StubFeedServer.Behavior] = [
             Self.hookPath: StubFeedServer.Behavior(body: Data("ok".utf8)),
         ],
@@ -233,7 +257,7 @@ import Vapor
             try await withServedApp(environment: environment) { storage, app, base in
                 let ids = try await storage.withConnection { connection in
                     try await seedCase(connection, server: server, webhookEnabled: webhookEnabled,
-                        appriseEnabled: appriseEnabled, droppedSettingsTable: droppedSettingsTable)
+                        appriseEnabled: appriseEnabled, droppedTable: droppedTable)
                 }
                 try await body(storage, app, base, server, ids)
             }
@@ -243,7 +267,7 @@ import Vapor
     /// The seeded case: the settings row, alice's graph with one attachment, and bob's row for the pins that
     /// read the account condition of the row read.
     private func seedCase(_ connection: any Database, server: StubFeedServer, webhookEnabled: Bool,
-        appriseEnabled: Bool, droppedSettingsTable: Bool) async throws -> IDs {
+        appriseEnabled: Bool, droppedTable: String?) async throws -> IDs {
         let userID = try #require(try await UserRepository(connection)
             .create(username: "alice", passwordHash: Self.storedHash, isAdmin: false).id)
         try await insertKey(connection, userID: userID, token: token)
@@ -256,10 +280,6 @@ import Vapor
         settings.appriseServicesURL = "service"
         settings.webhookSecret = "s3cret"
         try await IntegrationRepository(connection).save(settings, userID: userID)
-
-        if droppedSettingsTable {
-            try await sqlDatabase(connection).raw("DROP TABLE integrations").run()
-        }
 
         let categoryID = try await seedCategory(connection, userID: userID, title: "Tech")
         let feedID = try await seedFeed(connection, userID: userID, categoryID: categoryID,
@@ -281,6 +301,10 @@ import Vapor
             url: "https://example.com/other-feed.xml")
         let bobEntryID = try await seedEntry(connection, userID: bob, feedID: bobFeedID,
             hash: "h-bob", title: "Bob", url: "https://example.com/bob")
+
+        if let droppedTable {
+            try await sqlDatabase(connection).raw("DROP TABLE \(unsafeRaw: droppedTable)").run()
+        }
         return IDs(entryID: entryID, bobEntryID: bobEntryID)
     }
 }

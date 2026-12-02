@@ -352,6 +352,12 @@ import Vapor
                 path: "/v1/entries/0/bookmark")) == "{\"error_message\":\"invalid entry ID\"}",
                 "the toggle's own guard")
 
+            // `RouteInt64Param` answers 0 for a negative value as it does for one it cannot read, so a
+            // segment with a minus sign answers the guard's 400 too, not the read's 404. The read is the
+            // one helper every path of this API reads its segments with.
+            #expect(try body(of: try await request(app, base, method: .GET, path: "/v1/entries/-1"))
+                == "{\"error_message\":\"invalid entry ID\"}", "a negative value answers 0")
+
             // The segment before the query rules: the same path with an input that fails a rule answers
             // the guard's, which a patch that ran the rules first turned into the rule's answer.
             #expect(try body(of: try await request(app, base, method: .GET,

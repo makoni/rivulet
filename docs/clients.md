@@ -26,7 +26,7 @@ The checks still open before the release are in the 0.1.0 release checklist issu
 | NetNewsWire | Google Reader | 11 | 11 | yes |
 | FeedFlow | Google Reader | 11 | 11 | yes |
 | NewsFlash | Fever | 14 | 13 | yes |
-| Capy Reader | Google Reader + Miniflux REST v1 | 36 | 35 | yes, except deleting a category over REST v1 (#130) |
+| Capy Reader | Google Reader + Miniflux REST v1 | 36 | 35 | yes, except deleting a category and saving an entry over REST v1 (#130) |
 | Reeder Classic | Fever | — (closed source) | — | partly; four items left (#130) |
 
 A recorded call that is not replayed is either one this port has no pattern for (see Capy Reader) or
