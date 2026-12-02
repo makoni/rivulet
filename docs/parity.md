@@ -1787,8 +1787,9 @@ of them; what follows is what the providers themselves do differently from the r
   not stored at all (`createEnclosure` answers without inserting for a blank url and does nothing on the
   conflict), so the read can answer fewer attachments than the entry in memory carries; the tags are the
   empty list here, because the port stores none, where the reference sends the categories its parser read
-  for the entry, or the feed's when the entry has none (`internal/reader/rss/adapter.go`,
-  `atom/atom_10_adapter.go`, `json/adapter.go`), and its `new_entries` event writes them
+  for the entry (`internal/reader/rss/adapter.go`, `atom/atom_10_adapter.go`, `json/adapter.go`; the RSS
+  and Atom 1.0 adapters fall back to the feed's categories when the entry has none, and the RDF and
+  Atom 0.3 adapters read none), and its `new_entries` event writes them
   (`webhook.go`, `SendNewEntriesWebhookEvent`); a row's status or starred flag can change
   between the commit and this read, so the document can carry a state the entry in memory could not have
   had; and this read waits for a pooled connection, which can fail with a connection-pool timeout where the

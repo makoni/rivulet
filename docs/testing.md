@@ -184,11 +184,13 @@ margin that can turn a test into a false pass: the first cache test keeps a requ
 a one-second body delay while eight local round trips fill the cache, and a slow machine can only
 make that a false pass, never a false failure; the fetch timing tests hold their margin the same
 way, with the first hop's delay small against the deadline so CI overhead can only make the deadline
-fire earlier, never let a hop that should be cut finish. The notification pins that check a caller
-does not wait for its send are the one exception that reads elapsed time: they assert that the caller
-answered, or that `shutdown()` returned, in less time than a three-second stub hold, which a send the
-caller awaited cannot do, so only a machine that took longer than the hold for a local request could
-fail them; they then wait out the hold before the stub is torn down. A test that waits without a bound
+fire earlier, never let a hop that should be cut finish. Besides the pool timeout and the
+performance budget below, two groups of pins read elapsed time against a three-second stub hold: the
+notification pins that check a caller does not wait for its send (the caller answered, or `shutdown()`
+returned, in less time than the hold), and the fetcher pin that checks a cancelled fetch ends its
+request (`FetcherClientCacheTests`). A request the code awaited through the hold cannot pass them, so
+only a machine that took longer than the hold for a local request could fail them; the notification
+pins then wait out the hold before the stub is torn down. A test that waits without a bound
 carries a `timeLimit` so a regression fails instead of hanging.
 
 ## Fixtures

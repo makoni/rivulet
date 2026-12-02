@@ -8,7 +8,8 @@ extension IntegrationDispatcher {
     /// metadata helpers, because this extension is a separate file from ``IntegrationDispatcher``.
     ///
     /// A cancelled push — ``IntegrationDispatcher/shutdown()`` cancels the running ones — runs no branch
-    /// after the one it was in, and Telegram's loop stops before its next entry.
+    /// after the one it was in (none at all when it was cancelled during its read), and Telegram's loop
+    /// stops before its next entry.
     internal func runPushBranches(_ inputs: PushInputs, userID: Int, feedID: Int) async {
         let settings = inputs.settings
         let feed = IntegrationDispatcher.notificationFeed(from: inputs.feed,
@@ -19,6 +20,7 @@ extension IntegrationDispatcher {
         }
         let base = pushMetadata(userID: userID, feedID: feedID, count: entries.count)
 
+        if Task.isCancelled { return }
         if settings.webhookEnabled { await pushWebhook(inputs, feed: feed, entries: entries, base: base) }
         if Task.isCancelled { return }
         if settings.ntfyEnabled && inputs.feed.ntfyEnabled {
