@@ -15,6 +15,10 @@ public enum ApplicationFactory {
     /// around the application's own fetcher, which is what `serve` runs; a pin that needs to record
     /// whether the half ran names its own runner here rather than standing in for the network half.
     ///
+    /// The notification client and the dispatcher are built here too: the client is the one the
+    /// providers send through and the one `shutdown()` closes, and the dispatcher is the one the
+    /// refresh pipeline and the two API write handlers use.
+    ///
     /// - Parameters:
     ///   - config: The loaded configuration.
     ///   - runner: The refresh half the routes run through, or `nil` for the pipeline.
@@ -36,15 +40,23 @@ public enum ApplicationFactory {
         let fetcher = Fetcher(options: config.fetcher)
         // One link side for the client APIs that rewrite media links and the route that serves them.
         let mediaProxy = MediaProxy(options: config.mediaProxy, baseURL: config.baseURL)
+        // The notification client and the dispatcher the refresh path and the two API write handlers
+        // send through, built with the private-network value the configuration carries.
+        let integrationClient = IntegrationHTTPClient(
+            allowPrivateNetworks: config.integrationAllowPrivateNetworks)
+        let dispatcher = IntegrationDispatcher(storage: storage, client: integrationClient,
+            logger: application.logger)
         IconRoutes.register(on: application, storage: storage)
-        FeverRoutes.register(on: application, storage: storage, mediaProxy: mediaProxy)
+        FeverRoutes.register(on: application, storage: storage, mediaProxy: mediaProxy,
+            dispatcher: dispatcher)
         GoogleReaderRoutes.register(on: application, storage: storage, hasher: BcryptHasher(),
             baseURL: config.baseURL,
             finder: SubscriptionFinder(fetcher: fetcher, options: config.fetcher),
-            mediaProxy: mediaProxy)
+            mediaProxy: mediaProxy, dispatcher: dispatcher)
         RestV1Routes.register(on: application, storage: storage, hasher: BcryptHasher(),
             runner: runner ?? RefreshPipeline(storage: storage, fetcher: fetcher,
-                options: config.fetcher, nextCheck: config.nextCheck, clock: SystemClock()),
+                options: config.fetcher, nextCheck: config.nextCheck, clock: SystemClock(),
+                dispatcher: dispatcher),
             mediaProxy: mediaProxy)
         // The media proxy reads the origin through a fetcher of its own, because the reference
         // gives that request its own timeout, and it passes the body through as the origin sent it.
@@ -53,7 +65,7 @@ public enum ApplicationFactory {
         MediaProxyRoutes.register(on: application, mediaProxy: mediaProxy, fetcher: mediaFetcher,
             builder: FetchRequestBuilder(options: mediaOptions))
         return RivuletApplication(application: application, storage: storage, fetcher: fetcher,
-            mediaFetcher: mediaFetcher)
+            mediaFetcher: mediaFetcher, integrationClient: integrationClient, dispatcher: dispatcher)
     }
 
     /// The fetcher options of the media proxy route: the configured ones, with

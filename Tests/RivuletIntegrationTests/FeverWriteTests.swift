@@ -27,8 +27,9 @@ import Testing
 /// marks every row whatever the instant is, and a value marks the rows of that category before the
 /// instant, which a patch that read the user-wide write for that branch fails on.
 ///
-/// What these pins cannot show: the reference's `go func()` that sends the entry to the integration
-/// settings after a `saved` write, which this port has no layer for; the transaction boundary the
+/// What these pins cannot show: the send the `saved` branch fires, which is the subject of
+/// `FeverSaveEntryTests` — this suite reads only the write, so the pins that read the send are separate;
+/// the transaction boundary the
 /// write path runs inside; the wording of a storage failure this suite cannot trigger; and the
 /// clock field, read through the placeholder the request helper names.
 @Suite struct FeverWriteTests {

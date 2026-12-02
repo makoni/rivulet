@@ -1645,10 +1645,12 @@ This port's form for that is `RestV1Query.optionalBoolean`, which is kept apart 
 
 - `has_integrations`: the reference's rule reads twenty-four flags of the `integrations` table, among
 them `webhook_enabled` and `apprise_enabled` (not the ntfy, Pushover or Telegram flags). This port has
-the table for the five provider settings but no save integration yet — the credential pairs live on
-the account row — so the route answers false for every account, including one that carries a
-credential pair, where the reference answers true for an account whose webhook or Apprise flag is on.
-The pin reads the answer the port gives; reading the two flags comes with the providers that send.
+the table for the five provider settings, so the route answers the two flags the rule reads: the pin
+reads them true on their own, and reads false for an account whose only flag is one of the three the
+reference's list does not name. The other twenty-one names have no column here, so that half of the
+reference's rule has nothing to pin on this port. The reference's `HasSaveEntry` answers false for a
+scan that fails rather than reporting the error, which this port matches; the credential pairs still
+live on the account row and are not part of the rule.
 
 - The toggle path answers 500 for a statement that updated nothing on both sides, but with different
 words: the reference writes its builder's server-error shape with the storage error, this port
@@ -1732,3 +1734,27 @@ of them; what follows is what the providers themselves do differently from the r
 - Only three providers have a settings guard of their own, and the port pins those: the webhook url, the
   apprise pair, and the pushover pair. ntfy and telegram have none in the reference — the caller checks
   the settings before it builds a client — so the port sends whatever the settings give it there.
+- The settings read that decides whether anything runs happens before the caller's own write, so the
+  caller answers the 500 before writing where the reference answers it after writing. The reference's
+  refresh path is the one that logs its settings failure and goes on, which this port keeps; the two
+  client-API paths report the failure as an error, as the reference does.
+- A row whose feed the read does not have cannot exist on either side: `entries.feed_id` references `feeds`,
+  and the reference's query builder joins the feed, so `entry.Feed` is never nil there — its webhook event
+  dereferences `entry.Feed` without a check (`internal/integration/webhook/webhook.go`,
+  `SendSaveEntryWebhookEvent`). The port skips such a row rather than failing; no pin can reach it.
+- The send is not waited for: the reference's `go` and this port's `Task` both let the caller answer
+  before the send finishes, and the pins read the request the stub received rather than the task itself.
+  Because the sends are not awaited, a send still running when the process stops is cut short, as the
+  reference's goroutines are at exit: `shutdown()` closes the integration client and the failure is logged.
+- The two triggers are the reference's two: the refresh path sends the hashes one refresh inserted, and
+  the client-API path sends a saved row — Google Reader the rows its `edit-tag` newly starred, Fever only
+  the `saved` branch of `mark=item`. The order each send list holds is the order the caller read the rows
+  in, which for the refresh path is the order the refresh reported them, not the order the rows came out
+  in the storage; on the Google Reader path the reference starts one goroutine per row, so its sends have
+  no order, while this port sends them one after another in the order the handler read the rows.
+- The REST API's `POST /v1/entries/{entryID}/save`, the reference's third `SendEntry` caller, is not
+  registered yet; it is tracked in issue #121.
+- On the refresh path the reference hands `PushEntries` the feed and the entries it has in memory; this port
+  reads the feed row, the rows by hash and their attachments after the transaction commits. A failing read
+  there is logged as "Unable to read the entries for the integrations", a line the reference does not have
+  because it reads nothing at that point.

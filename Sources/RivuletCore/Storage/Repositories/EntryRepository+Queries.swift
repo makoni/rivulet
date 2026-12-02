@@ -95,8 +95,9 @@ extension EntryRepository {
         }
     }
 
-    /// Columns decoded by ``entry(from:)``.
-    private static let entryColumns: SQLQueryString = """
+    /// Columns decoded by ``entry(from:)``. Internal: the hash read in
+    /// `EntryRepository+Hashes.swift` runs the same columns through the same decoder.
+    static let entryColumns: SQLQueryString = """
         e.id, e.user_id, e.feed_id, e.hash, e.title, e.url, e.author,
         e.content, e.content_text, e.status, e.starred,
         e.published_at, e.created_at, e.updated_at
@@ -305,7 +306,9 @@ extension EntryRepository {
     }
 
     /// Rebuilds an ``Entry`` from a row selected by ``selectSQL``.
-    private static func entry(from row: any SQLRow) throws -> Entry {
+    /// Builds a model from a row of ``entryColumns``. Internal: the hash read in
+    /// `EntryRepository+Hashes.swift` decodes the same columns with it.
+    static func entry(from row: any SQLRow) throws -> Entry {
         let entry = Entry()
         entry.id = try row.decode(column: "id", as: Int.self)
         entry.userID = try row.decode(column: "user_id", as: Int.self)

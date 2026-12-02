@@ -47,7 +47,8 @@ extension RivuletCLI {
             let clock = SystemClock()
             let fetcher = Fetcher(options: config.fetcher)
             let pipeline = RefreshPipeline(storage: rivulet.storage, fetcher: fetcher,
-                options: config.fetcher, nextCheck: config.nextCheck, clock: clock)
+                options: config.fetcher, nextCheck: config.nextCheck, clock: clock,
+                dispatcher: rivulet.dispatcher)
             let scheduler = Scheduler(storage: rivulet.storage, clock: clock,
                 options: config.scheduler, runner: pipeline)
 

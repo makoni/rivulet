@@ -4,8 +4,9 @@ import Vapor
 /// A fully configured Rivulet application.
 ///
 /// Built by ``ApplicationFactory``: the Vapor server with its HTTP routes, the SQLite storage
-/// wrapper and the fetcher the routes and the refresh path share. The caller owns the lifecycle —
-/// prepare the storage, migrate, then serve — and calls ``shutdown()`` exactly once.
+/// wrapper, the fetcher the routes and the refresh path share, and the notification client and
+/// dispatcher the providers send through. The caller owns the lifecycle — prepare the storage,
+/// migrate, then serve — and calls ``shutdown()`` exactly once.
 public struct RivuletApplication: Sendable {
     /// The Vapor application (server, database, routes).
     public let application: Application
@@ -20,6 +21,13 @@ public struct RivuletApplication: Sendable {
     /// timeout.
     public let mediaFetcher: Fetcher
 
+    /// The client every notification provider sends through, built with the value
+    /// `INTEGRATION_ALLOW_PRIVATE_NETWORKS` carries.
+    public let integrationClient: IntegrationHTTPClient
+
+    /// The notification dispatcher the refresh path and the two API write handlers send through.
+    public let dispatcher: IntegrationDispatcher
+
     /// Shuts down the clients the two fetchers are holding, the server, the database pools and the
     /// lifecycle handlers.
     ///
@@ -30,6 +38,7 @@ public struct RivuletApplication: Sendable {
     public func shutdown() async throws {
         try await fetcher.shutdown()
         try await mediaFetcher.shutdown()
+        try await integrationClient.shutdown()
 
         do {
             try await storage.checkpoint()

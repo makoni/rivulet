@@ -20,14 +20,22 @@ struct GoogleReaderHandlers: Sendable {
     /// The rewrite the contents read applies to each entry's content and attachment urls.
     let mediaProxy: MediaProxy
 
-    init(storage: SQLiteStorage, finder: SubscriptionFinder, mediaProxy: MediaProxy) {
+    /// The dispatcher the tag write sends the rows it newly starred through; nothing is sent when the
+    /// application has none, which is what the callers that do not wire notifications pass.
+    let dispatcher: IntegrationDispatcher?
+
+    init(storage: SQLiteStorage, finder: SubscriptionFinder, mediaProxy: MediaProxy,
+        dispatcher: IntegrationDispatcher? = nil) {
         self.storage = storage
         self.finder = finder
         self.mediaProxy = mediaProxy
+        self.dispatcher = dispatcher
     }
 
     /// `editTagHandler`. The handler reads `a` and `r` from `PostForm`, but the item ids from the
-    /// merged `r.Form`. The storage values are what the tag read writes for each branch.
+    /// merged `r.Form`. The storage values are what the tag read writes for each branch, and the rows
+    /// it newly starred are sent to the dispatcher after the write, as the reference's `SendEntry` call
+    /// does — without the handler waiting for the send.
     func editTag(form: GoogleReaderForm, userID: Int) async throws -> Response {
         let adds: [GoogleReaderStream]
         let removes: [GoogleReaderStream]
@@ -247,6 +255,8 @@ struct GoogleReaderHandlers: Sendable {
 
     private func writeUserState(userID: Int, tags: [GoogleReaderStreamType: Bool], entryIDs: [Int])
         async throws {
+        let dispatcher = self.dispatcher
+
         try await storage.withConnection { connection in
             let entries = EntryRepository(connection)
             let listed = try await entries.list(EntryQuery(userID: userID, entryIDs: entryIDs))
@@ -255,6 +265,9 @@ struct GoogleReaderHandlers: Sendable {
             var unreadIDs: [Int] = []
             var starredIDs: [Int] = []
             var unstarredIDs: [Int] = []
+            // The reference keeps the rows it newly starred in a separate list for the send, so the
+            // send list is built by the same loop.
+            var newlyStarred: [Entry] = []
 
             for entry in listed {
                 guard let id = entry.id else { continue }
@@ -270,10 +283,20 @@ struct GoogleReaderHandlers: Sendable {
                 if let starred = tags[.starred] {
                     if starred && !entry.starred {
                         starredIDs.append(id)
+                        newlyStarred.append(entry)
                     } else if !starred && entry.starred {
                         unstarredIDs.append(id)
                     }
                 }
+            }
+
+            // The reference reads the settings after its write; here the read runs before it, so the
+            // caller answers the 500 before writing — recorded in `docs/parity.md`. The rows are the
+            // rows as this handler read them, so each document carries the state before the star.
+            var events: [PreparedSaveEntry] = []
+            if let dispatcher {
+                events = try await dispatcher.prepareSaveEntries(connection, userID: userID,
+                    entries: newlyStarred)
             }
 
             if !readIDs.isEmpty {
@@ -287,6 +310,11 @@ struct GoogleReaderHandlers: Sendable {
             }
             if !starredIDs.isEmpty {
                 try await entries.setStarred(userID: userID, entryIDs: starredIDs, starred: true)
+            }
+
+            // The send is the reference's `go`: the handler does not wait for it.
+            if let dispatcher, !events.isEmpty {
+                Task { await dispatcher.sendSaveEntries(events) }
             }
         }
     }
