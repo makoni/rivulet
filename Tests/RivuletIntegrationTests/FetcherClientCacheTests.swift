@@ -5,7 +5,11 @@ import Testing
 /// The client cache. A client is never pruned while a request is using it — only `shutdown()`
 /// closes everything — because closing one cancels the request it is serving, which is the failure
 /// the first test pins. The second pins what `shutdown()` leaves observable: a second call has
-/// nothing to close, and the next fetch builds a client again.
+/// nothing to close, and the next fetch builds a client again. The third pins that cancelling the
+/// task a fetch runs in cancels its request, which a read that ignored the cancellation fails on
+/// because the stub holds the body for three seconds; it cannot show that the connection itself was
+/// closed rather than the future abandoned, only that the fetch ended and the cached client still
+/// serves the next request.
 ///
 /// The two pins the security checklist adds read the trim: the cache staying at the cap after a
 /// checkout that goes over it, and the entry it closes being the one whose expiry comes first, each
@@ -120,6 +124,45 @@ import Testing
                 let kept = (1...8).map { Fetcher.cacheKey(host: "host\($0).example", proxyURL: nil) }.sorted()
                 let keys = await fetcher.cachedKeys
                 #expect(keys == kept)
+            }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func cancellingTheFetchTaskCancelsItsRequestAndTheClientStillServes() async throws {
+        let held = Duration.seconds(3)
+        try await FetchTestSupport.withServer(behaviors: [
+            "/slow": StubFeedServer.Behavior(body: Data("slow".utf8), bodyDelay: held),
+            "/fast": StubFeedServer.Behavior(body: Data("fast".utf8)),
+        ]) { server in
+            try await FetchTestSupport.withFetcher(
+                options: FetchTestSupport.options(),
+                resolver: LoopbackResolver()
+            ) { fetcher in
+                let slow = Task {
+                    try await fetcher.fetch(
+                        FetchRequest(url: URL(string: "http://example:\(server.port)/slow")!, headers: [:])
+                    )
+                }
+                // The request is on the wire once the stub has its head, so the cancellation below
+                // reaches a request in flight rather than one that has not started.
+                await server.waitForRequest(for: "/slow")
+
+                let started = ContinuousClock.now
+                slow.cancel()
+                let result = await slow.result
+                #expect(ContinuousClock.now - started < .seconds(2),
+                    "the request is cancelled rather than read to the end of the hold")
+                guard case .failure(let error) = result, case .network(let detail)? = error as? FetchError
+                else {
+                    Issue.record("a cancelled fetch fails with the network category, got \(result)")
+                    return
+                }
+                #expect(detail.contains("cancelled"), "the client's own cancellation, mapped as a network failure")
+
+                let next = try await fetcher.fetch(
+                    FetchRequest(url: URL(string: "http://example:\(server.port)/fast")!, headers: [:]))
+                #expect(next.body == Data("fast".utf8), "the cached client still serves the next request")
             }
         }
     }

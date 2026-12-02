@@ -14,11 +14,14 @@ public enum GoogleReaderRoutes {
     /// handler writes for its `self` link rather than the host the request came in on.
     ///
     /// `mediaProxy` is the rewrite the contents read applies to each entry's content and its
-    /// attachment urls.
+    /// attachment urls. `dispatcher` is the notification dispatcher the tag write sends the rows it
+    /// newly starred through; it is optional because a caller that does not wire notifications has none.
     public static func register(on application: Application, storage: SQLiteStorage,
-        hasher: BcryptHasher, baseURL: URL, finder: SubscriptionFinder, mediaProxy: MediaProxy) {
+        hasher: BcryptHasher, baseURL: URL, finder: SubscriptionFinder, mediaProxy: MediaProxy,
+        dispatcher: IntegrationDispatcher? = nil) {
         let auth = GoogleReaderAuth(storage: storage)
-        let handlers = GoogleReaderHandlers(storage: storage, finder: finder, mediaProxy: mediaProxy)
+        let handlers = GoogleReaderHandlers(storage: storage, finder: finder, mediaProxy: mediaProxy,
+            dispatcher: dispatcher)
 
         registerLogin(on: application, auth: auth, hasher: hasher)
 

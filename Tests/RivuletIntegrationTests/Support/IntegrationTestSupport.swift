@@ -7,9 +7,10 @@ import RivuletCore
 enum IntegrationTestSupport {
     static func withClient(
         allowPrivateNetworks: Bool = true,
+        resolver: any AddressResolver = SystemAddressResolver(),
         _ body: (IntegrationHTTPClient) async throws -> Void
     ) async throws {
-        let client = IntegrationHTTPClient(allowPrivateNetworks: allowPrivateNetworks)
+        let client = IntegrationHTTPClient(allowPrivateNetworks: allowPrivateNetworks, resolver: resolver)
         do {
             try await body(client)
         } catch {

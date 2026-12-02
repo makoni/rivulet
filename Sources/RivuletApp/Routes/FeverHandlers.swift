@@ -16,9 +16,14 @@ struct FeverHandlers: Sendable {
     /// The rewrite the items read applies to each entry's content.
     let mediaProxy: MediaProxy
 
-    init(storage: SQLiteStorage, mediaProxy: MediaProxy) {
+    /// The dispatcher the `saved` branch of the item write sends the row through; nothing is sent when
+    /// the application has none, which is what the callers that do not wire notifications pass.
+    let dispatcher: IntegrationDispatcher?
+
+    init(storage: SQLiteStorage, mediaProxy: MediaProxy, dispatcher: IntegrationDispatcher? = nil) {
         self.storage = storage
         self.mediaProxy = mediaProxy
+        self.dispatcher = dispatcher
     }
 
     /// `serve`, called after the transport read has passed. The form is the one that read built, so

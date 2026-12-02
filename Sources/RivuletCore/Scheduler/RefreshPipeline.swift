@@ -25,10 +25,16 @@ public struct RefreshPipeline: Sendable {
     private let clock: any Clock
     private let sanitizerOptions: SanitizerOptions
     private let scraper: Scraper
+    private let dispatcher: IntegrationDispatcher?
 
     /// Creates the pipeline around the seams it runs through.
+    ///
+    /// - Parameters:
+    ///   - dispatcher: The notification dispatcher the pipeline hands the hashes one refresh inserted
+    ///     to, after the transaction commits; nothing is sent when the pipeline has none, which is what
+    ///     the commands that do not wire notifications pass.
     public init(storage: SQLiteStorage, fetcher: Fetcher, options: FetcherOptions,
-        nextCheck: NextCheckPolicy, clock: any Clock) {
+        nextCheck: NextCheckPolicy, clock: any Clock, dispatcher: IntegrationDispatcher? = nil) {
         self.storage = storage
         self.fetcher = fetcher
         self.options = options
@@ -36,6 +42,7 @@ public struct RefreshPipeline: Sendable {
         self.clock = clock
         self.sanitizerOptions = SanitizerOptions()
         self.scraper = Scraper(fetcher: fetcher, options: options)
+        self.dispatcher = dispatcher
     }
 
     /// Refreshes one feed of one user.  - Parameters: - userID: The user the feed belongs to; a
@@ -49,6 +56,11 @@ public struct RefreshPipeline: Sendable {
     /// the feed not found, the fetch error, or the parse error. The failure record is
     /// committed before the error is thrown, so the caller sees the row the reference would
     /// have written.
+    ///
+    /// When the pipeline has a dispatcher, the hashes this refresh inserted are started on it through
+    /// `startPush` after the transaction commits, and the caller is not waited for by the send — that is
+    /// the reference's `go`, recorded in `docs/parity.md`. Nothing is started for a refresh that inserted
+    /// nothing, and the send is tracked by the dispatcher, so its `shutdown()` can cut it short.
     public func refresh(userID: Int, feedID: Int, forceRefresh: Bool = false)
         async throws -> RefreshOutcome {
         let result = try await storage.withTransaction { connection in
@@ -57,6 +69,10 @@ public struct RefreshPipeline: Sendable {
         }
         switch result {
         case .completed(let outcome):
+            if let dispatcher, !outcome.newEntryHashes.isEmpty {
+                await dispatcher.startPush(userID: userID, feedID: feedID,
+                    entryHashes: outcome.newEntryHashes)
+            }
             return outcome
         case .recorded(let error):
             throw error

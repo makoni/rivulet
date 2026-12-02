@@ -487,9 +487,10 @@ ask for scraping, and is left alone for a crawler feed. The `crawler` half is pi
 does not have. Nothing on the refresh path reads it: the reference starts from the configured
 minimum on every call, so the pins assert that a stored interval disagreeing with the policy must
 not decide the schedule. It is a port-only column, not a place where behavior diverges.
-- The feed row's parsed language, the duplicate-feed check, the entry reading time and the user
-rules in the reference's processor — filters and rewrite — are not ported yet; they land with
-the later stages. The scraper rules are ported, as the "Scraper (stage 9)" section records. The icon
+- The feed row's parsed language, the duplicate-feed check, the stored entry reading time and the
+user rules in the reference's processor — filters and rewrite — are not ported yet; they land with
+the later stages. The documents that carry `reading_time` compute it when they are written, as the
+REST entry document's bullet records. The scraper rules are ported, as the "Scraper (stage 9)" section records. The icon
 checker is ported, with the call the refresh path makes for a feed, and
 the manual refresh path is not.
 
@@ -1645,10 +1646,12 @@ This port's form for that is `RestV1Query.optionalBoolean`, which is kept apart 
 
 - `has_integrations`: the reference's rule reads twenty-four flags of the `integrations` table, among
 them `webhook_enabled` and `apprise_enabled` (not the ntfy, Pushover or Telegram flags). This port has
-the table for the five provider settings but no save integration yet — the credential pairs live on
-the account row — so the route answers false for every account, including one that carries a
-credential pair, where the reference answers true for an account whose webhook or Apprise flag is on.
-The pin reads the answer the port gives; reading the two flags comes with the providers that send.
+the table for the five provider settings, so the route answers the two flags the rule reads: the pin
+reads them true on their own, and reads false for an account whose only flag is one of the three the
+reference's list does not name. The other twenty-two names have no column here, so that half of the
+reference's rule has nothing to pin on this port. The reference's `HasSaveEntry` answers false for a
+scan that fails rather than reporting the error, which this port matches; the credential pairs still
+live on the account row and are not part of the rule.
 
 - The toggle path answers 500 for a statement that updated nothing on both sides, but with different
 words: the reference writes its builder's server-error shape with the storage error, this port
@@ -1701,8 +1704,8 @@ of them; what follows is what the providers themselves do differently from the r
 - Fields the port has no columns for are written as the reference writes them when they are unset:
   `comments_url`, `share_code` and the tags are the empty string and the empty list, and
   `media_progression` is zero. An entry the reference builds with `model.NewEntry` has both collections
-  as empty slices, so the writer emits `[]` rather than `null`; the port always emits `[]`, which is where
-  the two agree for every entry this port can read.
+  as empty slices, so the writer emits `[]` rather than `null`; the port emits `[]` for the tags, and for
+  the attachments when the row has none or when the path does not read them — the Google Reader path.
 - The ntfy internal-links rule is not ported: the reference replaces the click with its own
   `<base>/unread/entry/<id>` when the setting is on, and this port has no web UI to point at. The click is
   the entry's url as the row holds it.
@@ -1732,3 +1735,62 @@ of them; what follows is what the providers themselves do differently from the r
 - Only three providers have a settings guard of their own, and the port pins those: the webhook url, the
   apprise pair, and the pushover pair. ntfy and telegram have none in the reference — the caller checks
   the settings before it builds a client — so the port sends whatever the settings give it there.
+- The providers' own debug lines are not written: the reference logs `Sending Ntfy message`
+  (`internal/integration/ntfy/ntfy.go`), `Sending Apprise notification`
+  (`internal/integration/apprise/apprise.go`) and `Sending Pushover message`
+  (`internal/integration/pushover/pushover.go`) once per message inside the clients, and this port's clients
+  have no logger. Only the dispatcher's lines are written — one per provider, and Telegram's per entry.
+- The settings read that decides whether anything runs happens before the caller's own write, so the
+  caller answers the 500 before writing where the reference answers it after writing. The reference's
+  refresh path is the one that logs its settings failure and goes on, which this port keeps — with one
+  qualification: the reference reads the settings inside the branch for a document it parsed and stored,
+  before its `len(newEntries) > 0` check (`internal/reader/handler/handler.go`), so it logs a failing read
+  for a refresh that parsed and stored a document but inserted nothing, while this port reads them only
+  when the refresh inserted rows, so a refresh that inserted nothing — and a conditional hit, which
+  reaches no such branch — reads and logs nothing. The two client-API paths report the failure as an
+  error, as the reference does.
+- A row whose feed the read does not have cannot exist on either side: `entries.feed_id` references `feeds`,
+  and the reference's query builder joins the feed, so `entry.Feed` is never nil there — its webhook event
+  dereferences `entry.Feed` without a check (`internal/integration/webhook/webhook.go`,
+  `SendSaveEntryWebhookEvent`). The port skips such a row rather than failing; no pin can reach it.
+- The send is not waited for: the reference's `go` and this port's tracked start both let the caller
+  answer before the send finishes, and the pins read the request the stub received rather than the send
+  itself. At exit the two differ. The reference's goroutines are cut short at exit and nothing is logged
+  for them; this port runs its sends through `IntegrationSends` — its own bookkeeping, which the reference
+  has nothing like — so `shutdown()` drops a start made after it, and cancels the sends that were running
+  and waits for them, so each cut-short send is logged by its own failure path before the client is closed.
+  The cancellation reaches a send through the fetcher, which cancels the request of a cancelled task, so
+  the connection is closed rather than read to its deadline. `rivulet refresh` is cut short at exit the
+  way the reference's `-refresh-feeds` is, with the same difference.
+- The two triggers are the reference's two: the refresh path sends the hashes one refresh inserted, and
+  the client-API path sends a saved row — Google Reader the rows its `edit-tag` newly starred, Fever only
+  the `saved` branch of `mark=item`. The order each send list holds is the order the caller read the rows
+  in, which for the refresh path is the order the refresh reported them, not the order the rows came out
+  in the storage; on the Google Reader path the reference starts one goroutine per row, so its sends have
+  no order, while this port sends them one after another in the order the handler read the rows.
+- On the Google Reader path the document carries `"enclosures":[]`, as the reference's does, because its
+  read does not load them; on the Fever path and the refresh path it carries the row's attachments.
+- The REST API's `POST /v1/entries/{entryID}/save`, the reference's third `SendEntry` caller, is not
+  registered yet; it is tracked in issue #121.
+- `reading_time` in both events is `ReadingTime.estimate` for the content at the two default speeds,
+  computed when the document is written. The reference sends the stored column, which its processor fills
+  only for an account whose `show_reading_time` is on (`internal/reader/processor/reading_time.go`,
+  `updateEntryReadingTime`) and at the account's own reading speeds, so for an account with the setting
+  off it sends `0`. This port has neither setting — the user document answers `show_reading_time` as
+  true — so it always sends the estimate; the podcast and watch-time halves are the ones the REST entry
+  document's bullet records.
+- On the refresh path the reference hands `PushEntries` the feed and the entries it has in memory; this port
+  reads the feed row, the rows by hash and their attachments after the transaction commits. A failing read
+  there is logged as "Unable to read the entries for the integrations", a line the reference does not have
+  because it reads nothing at that point. The document this read produces can differ from what the reference
+  would send: an enclosure whose url is blank, or whose url repeats one already stored for the same row, is
+  not stored at all (`createEnclosure` answers without inserting for a blank url and does nothing on the
+  conflict), so the read can answer fewer attachments than the entry in memory carries; the tags are the
+  empty list here, because the port stores none, where the reference sends the categories its parser read
+  for the entry (`internal/reader/rss/adapter.go`, `atom/atom_10_adapter.go`, `json/adapter.go`; the RSS
+  and Atom 1.0 adapters fall back to the feed's categories when the entry has none, and the RDF and
+  Atom 0.3 adapters read none), and its `new_entries` event writes them
+  (`webhook.go`, `SendNewEntriesWebhookEvent`); a row's status or starred flag can change
+  between the commit and this read, so the document can carry a state the entry in memory could not have
+  had; and this read waits for a pooled connection, which can fail with a connection-pool timeout where the
+  reference has no pool to wait on.

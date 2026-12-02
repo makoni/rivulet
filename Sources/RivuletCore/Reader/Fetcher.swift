@@ -167,11 +167,20 @@ public actor Fetcher {
             for (name, value) in request.headers {
                 ahcRequest.headers.add(name: name, value: value)
             }
-            response = try await client.execute(
+            let task = client.execute(
                 request: ahcRequest,
                 delegate: ResponseAccumulator(request: ahcRequest, maxBodySize: options.maxBodySize),
                 deadline: deadline
-            ).futureResult.get()
+            )
+            // NIO's `get()` ignores the cancellation of the calling task, so the handler cancels the
+            // request itself: the client closes the connection and the future fails with
+            // `HTTPClientError.cancelled`, so the cache entry is released only once the request has
+            // ended. That is what lets `IntegrationSends.shutdown()` cut a send in flight short.
+            response = try await withTaskCancellationHandler {
+                try await task.futureResult.get()
+            } onCancel: {
+                task.cancel()
+            }
         } catch {
             throw mapError(error)
         }

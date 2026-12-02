@@ -17,11 +17,13 @@ public enum FeverRoutes {
     /// subtree half and the method mismatch — where the reference answers 405 and this port
     /// answers Vapor's 404 for a method not registered here — are recorded in `docs/parity.md`.
     ///
-    /// `mediaProxy` is the rewrite the items read applies to each entry's content.
+    /// `mediaProxy` is the rewrite the items read applies to each entry's content. `dispatcher` is the
+    /// notification dispatcher the `saved` branch of the item write sends the row through; it is
+    /// optional because a caller that does not wire notifications has none.
     public static func register(on application: Application, storage: SQLiteStorage,
-        mediaProxy: MediaProxy) {
+        mediaProxy: MediaProxy, dispatcher: IntegrationDispatcher? = nil) {
         let auth = FeverAuth(storage: storage)
-        let handlers = FeverHandlers(storage: storage, mediaProxy: mediaProxy)
+        let handlers = FeverHandlers(storage: storage, mediaProxy: mediaProxy, dispatcher: dispatcher)
         let handle = auth.withAuth { request, userID, form in
             try await handlers.serve(request: request, userID: userID, form: form)
         }
