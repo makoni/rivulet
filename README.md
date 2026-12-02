@@ -35,8 +35,8 @@ A small, single-binary RSS/Atom reader for a personal server:
   Classic and Capy Reader; `docs/clients.md` records what each one was checked against.
 - **CLI-first** — no web interface; everything is managed with commands and environment variables.
 - **Notifications** — five providers (webhook, ntfy, Apprise, Pushover, Telegram bot): the entries a
-  refresh inserts are sent to the providers the account has enabled, as is an entry a client saves, and
-  the send does not hold up the refresh.
+  refresh inserts are sent to the providers the account has enabled, while an entry a client saves goes
+  to the webhook only, and the send does not hold up the refresh.
 - **Health checks** — `/healthz` and `/liveness` for the process, `/readiness`, `/readyz` and
   `/healthcheck` for the database; see `docs/deploy.md`.
 - **Built with** — [Vapor 4](https://vapor.codes),

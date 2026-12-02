@@ -10,9 +10,11 @@
 //
 // What these pins cannot show: that nothing is sent when the pipeline has no dispatcher — every patch that
 // kept the rule would send nothing, so the guard is stated in the code rather than pinned; that the trigger
-// runs after the transaction committed, since the pin reads the request and not the commit; and that the
+// runs after the transaction committed, since the pin reads the request and not the commit; that the
 // settings read happens inside the dispatcher rather than in the pipeline, which the pin reads only through
-// the request the flag allows.
+// the request the flag allows; and that the send reads the hashes in the order it was given them rather
+// than in the order the rows came out, which this fixture cannot separate — that rule is pinned by
+// `EntryRepositoryHashesTests` and `IntegrationDispatcherTests`.
 import Foundation
 import Logging
 import Testing
@@ -83,8 +85,12 @@ import Testing
     }
 
     @Test func theHashesReachTheBodyInTheOrderTheRefreshReportedThem() async throws {
-        // The pipeline processes the parsed entries oldest first, so its order is not the order the rows
-        // came out in: the document declares a then b, and the rows come out b then a.
+        // Here the order the refresh reported is the reverse of the order the document declared, and the
+        // expectation below shows it is not the sorted order either, so this pin rules those two out. It
+        // cannot rule out a read ordered by the rows, because the rows were inserted in the order the
+        // refresh reported them: such a patch answers the same order here. The ordering rule of that read
+        // is pinned by `EntryRepositoryHashesTests` and by
+        // `IntegrationDispatcherTests.theEntriesReachTheBodyInTheOrderOfTheHashes`.
         try await withCase(behaviors: [
             feedPath: StubFeedServer.Behavior(body: Data(rss([("c-a", "https://example.com/a"),
                 ("c-b", "https://example.com/b")]).utf8)),
@@ -100,7 +106,7 @@ import Testing
             let first = try #require(body.range(of: "\"hash\":\"\(order[0])\""))
             let second = try #require(body.range(of: "\"hash\":\"\(order[1])\""))
             #expect(first.lowerBound < second.lowerBound,
-                "the order the refresh reported, not the order the rows came out in")
+                "the order the refresh reported, which is neither the sorted order nor the document order")
             #expect(order[0] != order.sorted()[0],
                 "the two orders are different here, which is what makes the pin read one of them")
         }

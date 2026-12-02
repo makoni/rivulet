@@ -45,8 +45,10 @@ extension FeverHandlers {
                 return prepared
             }
 
-            if let dispatcher, !events.isEmpty {
-                Task { await dispatcher.sendSaveEntries(events) }
+            // The send is the reference's `go`: the handler does not wait for it, and an empty event list
+            // does nothing. The dispatcher tracks the send so its `shutdown()` can cut it short.
+            if let dispatcher {
+                await dispatcher.startSaveEntries(events)
             }
 
             return answer()

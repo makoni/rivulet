@@ -57,9 +57,10 @@ public struct RefreshPipeline: Sendable {
     /// committed before the error is thrown, so the caller sees the row the reference would
     /// have written.
     ///
-    /// When the pipeline has a dispatcher, the hashes this refresh inserted are sent to it after the
-    /// transaction commits, and the caller is not waited for by the send — that is the reference's `go`,
-    /// recorded in `docs/parity.md`. Nothing is sent for a refresh that inserted nothing.
+    /// When the pipeline has a dispatcher, the hashes this refresh inserted are started on it through
+    /// `startPush` after the transaction commits, and the caller is not waited for by the send — that is
+    /// the reference's `go`, recorded in `docs/parity.md`. Nothing is started for a refresh that inserted
+    /// nothing, and the send is tracked by the dispatcher, so its `shutdown()` can cut it short.
     public func refresh(userID: Int, feedID: Int, forceRefresh: Bool = false)
         async throws -> RefreshOutcome {
         let result = try await storage.withTransaction { connection in
@@ -69,10 +70,8 @@ public struct RefreshPipeline: Sendable {
         switch result {
         case .completed(let outcome):
             if let dispatcher, !outcome.newEntryHashes.isEmpty {
-                Task {
-                    await dispatcher.pushEntries(userID: userID, feedID: feedID,
-                        entryHashes: outcome.newEntryHashes)
-                }
+                await dispatcher.startPush(userID: userID, feedID: feedID,
+                    entryHashes: outcome.newEntryHashes)
             }
             return outcome
         case .recorded(let error):

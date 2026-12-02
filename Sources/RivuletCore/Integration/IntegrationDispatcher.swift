@@ -20,6 +20,9 @@ public struct IntegrationDispatcher: Sendable {
     /// Internal because the branches in `IntegrationDispatcher+Push.swift` send through it.
     let client: IntegrationHTTPClient
     private let logger: Logger
+    /// The tracker the started sends run through, so ``shutdown()`` can drop a later start and cut short
+    /// a running send. An actor, so the copies of this struct share the one tracker created here.
+    private let sends: IntegrationSends
 
     /// Creates a dispatcher.
     ///
@@ -31,6 +34,48 @@ public struct IntegrationDispatcher: Sendable {
         self.storage = storage
         self.client = client
         self.logger = logger
+        self.sends = IntegrationSends()
+    }
+
+    /// Starts the push for the hashes one refresh inserted, tracked by ``IntegrationSends`` so that
+    /// ``shutdown()`` can drop a later start and cut short a running send. The start itself does not wait
+    /// for the send, which is what the callers rely on; the send is
+    /// ``pushEntries(userID:feedID:entryHashes:)``.
+    ///
+    /// - Parameters:
+    ///   - userID: The account the settings and the rows belong to.
+    ///   - feedID: The feed the entries belong to.
+    ///   - entryHashes: The hashes the caller hands to the send.
+    public func startPush(userID: Int, feedID: Int, entryHashes: [String]) async {
+        await sends.start {
+            await self.pushEntries(userID: userID, feedID: feedID, entryHashes: entryHashes)
+        }
+    }
+
+    /// Starts the send for the prepared save-entry events, tracked by ``IntegrationSends`` the same way
+    /// ``startPush(userID:feedID:entryHashes:)`` is. An empty list does nothing; the start itself does not
+    /// wait for the send, which is what the callers rely on, so the caller answers before the send
+    /// finishes, as the reference's `go` lets its handler do.
+    ///
+    /// - Parameter prepared: The events ``prepareSaveEntries(_:userID:entries:readsEnclosures:)`` read.
+    public func startSaveEntries(_ prepared: [PreparedSaveEntry]) async {
+        if prepared.isEmpty { return }
+
+        await sends.start {
+            await self.sendSaveEntries(prepared)
+        }
+    }
+
+    /// Ends the tracker: starts made after this call are dropped, and the running sends are cancelled and
+    /// awaited, so no send outlives this call.
+    ///
+    /// A cancelled send fails and is logged like any failed send, by the send's own failure path; this is
+    /// the reference's goroutines being cut short at exit. The difference `docs/parity.md` records is that
+    /// the port runs its sends through this tracker, so the cut-short send is logged here while the
+    /// reference logs nothing at exit, and that a later start is dropped rather than sent through a client
+    /// that is already closed.
+    public func shutdown() async {
+        await sends.shutdown()
     }
 
     /// `PushEntries` for the entries one refresh inserted.

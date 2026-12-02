@@ -46,8 +46,11 @@
     A refresh that inserts entries sends them to the notification providers the account has set up —
     webhook, ntfy, Apprise, Pushover or the Telegram bot — and the send does not hold up the refresh; a
     provider that fails is reported and the run goes on. A single entry is sent the same way when a
-    client saves it. The settings come from `rivulet integration-credentials --provider`, and a feed can
-    carry its own notification values through `rivulet feed-notifications`. A provider reaches a private
-    or loopback address only with `INTEGRATION_ALLOW_PRIVATE_NETWORKS`.
+    client saves it, but only to the webhook: the other providers are reached only by a refresh. ntfy and
+    Pushover need the feed's own flag as well as the account's setting, so a feed reaches them only when
+    `rivulet feed-notifications <url> --ntfy on` or `--pushover on` has turned that flag on. The settings
+    come from `rivulet integration-credentials --provider`, and a feed can carry its own notification
+    values through `rivulet feed-notifications`. A provider reaches a private or loopback address only
+    with `INTEGRATION_ALLOW_PRIVATE_NETWORKS`.
   }
 }

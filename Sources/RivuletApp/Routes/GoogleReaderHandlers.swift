@@ -257,7 +257,7 @@ struct GoogleReaderHandlers: Sendable {
         async throws {
         let dispatcher = self.dispatcher
 
-        try await storage.withConnection { connection in
+        let events = try await storage.withConnection { connection -> [PreparedSaveEntry] in
             let entries = EntryRepository(connection)
             let listed = try await entries.list(EntryQuery(userID: userID, entryIDs: entryIDs))
 
@@ -313,10 +313,14 @@ struct GoogleReaderHandlers: Sendable {
                 try await entries.setStarred(userID: userID, entryIDs: starredIDs, starred: true)
             }
 
-            // The send is the reference's `go`: the handler does not wait for it.
-            if let dispatcher, !events.isEmpty {
-                Task { await dispatcher.sendSaveEntries(events) }
-            }
+            return events
+        }
+
+        // The send is the reference's `go`: the handler does not wait for it. The start runs after the
+        // closure returns, so the checkout is released before the send reads through the storage again,
+        // and the dispatcher tracks the send so its `shutdown()` can cut it short.
+        if let dispatcher {
+            await dispatcher.startSaveEntries(events)
         }
     }
 

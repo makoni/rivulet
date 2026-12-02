@@ -2,8 +2,9 @@
 //
 // What these pins can fail on, each checked by patching the rule and reverting: that only the rows the
 // request newly starred are sent — a patch that sent every row it read fails on the row that was already
-// starred, and a patch that sent for a read-only change fails on the pin that marks without starring;
-// that the document carries the state the handler read, which a conversion that read the row after the
+// starred, and a patch that sent for a read-only change fails on the pin that marks without starring; that
+// exactly one request reached the stub, which a patch that sent the same row twice fails on; that the
+// document carries the state the handler read, which a conversion that read the row after the
 // handler's own write fails on — the pin reads the row back as starred while the document says false; the
 // flag rule, which a patch that sent without reading the flag fails on; that this path's caller asks for no
 // attachments, which a patch that passed the reading flag as true fails on — the pin seeds an attachment on
@@ -54,6 +55,11 @@ import Testing
             let bodies = await receivedBodies(from: server, path: Self.hookPath, expecting: 1)
             #expect(bodies.count == 1, "only the row the request newly starred")
             #expect(bodies[0].contains("\"hash\":\"h-new\""))
+
+            // The body helper answers as soon as one send arrives, so the number of arrivals is read as an
+            // absence through its bounded window: a patch that sent the same row twice answers two here.
+            #expect(await arrivalCount(from: server, path: Self.hookPath) == 1,
+                "one send, for the one row the request newly starred")
 
             // The handler's own write is committed by now, so the two states can be read apart.
             try await storage.withConnection { connection in

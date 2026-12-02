@@ -1742,19 +1742,25 @@ of them; what follows is what the providers themselves do differently from the r
 - The settings read that decides whether anything runs happens before the caller's own write, so the
   caller answers the 500 before writing where the reference answers it after writing. The reference's
   refresh path is the one that logs its settings failure and goes on, which this port keeps — with one
-  qualification: the reference reads the settings on every refresh, before its `len(newEntries) > 0` check
-  (`internal/reader/handler/handler.go`), so it logs a failing read even for a refresh that inserted
-  nothing, while this port reads them only when the refresh inserted rows, so a refresh that inserted
-  nothing reads and logs nothing. The two client-API paths report the failure as an error, as the
-  reference does.
+  qualification: the reference reads the settings inside the branch for a document it parsed and stored,
+  before its `len(newEntries) > 0` check (`internal/reader/handler/handler.go`), so it logs a failing read
+  for a refresh that parsed and stored a document but inserted nothing, while this port reads them only
+  when the refresh inserted rows, so a refresh that inserted nothing — and a conditional hit, which
+  reaches no such branch — reads and logs nothing. The two client-API paths report the failure as an
+  error, as the reference does.
 - A row whose feed the read does not have cannot exist on either side: `entries.feed_id` references `feeds`,
   and the reference's query builder joins the feed, so `entry.Feed` is never nil there — its webhook event
   dereferences `entry.Feed` without a check (`internal/integration/webhook/webhook.go`,
   `SendSaveEntryWebhookEvent`). The port skips such a row rather than failing; no pin can reach it.
-- The send is not waited for: the reference's `go` and this port's `Task` both let the caller answer
-  before the send finishes, and the pins read the request the stub received rather than the task itself.
-  Because the sends are not awaited, a send still running when the process stops is cut short, as the
-  reference's goroutines are at exit: `shutdown()` closes the integration client and the failure is logged.
+- The send is not waited for: the reference's `go` and this port's tracked start both let the caller
+  answer before the send finishes, and the pins read the request the stub received rather than the send
+  itself. At exit the two differ. The reference's goroutines are cut short at exit and nothing is logged
+  for them; this port runs its sends through `IntegrationSends` — its own bookkeeping, which the reference
+  has nothing like — so `shutdown()` drops a start made after it, and cancels the sends that were running
+  and waits for them, so each cut-short send is logged by its own failure path before the client is closed.
+  The cancellation reaches a send through the fetcher, which cancels the request of a cancelled task, so
+  the connection is closed rather than read to its deadline. `rivulet refresh` is cut short at exit the
+  way the reference's `-refresh-feeds` is, with the same difference.
 - The two triggers are the reference's two: the refresh path sends the hashes one refresh inserted, and
   the client-API path sends a saved row — Google Reader the rows its `edit-tag` newly starred, Fever only
   the `saved` branch of `mark=item`. The order each send list holds is the order the caller read the rows
@@ -1768,4 +1774,12 @@ of them; what follows is what the providers themselves do differently from the r
 - On the refresh path the reference hands `PushEntries` the feed and the entries it has in memory; this port
   reads the feed row, the rows by hash and their attachments after the transaction commits. A failing read
   there is logged as "Unable to read the entries for the integrations", a line the reference does not have
-  because it reads nothing at that point.
+  because it reads nothing at that point. The document this read produces can differ from what the reference
+  would send: an enclosure whose url is blank, or whose url repeats one already stored for the same row, is
+  not stored at all (`createEnclosure` answers without inserting for a blank url and does nothing on the
+  conflict), so the read can answer fewer attachments than the entry in memory carries; the tags are the
+  empty list here whatever the row holds, because the port has no tags column, which is the same answer the
+  reference gives for a refresh since its parsed entry has none; a row's status or starred flag can change
+  between the commit and this read, so the document can carry a state the entry in memory could not have
+  had; and this read waits for a pooled connection, which can fail with a connection-pool timeout where the
+  reference has no pool to wait on.
