@@ -5,7 +5,11 @@
 // starred, and a patch that sent for a read-only change fails on the pin that marks without starring;
 // that the document carries the state the handler read, which a conversion that read the row after the
 // handler's own write fails on — the pin reads the row back as starred while the document says false; the
-// flag rule, which a patch that sent without reading the flag fails on; and that the handler answers
+// flag rule, which a patch that sent without reading the flag fails on; that this path's caller asks for no
+// attachments, which a patch that passed the reading flag as true fails on — the pin seeds an attachment on
+// the row the request stars and reads the empty list in the body, while `FeverSaveEntryTests` reads the same
+// row's attachment through the Fever caller, so the two pins go red when the two values are swapped; and that
+// the handler answers
 // before the send finishes, which a patch that awaited the send inside the handler fails on because the
 // stub holds that answer back while the pin reads when the response came back; and the two halves of the
 // settings read, which a patch that swallowed its failure or that read the settings for a request that
@@ -22,6 +26,7 @@
 // The failing settings read is pinned here too, which the reference answers as a 500 after its own write
 // while this port answers it before the write — the deviation `docs/parity.md` records — and the pin that
 // makes only that read fail drops the `integrations` table, as the other suites that pin it do.
+import FluentKit
 import Foundation
 import Testing
 @testable import RivuletCore
@@ -166,6 +171,25 @@ import Testing
         }
     }
 
+    @Test func theDocumentCarriesAnEmptyAttachmentListBecauseThisPathsReadDoesNotLoadThem() async throws {
+        // The reference's `editTagHandler` reads the rows through the query builder without
+        // `WithEnclosures()`, so every row it builds carries an empty list whatever the storage has for it.
+        // A patch that passed the reading flag as true to this path's caller fails here; `FeverSaveEntryTests`
+        // fails on the patch that swaps the two values the other way, because its caller reads them.
+        try await withCase { storage, requests, server, token, ids, header in
+            let response = try await requests.post(Self.tagPath,
+                raw: requests.body(token: token, pairs: ["a=user/-/state/com.google/starred",
+                    "i=\(ids.newID)"]), header: header)
+            #expect(response.status == .ok)
+
+            let bodies = await receivedBodies(from: server, path: Self.hookPath, expecting: 1)
+            #expect(bodies.count == 1, "the row the request starred has an attachment in the storage")
+            #expect(bodies[0].contains("\"enclosures\":[]"),
+                "the document carries the empty list, as the reference's does")
+            #expect(!bodies[0].contains("media-new"), "nothing was read for that attachment")
+        }
+    }
+
     // MARK: - Helpers
 
     private struct IDs {
@@ -206,6 +230,13 @@ import Testing
 
                     let newID = try await seedEntry(connection, userID: userID, feedID: feedID,
                         hash: "h-new", title: "New", url: "https://example.com/new")
+                    // An attachment for the row the request stars, so the pins can tell a read that loaded
+                    // it from the empty list this path's caller asks for.
+                    try await sqlDatabase(connection).raw("""
+                        INSERT INTO enclosures (entry_id, url, mime_type, size)
+                        VALUES (\(bind: newID), \(bind: "https://example.com/media-new"),
+                            \(bind: "image/png"), \(bind: 128))
+                        """).run()
                     let knownID = try await seedEntry(connection, userID: userID, feedID: feedID,
                         hash: "h-known", title: "Known", url: "https://example.com/known", starred: true)
                     return IDs(newID: newID, knownID: knownID)

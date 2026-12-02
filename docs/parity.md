@@ -1647,7 +1647,7 @@ This port's form for that is `RestV1Query.optionalBoolean`, which is kept apart 
 them `webhook_enabled` and `apprise_enabled` (not the ntfy, Pushover or Telegram flags). This port has
 the table for the five provider settings, so the route answers the two flags the rule reads: the pin
 reads them true on their own, and reads false for an account whose only flag is one of the three the
-reference's list does not name. The other twenty-one names have no column here, so that half of the
+reference's list does not name. The other twenty-two names have no column here, so that half of the
 reference's rule has nothing to pin on this port. The reference's `HasSaveEntry` answers false for a
 scan that fails rather than reporting the error, which this port matches; the credential pairs still
 live on the account row and are not part of the rule.
@@ -1703,8 +1703,8 @@ of them; what follows is what the providers themselves do differently from the r
 - Fields the port has no columns for are written as the reference writes them when they are unset:
   `comments_url`, `share_code` and the tags are the empty string and the empty list, and
   `media_progression` is zero. An entry the reference builds with `model.NewEntry` has both collections
-  as empty slices, so the writer emits `[]` rather than `null`; the port always emits `[]`, which is where
-  the two agree for every entry this port can read.
+  as empty slices, so the writer emits `[]` rather than `null`; the port emits `[]` for the tags, and for
+  the attachments when the row has none or when the path does not read them — the Google Reader path.
 - The ntfy internal-links rule is not ported: the reference replaces the click with its own
   `<base>/unread/entry/<id>` when the setting is on, and this port has no web UI to point at. The click is
   the entry's url as the row holds it.
@@ -1734,10 +1734,19 @@ of them; what follows is what the providers themselves do differently from the r
 - Only three providers have a settings guard of their own, and the port pins those: the webhook url, the
   apprise pair, and the pushover pair. ntfy and telegram have none in the reference — the caller checks
   the settings before it builds a client — so the port sends whatever the settings give it there.
+- The providers' own debug lines are not written: the reference logs `Sending Ntfy message`
+  (`internal/integration/ntfy/ntfy.go`), `Sending Apprise notification`
+  (`internal/integration/apprise/apprise.go`) and `Sending Pushover message`
+  (`internal/integration/pushover/pushover.go`) once per message inside the clients, and this port's clients
+  have no logger. Only the dispatcher's lines are written — one per provider, and Telegram's per entry.
 - The settings read that decides whether anything runs happens before the caller's own write, so the
   caller answers the 500 before writing where the reference answers it after writing. The reference's
-  refresh path is the one that logs its settings failure and goes on, which this port keeps; the two
-  client-API paths report the failure as an error, as the reference does.
+  refresh path is the one that logs its settings failure and goes on, which this port keeps — with one
+  qualification: the reference reads the settings on every refresh, before its `len(newEntries) > 0` check
+  (`internal/reader/handler/handler.go`), so it logs a failing read even for a refresh that inserted
+  nothing, while this port reads them only when the refresh inserted rows, so a refresh that inserted
+  nothing reads and logs nothing. The two client-API paths report the failure as an error, as the
+  reference does.
 - A row whose feed the read does not have cannot exist on either side: `entries.feed_id` references `feeds`,
   and the reference's query builder joins the feed, so `entry.Feed` is never nil there — its webhook event
   dereferences `entry.Feed` without a check (`internal/integration/webhook/webhook.go`,
@@ -1752,6 +1761,8 @@ of them; what follows is what the providers themselves do differently from the r
   in, which for the refresh path is the order the refresh reported them, not the order the rows came out
   in the storage; on the Google Reader path the reference starts one goroutine per row, so its sends have
   no order, while this port sends them one after another in the order the handler read the rows.
+- On the Google Reader path the document carries `"enclosures":[]`, as the reference's does, because its
+  read does not load them; on the Fever path and the refresh path it carries the row's attachments.
 - The REST API's `POST /v1/entries/{entryID}/save`, the reference's third `SendEntry` caller, is not
   registered yet; it is tracked in issue #121.
 - On the refresh path the reference hands `PushEntries` the feed and the entries it has in memory; this port

@@ -13,11 +13,12 @@ import FluentKit
 /// send — that is the reference's `go`, and the difference is recorded in `docs/parity.md`.
 ///
 /// ``SQLiteStorage/withConnection(_:)``: ``pushEntries(userID:feedID:entryHashes:)`` opens its own
-/// checkout, while ``prepareSaveEntries(_:userID:entries:)`` runs on the caller's connection, so the rows
-/// it reads are the rows the caller read before its own write.
+/// checkout, while ``prepareSaveEntries(_:userID:entries:readsEnclosures:)`` runs on the caller's
+/// connection, so the rows it reads are the rows the caller read before its own write.
 public struct IntegrationDispatcher: Sendable {
     private let storage: SQLiteStorage
-    private let client: IntegrationHTTPClient
+    /// Internal because the branches in `IntegrationDispatcher+Push.swift` send through it.
+    let client: IntegrationHTTPClient
     private let logger: Logger
 
     /// Creates a dispatcher.
@@ -34,10 +35,11 @@ public struct IntegrationDispatcher: Sendable {
 
     /// `PushEntries` for the entries one refresh inserted.
     ///
-    /// An empty `entryHashes` answers nothing before anything is read, which is what the reference's
-    /// caller does (`len(newEntries) > 0`). The settings decide whether any branch could run: when none
-    /// can, nothing else is read. A failing settings read logs the reference's message for the refresh
-    /// path and returns; any other read failure is logged and returns, because there is nothing to send.
+    /// An empty `entryHashes` returns before anything is read; the reference reads the settings first and
+    /// checks the count after, a difference `docs/parity.md` records. The settings decide whether any branch
+    /// could run: when none can, nothing else is read. A failing settings read logs the reference's message
+    /// for the refresh path and returns; any other read failure is logged and returns, because there is
+    /// nothing to send.
     ///
     /// - Parameters:
     ///   - userID: The account the settings and the rows belong to.
@@ -47,9 +49,24 @@ public struct IntegrationDispatcher: Sendable {
     public func pushEntries(userID: Int, feedID: Int, entryHashes: [String]) async {
         if entryHashes.isEmpty { return }
 
-        let read: PushRead
+        switch await readPushInputs(userID: userID, feedID: feedID, entryHashes: entryHashes) {
+        case .settingsFailed(let message):
+            log(.error, "Fetching integrations failed; the refresh process will go on, but no integrations will run this time",
+                metadata: ["user_id": .string("\(userID)"), "feed_id": .string("\(feedID)"),
+                    "error": .string(message)])
+        case .nothingToRun:
+            break
+        case .inputs(let inputs):
+            await runPushBranches(inputs, userID: userID, feedID: feedID)
+        }
+    }
+
+    /// The read `PushEntries` makes before its branches run. Any other read failure answers
+    /// `nothingToRun` after this port's own line for it is logged — the reference reads nothing at this
+    /// point, so it has no such line — and the caller runs no branch.
+    private func readPushInputs(userID: Int, feedID: Int, entryHashes: [String]) async -> PushRead {
         do {
-            read = try await storage.withConnection { connection in
+            return try await storage.withConnection { connection in
                 let settings: IntegrationSettings
                 do {
                     settings = try await IntegrationRepository(connection).settings(userID: userID)
@@ -80,18 +97,7 @@ public struct IntegrationDispatcher: Sendable {
             log(.error, "Unable to read the entries for the integrations",
                 metadata: ["user_id": .string("\(userID)"), "feed_id": .string("\(feedID)"),
                     "error": .string("\(error)")])
-            return
-        }
-
-        switch read {
-        case .settingsFailed(let message):
-            log(.error, "Fetching integrations failed; the refresh process will go on, but no integrations will run this time",
-                metadata: ["user_id": .string("\(userID)"), "feed_id": .string("\(feedID)"),
-                    "error": .string(message)])
-        case .nothingToRun:
-            break
-        case .inputs(let inputs):
-            await runPushBranches(inputs, userID: userID, feedID: feedID)
+            return .nothingToRun
         }
     }
 
@@ -110,15 +116,24 @@ public struct IntegrationDispatcher: Sendable {
     /// the read does not have is skipped; such a row cannot exist, because `entries.feed_id` references
     /// `feeds`, so no pin can reach the guard.
     ///
+    /// `readsEnclosures` is whether the caller's own read loaded the attachments. The reference reads them on
+    /// the Fever path because `GetEntry()` calls `EnclosuresByEntryID`
+    /// (`internal/storage/entry_query_builder.go`), and not on the Google Reader path because `editTagHandler`
+    /// reads the rows with `NewEntryQueryBuilder(userID).WithEntryIDs(itemIDs...).GetEntries()`, which has no
+    /// `WithEnclosures()` (`internal/googlereader/handler.go`), leaving every row with the empty list
+    /// `model.NewEntry()` makes (`internal/model/entry.go`). For `false` the document carries `[]` whatever the
+    /// row has, and nothing is read for the attachments.
+    ///
     /// - Parameters:
     ///   - connection: The caller's checked-out connection.
     ///   - userID: The account the settings and the rows belong to.
     ///   - entries: The rows to send, in the order the caller read them.
+    ///   - readsEnclosures: Whether the caller's read loaded the attachments; `false` writes the empty list.
     /// - Returns: One prepared event per row that can be sent, and nothing when the webhook flag is off or
     ///   `entries` is empty.
     /// - Throws: The read failure, which the callers answer with the 500.
-    public func prepareSaveEntries(_ connection: any Database, userID: Int, entries: [Entry])
-        async throws -> [PreparedSaveEntry] {
+    public func prepareSaveEntries(_ connection: any Database, userID: Int, entries: [Entry],
+        readsEnclosures: Bool) async throws -> [PreparedSaveEntry] {
         if entries.isEmpty { return [] }
 
         let settings = try await IntegrationRepository(connection).settings(userID: userID)
@@ -141,14 +156,14 @@ public struct IntegrationDispatcher: Sendable {
                 webhookURL: feed.webhookURL.isEmpty ? settings.webhookURL : feed.webhookURL,
                 webhookSecret: settings.webhookSecret,
                 entry: IntegrationDispatcher.notificationEntry(from: entry,
-                    enclosures: try await store.fetchEnclosures(entryID: entryID)),
+                    enclosures: readsEnclosures ? try await store.fetchEnclosures(entryID: entryID) : []),
                 feed: feedInput))
         }
         return prepared
     }
 
-    /// The second half: sends what ``prepareSaveEntries(_:userID:entries:)`` read, in the order it read
-    /// them. A failing event is logged with the reference's message and the next one still runs.
+    /// The second half: sends what ``prepareSaveEntries(_:userID:entries:readsEnclosures:)`` read, in the
+    /// order it read them. A failing event is logged with the reference's message and the next one still runs.
     public func sendSaveEntries(_ prepared: [PreparedSaveEntry]) async {
         for event in prepared {
             let metadata = entryMetadata(userID: event.entry.userID, entryID: event.entry.id,
@@ -164,113 +179,23 @@ public struct IntegrationDispatcher: Sendable {
         }
     }
 
-    // MARK: - The five branches, in the reference's order
-
-    private func runPushBranches(_ inputs: PushInputs, userID: Int, feedID: Int) async {
-        let settings = inputs.settings
-        let feed = IntegrationDispatcher.notificationFeed(from: inputs.feed,
-            categoryTitle: inputs.categoryTitle)
-        let entries = inputs.entries.map { entry in
-            IntegrationDispatcher.notificationEntry(from: entry,
-                enclosures: entry.id.flatMap { inputs.enclosures[$0] } ?? [])
-        }
-        let base = pushMetadata(userID: userID, feedID: feedID, count: entries.count)
-
-        if settings.webhookEnabled {
-            let webhookURL = inputs.feed.webhookURL.isEmpty ? settings.webhookURL : inputs.feed.webhookURL
-            let metadata = with(base, ["webhook_url": .string(webhookURL)])
-            log(.debug, "Sending new entries to Webhook", metadata: metadata)
-
-            do {
-                try await WebhookClient(url: webhookURL, secret: settings.webhookSecret)
-                    .sendNewEntries(feed: feed, entries: entries, using: client)
-            } catch {
-                log(.warning, "Unable to send new entries to Webhook", metadata: with(metadata, error))
-            }
-        }
-
-        if settings.ntfyEnabled && inputs.feed.ntfyEnabled {
-            let topic = inputs.feed.ntfyTopic.isEmpty ? settings.ntfyTopic : inputs.feed.ntfyTopic
-            let metadata = with(base, ["topic": .string(topic)])
-            log(.debug, "Sending new entries to Ntfy", metadata: metadata)
-
-            do {
-                try await NtfyClient(url: settings.ntfyURL, topic: topic,
-                    apiToken: settings.ntfyAPIToken, username: settings.ntfyUsername,
-                    password: settings.ntfyPassword, iconURL: settings.ntfyIconURL,
-                    priority: inputs.feed.ntfyPriority)
-                    .send(feed: feed, entries: entries, using: client)
-            } catch {
-                log(.warning, "Unable to send new entries to Ntfy", metadata: ["error": .string("\(error)")])
-            }
-        }
-
-        if settings.appriseEnabled {
-            log(.debug, "Sending new entries to Apprise", metadata: base)
-
-            let services = inputs.feed.appriseServiceURLs.isEmpty ? settings.appriseServicesURL
-                : inputs.feed.appriseServiceURLs
-            do {
-                try await AppriseClient(servicesURL: services, baseURL: settings.appriseURL)
-                    .send(feed: feed, entries: entries, using: client)
-            } catch {
-                log(.warning, "Unable to send new entries to Apprise",
-                    metadata: ["error": .string("\(error)")])
-            }
-        }
-
-        if settings.pushoverEnabled && inputs.feed.pushoverEnabled {
-            log(.debug, "Sending new entries to Pushover", metadata: base)
-
-            do {
-                try await PushoverClient(user: settings.pushoverUser, token: settings.pushoverToken,
-                    priority: inputs.feed.pushoverPriority, device: settings.pushoverDevice,
-                    urlPrefix: settings.pushoverPrefix)
-                    .send(feed: feed, entries: entries, using: client)
-            } catch {
-                log(.warning, "Unable to send new entries to Pushover",
-                    metadata: ["error": .string("\(error)")])
-            }
-        }
-
-        if settings.telegramBotEnabled {
-            // The reference's Telegram endpoint is a constant and the settings have no field for it, so
-            // there is nothing to pass here; `TelegramClient` keeps its own default.
-            let telegram = TelegramClient(botToken: settings.telegramBotToken,
-                chatID: settings.telegramBotChatID, topicID: settings.telegramBotTopicID,
-                disableWebPagePreview: settings.telegramBotDisableWebPagePreview,
-                disableNotification: settings.telegramBotDisableNotification,
-                disableButtons: settings.telegramBotDisableButtons)
-
-            for entry in entries {
-                let metadata = entryMetadata(userID: userID, entryID: entry.id, url: entry.url)
-                log(.debug, "Sending a new entry to Telegram", metadata: metadata)
-
-                do {
-                    try await telegram.send(feed: feed, entry: entry, using: client)
-                } catch {
-                    log(.error, "Unable to send entry to Telegram", metadata: with(metadata, error))
-                }
-            }
-        }
-    }
-
     // MARK: - The reference's log lines
 
-    /// One `slog` call: the level, the message text, and the attribute keys the reference gives.
-    private func log(_ level: Logger.Level, _ message: Logger.Message, metadata: Logger.Metadata) {
+    /// One `slog` call: the level, the message text, and the attribute keys the reference gives. Internal
+    /// because the branches in `IntegrationDispatcher+Push.swift` log through it.
+    internal func log(_ level: Logger.Level, _ message: Logger.Message, metadata: Logger.Metadata) {
         logger.log(level: level, message, metadata: metadata)
     }
 
     /// The keys the reference attaches before a push: the account, the feed and how many rows.
-    private func pushMetadata(userID: Int, feedID: Int, count: Int) -> Logger.Metadata {
+    internal func pushMetadata(userID: Int, feedID: Int, count: Int) -> Logger.Metadata {
         ["user_id": .string("\(userID)"), "feed_id": .string("\(feedID)"),
             "nb_entries": .string("\(count)")]
     }
 
     /// The keys the reference attaches for one row: the account, the row and its url, plus the webhook
     /// url when the save-entry path adds it.
-    private func entryMetadata(userID: Int, entryID: Int, url: String, webhookURL: String? = nil)
+    internal func entryMetadata(userID: Int, entryID: Int, url: String, webhookURL: String? = nil)
         -> Logger.Metadata {
         var metadata: Logger.Metadata = ["user_id": .string("\(userID)"),
             "entry_id": .string("\(entryID)"), "entry_url": .string(url)]
@@ -281,11 +206,11 @@ public struct IntegrationDispatcher: Sendable {
     }
 
     /// The same keys plus the error the reference appends when a send fails.
-    private func with(_ metadata: Logger.Metadata, _ added: Logger.Metadata) -> Logger.Metadata {
+    internal func with(_ metadata: Logger.Metadata, _ added: Logger.Metadata) -> Logger.Metadata {
         metadata.merging(added) { $1 }
     }
 
-    private func with(_ metadata: Logger.Metadata, _ error: any Error) -> Logger.Metadata {
+    internal func with(_ metadata: Logger.Metadata, _ error: any Error) -> Logger.Metadata {
         with(metadata, ["error": .string("\(error)")])
     }
 }

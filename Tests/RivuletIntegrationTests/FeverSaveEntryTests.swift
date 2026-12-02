@@ -7,7 +7,10 @@
 // rule, which a patch that sent without reading the flag fails on; and that the handler answers before
 // the send finishes, which a patch that awaited the send inside the handler fails on because the stub
 // holds that answer back while the pin reads when the response came back; and the settings read, which a
-// patch that swallowed its failure or that read the settings after the toggle fails on.
+// patch that swallowed its failure or that read the settings after the toggle fails on; and that this path's
+// caller asks for the attachments, which a patch that passed the reading flag as false fails on — the pin
+// seeds an attachment for the row and reads its url in the body, while the Google Reader pins read the same
+// fixture as an empty list, so the two pins go red when the two callers' values are swapped.
 //
 // The application's own wiring is what these pins read: a patch that stopped passing the dispatcher to this
 // path's route registers answers nothing here.
@@ -16,6 +19,7 @@
 // port's handler does not have. The settings read failing is pinned here — the pin drops the
 // `integrations` table so only that read can fail — and this port answers the failure before its own write
 // where the reference answers it after, the deviation `docs/parity.md` records.
+import FluentKit
 import Foundation
 import Testing
 @testable import RivuletCore
@@ -131,6 +135,23 @@ import Testing
         }
     }
 
+    @Test func theDocumentCarriesTheRowsAttachmentBecauseTheFeverCallerReadsThem() async throws {
+        // The reference's `GetEntry()` loads the attachments with `EnclosuresByEntryID`, so this path's caller
+        // asks for them. A patch that passed the reading flag as false here fails on this pin, and
+        // `GoogleReaderSaveEntryTests` fails on the same swap the other way, because its caller does not read
+        // them.
+        try await withCase { storage, requests, server, token, entryID in
+            let response = try await requests.get("api&api_key=\(token)&api&mark=item"
+                + "&id=\(entryID)&as=saved")
+            #expect(response.status == .ok)
+
+            let body = String(decoding: try #require(await receivedBody(from: server, path: Self.hookPath)),
+                as: UTF8.self)
+            #expect(body.contains("\"url\":\"https://example.com/media-one\""),
+                "the attachment the caller read for the row")
+        }
+    }
+
     // MARK: - Helpers
 
     private func receivedBody(from server: StubFeedServer, path: String) async -> Data? {
@@ -171,8 +192,16 @@ import Testing
                         try await sqlDatabase(connection).raw("DROP TABLE integrations").run()
                     }
 
-                    return try await seedEntry(connection, userID: userID, feedID: feedID, hash: "h1",
+                    // The Fever caller reads the attachments, so the pin can read the row's own url in the
+                    // document; the Google Reader pins read the same fixture as an empty list.
+                    let entryID = try await seedEntry(connection, userID: userID, feedID: feedID, hash: "h1",
                         title: "One", url: "https://example.com/one")
+                    try await sqlDatabase(connection).raw("""
+                        INSERT INTO enclosures (entry_id, url, mime_type, size)
+                        VALUES (\(bind: entryID), \(bind: "https://example.com/media-one"),
+                            \(bind: "image/png"), \(bind: 128))
+                        """).run()
+                    return entryID
                 }
 
                 try await body(storage, requests, server, token, entryID)

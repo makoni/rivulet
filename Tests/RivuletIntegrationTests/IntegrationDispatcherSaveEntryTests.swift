@@ -9,7 +9,9 @@
 // storage's own order fails on — the fixture seeds the hashes so the storage order and the list the
 // caller passes differ; the state, which a conversion that read the row after the caller's own write
 // fails on — the pin stars the row between the two halves and expects the document to say `false`; the
-// enclosures, which a conversion that read them for one row or for none fails on; the headers and the
+// enclosures, which a conversion that read them for one row or for none fails on, and the flag that says
+// whether they are read at all, which a conversion that read them whatever the caller asked for fails on and
+// which a conversion that never read them fails on; the headers and the
 // signature, which an uppercase hex or a signature computed from the settings instead of the body fails
 // on; and the failure isolation, which a patch that stopped at the first failing send fails on, and whose
 // recorded line a patch that wrote another level or another key set fails on; and that the settings read
@@ -51,7 +53,7 @@ import Testing
     @Test func theFlagDecidesWhetherAnythingIsPreparedAndSent() async throws {
         try await withCase(on: true) { c, rows in
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: rows)
+                userID: c.userID, entries: rows, readsEnclosures: true)
             #expect(prepared.count == 2, "one event per row when the flag is on")
 
             await c.dispatcher.sendSaveEntries(prepared)
@@ -63,7 +65,7 @@ import Testing
 
         try await withCase(on: false) { c, rows in
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: rows)
+                userID: c.userID, entries: rows, readsEnclosures: true)
             #expect(prepared.isEmpty, "the flag is off, so nothing is prepared")
 
             await c.dispatcher.sendSaveEntries(prepared)
@@ -78,7 +80,7 @@ import Testing
         // The feed's row names another path, so the pin reads which path was answered.
         try await withCase(on: true, feedWebhookURL: self.feedHookPath) { c, rows in
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: rows)
+                userID: c.userID, entries: rows, readsEnclosures: true)
             #expect(prepared.map(\.webhookURL) == [c.server.url(feedHookPath).absoluteString,
                 c.server.url(feedHookPath).absoluteString], "the feed's url wins for both rows")
 
@@ -89,7 +91,7 @@ import Testing
 
         try await withCase(on: true) { c, rows in
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: rows)
+                userID: c.userID, entries: rows, readsEnclosures: true)
             #expect(prepared.map(\.webhookURL)
                 == [c.server.url(hookPath).absoluteString, c.server.url(hookPath).absoluteString],
                 "the account's url applies when the feed has none")
@@ -102,7 +104,7 @@ import Testing
         try await withCase(on: true) { c, rows in
             // The rows were seeded h1 then h2; the caller's list is the other way round.
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: [rows[1], rows[0]])
+                userID: c.userID, entries: [rows[1], rows[0]], readsEnclosures: true)
             await c.dispatcher.sendSaveEntries(prepared)
 
             let bodies = receivedBodies(c)
@@ -115,7 +117,7 @@ import Testing
     @Test func theDocumentCarriesTheStateBeforeTheCallersOwnWrite() async throws {
         try await withCase(on: true) { c, rows in
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: [rows[0]])
+                userID: c.userID, entries: [rows[0]], readsEnclosures: true)
 
             // The caller's write happens between the two halves, and the event still says false.
             let rowID = try #require(rows[0].id)
@@ -132,7 +134,7 @@ import Testing
     @Test func eachRowsEnclosuresReachItsDocument() async throws {
         try await withCase(on: true) { c, rows in
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: rows)
+                userID: c.userID, entries: rows, readsEnclosures: true)
             await c.dispatcher.sendSaveEntries(prepared)
 
             let bodies = receivedBodies(c)
@@ -144,12 +146,29 @@ import Testing
         }
     }
 
+    @Test func theCallerThatDoesNotReadAttachmentsGetsAnEmptyListForARowThatHasOne() async throws {
+        // The reference's Google Reader caller reads the rows without its enclosures, so a caller that says
+        // so gets the empty list whatever the row has. A conversion that read the attachments whatever the
+        // flag said fails here, and the pin above fails for a conversion that never read them.
+        try await withCase(on: true) { c, rows in
+            let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
+                userID: c.userID, entries: [rows[0]], readsEnclosures: false)
+            await c.dispatcher.sendSaveEntries(prepared)
+
+            let bodies = receivedBodies(c)
+            #expect(bodies.count == 1)
+            #expect(bodies[0].contains("\"enclosures\":[]"),
+                "the row has an attachment, but nothing was read for it")
+            #expect(!bodies[0].contains("media-h1"), "the attachment itself is not in the document")
+        }
+    }
+
     // MARK: - Headers and failures
 
     @Test func theHeadersAndTheSignatureReachTheStubForEveryEvent() async throws {
         try await withCase(on: true) { c, rows in
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: rows)
+                userID: c.userID, entries: rows, readsEnclosures: true)
             await c.dispatcher.sendSaveEntries(prepared)
 
             for sent in c.server.received(for: hookPath) {
@@ -166,7 +185,7 @@ import Testing
         // than only the first one; the pin reads that both events ran and both failures were logged.
         try await withCase(on: true, failingSends: true) { c, rows in
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: rows)
+                userID: c.userID, entries: rows, readsEnclosures: true)
             await c.dispatcher.sendSaveEntries(prepared)
 
             #expect(c.server.received(for: hookPath).count == 2, "both events ran")
@@ -194,12 +213,12 @@ import Testing
         // settings before checking the list fails on the first expectation here.
         try await withCase(on: true, droppedSettingsTable: true) { c, rows in
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: [])
+                userID: c.userID, entries: [], readsEnclosures: true)
             #expect(prepared.isEmpty, "nothing to send, so nothing is read")
 
             do {
                 _ = try await c.dispatcher.prepareSaveEntries(c.connection,
-                    userID: c.userID, entries: [rows[0]])
+                    userID: c.userID, entries: [rows[0]], readsEnclosures: true)
                 Issue.record("the settings read should have failed for a row")
             } catch {
                 #expect(String(describing: error).contains("integrations"),

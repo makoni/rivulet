@@ -18,7 +18,8 @@ extension FeverHandlers {
         do {
             // Upstream reads the row through its query builder, scoped to the account; here that is
             // the same read, and the guard runs after it, so a row the read does not find
-            // writes nothing.
+            // writes nothing. The upstream read is `GetEntry()`, which loads the attachments, so the
+            // dispatcher is asked to read them here.
             let events: [PreparedSaveEntry] = try await storage.withConnection { connection -> [PreparedSaveEntry] in
                 let entries = EntryRepository(connection)
                 let entry = try await entries
@@ -31,7 +32,7 @@ extension FeverHandlers {
                 var prepared: [PreparedSaveEntry] = []
                 if form.value(named: "as") == "saved", let dispatcher {
                     prepared = try await dispatcher.prepareSaveEntries(connection, userID: userID,
-                        entries: [entry])
+                        entries: [entry], readsEnclosures: true)
                 }
 
                 switch form.value(named: "as") {

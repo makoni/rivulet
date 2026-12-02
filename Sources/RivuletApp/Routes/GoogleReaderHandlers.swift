@@ -292,11 +292,12 @@ struct GoogleReaderHandlers: Sendable {
 
             // The reference reads the settings after its write; here the read runs before it, so the
             // caller answers the 500 before writing — recorded in `docs/parity.md`. The rows are the
-            // rows as this handler read them, so each document carries the state before the star.
+            // rows as this handler read them, so each document carries the state before the star. The
+            // reference's read here has no `WithEnclosures()`, so the document carries the empty list.
             var events: [PreparedSaveEntry] = []
             if let dispatcher {
                 events = try await dispatcher.prepareSaveEntries(connection, userID: userID,
-                    entries: newlyStarred)
+                    entries: newlyStarred, readsEnclosures: false)
             }
 
             if !readIDs.isEmpty {
