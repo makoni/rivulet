@@ -65,6 +65,19 @@ struct RestV1Response {
         return Response(status: .noContent, headers: responseHeaders)
     }
 
+    /// `response.JSONAccepted`: the names every answer of this path carries, plus the `Content-Type` the
+    /// JSON builder writes, and no body — the accepted builder writes the status and the content type and
+    /// nothing else. `RestV1SaveEntryTests` reads the three through a socket.
+    static func accepted(headers: RestV1Headers) -> Response {
+        var responseHeaders = GoogleReaderResponse.securityHeaders()
+        for line in corsHeaders() { responseHeaders.add(name: line.name, value: line.value) }
+        if Self.writesAuthenticateHeader(headers: headers) {
+            responseHeaders.add(name: "WWW-Authenticate", value: "Basic realm=\"Restricted\"")
+        }
+        responseHeaders.add(name: "Content-Type", value: "application/json")
+        return Response(status: .accepted, headers: responseHeaders)
+    }
+
     /// An assembled answer, with the names every answer of this path carries.
     static func response(status: HTTPStatus, document: JSONValue,
         headers: RestV1Headers) -> Response {

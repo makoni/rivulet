@@ -37,7 +37,7 @@ diverges (SQLite instead of PostgreSQL), behavior must match at the API level, n
 | 7 | [Acceptance & hardening](stage-7-acceptance.md) | done in code — manual checks in issue 130 | M |
 | 8 | [Packaging & deployment](stage-8-deployment.md) | done in code — manual checks in issue 130 | S–M |
 | 9 | [Post-MVP backlog](stage-9-stretch.md) | in progress — the stage-9 issues | — |
-| 10 | [Miniflux REST v1 subset](stage-10-rest-v1.md) | in progress — issue 121 | — |
+| 10 | [Miniflux REST v1 subset](stage-10-rest-v1.md) | done in code — manual checks in issue 130 | — |
 
 **MVP = stages 0–8.** Stage 9 is the 0.1.0 scope, and one of its items is worked as stage 10.
 

@@ -26,11 +26,11 @@ The checks still open before the release are in the 0.1.0 release checklist issu
 | NetNewsWire | Google Reader | 11 | 11 | yes |
 | FeedFlow | Google Reader | 11 | 11 | yes |
 | NewsFlash | Fever | 14 | 13 | yes |
-| Capy Reader | Google Reader + Miniflux REST v1 | 36 | 34 | yes, except deleting a category over REST v1 (#130) |
+| Capy Reader | Google Reader + Miniflux REST v1 | 36 | 35 | yes, except deleting a category over REST v1 (#130) |
 | Reeder Classic | Fever | — (closed source) | — | partly; four items left (#130) |
 
-A recorded call that is not replayed is either one with no route yet (see Capy Reader) or NewsFlash's
-`items?with_ids` size guard, which the app applies before it sends.
+A recorded call that is not replayed is either one this port has no pattern for (see Capy Reader) or
+NewsFlash's `items?with_ids` size guard, which the app applies before it sends.
 
 ## NetNewsWire — Google Reader API
 
@@ -70,10 +70,11 @@ Notes: the API key is the MD5 of `name:password`. NewsFlash's decoder rejects `n
 Setup: a Google Reader-compatible account with the integration credentials, or a **Miniflux**
 account with the account password or an API key. The app holds one active account at a time.
 
-Notes: the REST v1 half is the 23 endpoints listed in `docs/plan/stage-10-rest-v1.md`. Only
-`POST /v1/entries/{id}/save` has no route: it runs an integration, so it waits for issue #107, and the
-app reads the router's 404 for it. The app also declares `GET /v1/categories/{id}`, which Miniflux has no
-GET pattern for either (it answers 405; Rivulet answers 404 — `docs/parity.md`).
+Notes: the REST v1 half is the 24 endpoints listed in `docs/plan/stage-10-rest-v1.md`, all registered:
+`POST /v1/entries/{id}/save` answers 202 and starts the send for the account's webhook, so saving an entry
+with the real app is a manual check in issue 130. The app also declares `GET /v1/categories/{id}`, which
+Miniflux has no GET pattern for either (it answers 405; Rivulet answers 404 — `docs/parity.md`), and that
+is the one Capy call not replayed here.
 
 ## Reeder Classic — Fever API
 

@@ -143,6 +143,73 @@ extension RestV1Handlers {
         return RestV1Response.noContent(headers: headers)
     }
 
+    /// `saveEntryHandler`: the segment read, the rule, the row read, the settings read, the send the
+    /// reference starts with `go`, and the accepted answer the reference writes before the send finishes.
+    ///
+    /// The rule this port has for the save path is `IntegrationRepository.hasSaveEntry`, the two flags of
+    /// the settings row, and it runs before the row read, so an input that fails both answers the rule's
+    /// 400. Of those two flags this port has the webhook send, so an account with Apprise alone passes the
+    /// rule and answers the accepted answer with nothing sent: the reference's `SendEntry` has no Apprise
+    /// branch either, and the other flags its rule reads have no provider here (`docs/parity.md`).
+    ///
+    /// The attachment urls are sent as the row holds them: the reference's `SendEntry` does not run the
+    /// media proxy, so this handler does not either, unlike the entry document path.
+    func saveEntry(request: Request, userID: Int) async throws -> Response {
+        let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
+
+        let entryID = RestV1RouteParam.integer(request.parameters.get("entryID") ?? "")
+        if entryID == 0 {
+            return answer(status: .badRequest, message: "invalid entry ID", headers: headers)
+        }
+
+        let outcome: SaveOutcome
+        do {
+            outcome = try await saveEntryOutcome(userID: userID, entryID: entryID)
+        } catch {
+            return answer(status: .internalServerError, message: String(describing: error), headers: headers)
+        }
+
+        switch outcome {
+        case .noIntegration:
+            return answer(status: .badRequest, message: "no third-party integration enabled", headers: headers)
+        case .noRow:
+            return answer(status: .notFound, message: "resource not found", headers: headers)
+        case .prepared(let prepared):
+            // The send is the reference's `go`: the handler answers before the send finishes, and an empty
+            // event list does nothing. The dispatcher tracks the send so its `shutdown()` can cut it short.
+            if let dispatcher {
+                await dispatcher.startSaveEntries(prepared)
+            }
+            return RestV1Response.accepted(headers: headers)
+        }
+    }
+
+    /// The answers the three reads give, read on one connection: the rule, then the row scoped to the
+    /// account, then the settings read `prepareSaveEntries` runs for the row the handler read.
+    private func saveEntryOutcome(userID: Int, entryID: Int) async throws -> SaveOutcome {
+        try await storage.withConnection { connection in
+            guard await IntegrationRepository(connection).hasSaveEntry(userID: userID) else {
+                return .noIntegration
+            }
+
+            // The reference's `GetEntry` is the query builder this path reads entries with, so the row is
+            // read scoped to the account: a row that belongs to another account answers no row.
+            let entries = EntryRepository(connection)
+            guard let entry = try await entries.list(EntryQuery(userID: userID, entryIDs: [entryID])).first
+            else { return .noRow }
+
+            return .prepared(try await dispatcher?.prepareSaveEntries(connection, userID: userID,
+                entries: [entry], readsEnclosures: true) ?? [])
+        }
+    }
+
+    /// The three answers the save handler's reads give.
+    private enum SaveOutcome {
+        case noIntegration
+        case noRow
+        case prepared([PreparedSaveEntry])
+    }
+
     /// `findEntries`: the four rules in the order the reference reads them, then the two guarded reads,
     /// then the filter the consumer sends, then the listing and the count.
     ///

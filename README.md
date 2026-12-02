@@ -18,7 +18,7 @@ Stage states as `docs/plan/README.md`'s table states them:
 - Stage 7 - Acceptance & hardening: done in code
 - Stage 8 - Packaging & deployment: done in code
 - Stage 9 - Post-MVP backlog: in progress
-- Stage 10 - Miniflux REST v1 subset: in progress
+- Stage 10 - Miniflux REST v1 subset: done in code
 
 ## What it does
 

@@ -40,8 +40,8 @@ public enum ApplicationFactory {
         let fetcher = Fetcher(options: config.fetcher)
         // One link side for the client APIs that rewrite media links and the route that serves them.
         let mediaProxy = MediaProxy(options: config.mediaProxy, baseURL: config.baseURL)
-        // The notification client and the dispatcher the refresh path and the two API write handlers
-        // send through, built with the private-network value the configuration carries.
+        // The notification client and the dispatcher the refresh path, the two API write handlers and the
+        // save route send through, built with the private-network value the configuration carries.
         let integrationClient = IntegrationHTTPClient(
             allowPrivateNetworks: config.integrationAllowPrivateNetworks)
         let dispatcher = IntegrationDispatcher(storage: storage, client: integrationClient,
@@ -57,7 +57,7 @@ public enum ApplicationFactory {
             runner: runner ?? RefreshPipeline(storage: storage, fetcher: fetcher,
                 options: config.fetcher, nextCheck: config.nextCheck, clock: SystemClock(),
                 dispatcher: dispatcher),
-            mediaProxy: mediaProxy)
+            mediaProxy: mediaProxy, dispatcher: dispatcher)
         // The media proxy reads the origin through a fetcher of its own, because the reference
         // gives that request its own timeout, and it passes the body through as the origin sent it.
         let mediaOptions = Self.mediaFetcherOptions(config)

@@ -81,6 +81,11 @@ Each item is one issue. The order below is the suggested order of work.
   and an entry a Google Reader or Fever client saves (`GoogleReaderSaveEntryTests`,
   `FeverSaveEntryTests`, `IntegrationDispatcherSaveEntryTests`). A round trip with each real service is
   a manual check in issue 130; the differences are in `docs/parity.md`.
+- Issue 121 — `POST /v1/entries/{id}/save`, the last Capy Reader REST v1 call, worked as stage 10: the
+  segment read, the rule `HasSaveEntry` reads before the row read, the row read scoped to the account and
+  the accepted answer are pinned by `RestV1SaveEntryTests`; the send is the save trigger issue 107 ported,
+  started without the handler waiting for it, and it runs for the webhook flag only, so an account with
+  Apprise alone answers 202 with nothing sent (`docs/parity.md`).
 - Issue 104 — nothing to port: Miniflux 2.3.3's Google Reader API ignores `broadcast` and `like`
   and refuses a label on an item, which `GoogleReaderTagsTests` already pins, and its share codes
   belong to the web UI, which Rivulet does not have (`docs/parity.md`, "Shared entries and the tags
@@ -96,8 +101,6 @@ The behaviour is tested against stub servers; a round trip with the real service
 
 ## Release
 
-3. Issue 121 — the last Capy Reader REST v1 call without a route, `POST /v1/entries/{id}/save`,
-   which runs the save-entry integration issue 107 ported (see stage 10).
-4. Issue 111 — versioned migrations, starting with the first release.
-5. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-6. Issue 130 — the release checklist: the manual client, build and deployment checks.
+3. Issue 111 — versioned migrations, starting with the first release.
+4. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+5. Issue 130 — the release checklist: the manual client, build and deployment checks.

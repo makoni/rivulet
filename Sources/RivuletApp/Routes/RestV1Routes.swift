@@ -9,17 +9,20 @@ public enum RestV1Routes {
     ///puts on every route of this path, so it is applied per route rather than as application
     ///middleware that would cover `/healthz` too.  The reference's mux has one pattern per path
     ///with the method written on it, and this stage registers the paths its scope has: the account
-    ///path, the seven category paths, the eight feed paths, the one icon path, the five entry paths and
+    ///path, the seven category paths, the eight feed paths, the one icon path, the six entry paths and
     ///the one integrations path the consumer declares. The answer for
     ///another method and the answer for a path no pattern registers are recorded in
     ///`docs/parity.md`, and the pin for this prefix reads the router's answer for a path with no
     ///pattern.
     ///
-    /// `mediaProxy` is the rewrite the entry reads apply to each entry's content.
+    /// `mediaProxy` is the rewrite the entry reads apply to each entry's content. `dispatcher` is the
+    /// one the save route sends the row it read through.
     public static func register(on application: Application, storage: SQLiteStorage,
-        hasher: BcryptHasher, runner: FeedRefreshRunner, mediaProxy: MediaProxy) {
+        hasher: BcryptHasher, runner: FeedRefreshRunner, mediaProxy: MediaProxy,
+        dispatcher: IntegrationDispatcher? = nil) {
         let auth = RestV1Auth(storage: storage, hasher: hasher)
-        let handlers = RestV1Handlers(storage: storage, runner: runner, mediaProxy: mediaProxy)
+        let handlers = RestV1Handlers(storage: storage, runner: runner, mediaProxy: mediaProxy,
+            dispatcher: dispatcher)
 
         registerMe(on: application, auth: auth, handlers: handlers)
         registerCategories(on: application, auth: auth, handlers: handlers)
@@ -114,7 +117,7 @@ public enum RestV1Routes {
     /// The entry paths, in the order the consumer declares them.
     private static func registerEntries(on application: Application, auth: RestV1Auth,
         handlers: RestV1Handlers) {
-        // The five entry paths the consumer declares, in the order the reference's mux has them.
+        // The six entry paths the consumer declares, in the order the reference's mux has them.
         application.grouped("v1").get("feeds", ":feedID", "entries", use: auth.withAuth { request, userID in
             try await handlers.feedEntries(request: request, userID: userID)
         })
@@ -130,6 +133,10 @@ public enum RestV1Routes {
         application.grouped("v1").put("entries", ":entryID", "bookmark",
             use: auth.withAuth { request, userID in
                 try await handlers.toggleStarred(request: request, userID: userID)
+            })
+        application.grouped("v1").post("entries", ":entryID", "save",
+            use: auth.withAuth { request, userID in
+                try await handlers.saveEntry(request: request, userID: userID)
             })
     }
 
