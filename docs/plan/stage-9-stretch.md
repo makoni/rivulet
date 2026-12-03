@@ -86,6 +86,9 @@ Each item is one issue. The order below is the suggested order of work.
   the accepted answer are pinned by `RestV1SaveEntryTests`; the send is the save trigger issue 107 ported,
   started without the handler waiting for it, and it runs for the webhook flag only, so an account with
   Apprise alone answers 202 with nothing sent (`docs/parity.md`).
+- Issue 108 — nothing to port: Miniflux 2.3.3's OAuth2 and OIDC flow signs a user in to the web UI
+  only (a session cookie and a redirect; account linking from the settings page), no client API reads
+  it, and Rivulet has no web UI (`docs/parity.md`, "OAuth2 and OIDC sign-in").
 - Issue 104 — nothing to port: Miniflux 2.3.3's Google Reader API ignores `broadcast` and `like`
   and refuses a label on an item, which `GoogleReaderTagsTests` already pins, and its share codes
   belong to the web UI, which Rivulet does not have (`docs/parity.md`, "Shared entries and the tags
@@ -95,12 +98,11 @@ Each item is one issue. The order below is the suggested order of work.
 
 The behaviour is tested against stub servers; a round trip with the real service is a manual check.
 
-1. Issue 108 — OIDC authentication.
-2. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
+1. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
    the commands.
 
 ## Release
 
-3. Issue 111 — versioned migrations, starting with the first release.
-4. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-5. Issue 130 — the release checklist: the manual client, build and deployment checks.
+2. Issue 111 — versioned migrations, starting with the first release.
+3. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+4. Issue 130 — the release checklist: the manual client, build and deployment checks.
