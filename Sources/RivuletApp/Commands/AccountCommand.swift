@@ -39,9 +39,11 @@ enum AccountCommand {
     ///
     /// The reference refuses to read when the input is not a terminal; this port reads through the
     /// console seam, where a captured console has no terminal to test, so that check is not ported.
-    /// The trim is Swift's `whitespaces`, which is not Go's `TrimSpace`: the two differ on `U+0085`,
-    /// and the line ending is already gone by the time a console read returns, so the difference
-    /// is not reachable here. The prompt wording is the port's own.
+    /// The trim is Swift's `whitespaces` (the space separators and the tab), which is narrower than
+    /// Go's `TrimSpace`: Go's also trims the carriage return, the line and form feeds, the vertical
+    /// tab, `U+0085`, `U+2028` and `U+2029`. A console read returns one line without its ending, so
+    /// only a name or password that carries one of those characters at an end reads differently. The
+    /// prompt wording is the port's own.
     static func askCredentials(_ console: any Console) -> (username: String, password: String) {
         let username = read(console, prompt: "Username: ", secure: false)
         let password = read(console, prompt: "Password: ", secure: true)

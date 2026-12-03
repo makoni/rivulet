@@ -16,7 +16,8 @@ import RivuletApp
 /// is the secure read and the name the plain one; a name with no row ends the run with the
 /// reference's `user not found` and nothing written, which a patch that skips the guard fails; a
 /// password the rule rejects ends the run with the old hash kept, which a patch that skips the rule
-/// fails; and the write leaves the integration credentials on the row as they were, which a patch
+/// fails; the lookup runs before the rule, which a patch that ran the rule first fails; a password the
+/// hasher refuses (over 72 bytes) ends the run before the write; and the write leaves the integration credentials on the row as they were, which a patch
 /// that writes those columns fails.
 ///
 /// What they cannot fail on: the wording of the rule's error, which is the port's own, so the pin
@@ -71,6 +72,33 @@ import RivuletApp
             #expect(run.failed, "the rule's failure is reported: \(run.output)")
             let after = try await storedAccounts(storage)
             #expect(!run.output.contains("Password changed!"), "no success line: \(run.output)")
+            #expect(after == before, "the old hash is kept")
+        }
+    }
+
+    @Test func theLookupRunsBeforeTheRule() async throws {
+        try await withAccounts { database, storage, before in
+            // A name with no row and a password the rule rejects: the reference looks the name up
+            // first, so the run ends with the lookup's error, which a patch that ran the rule first
+            // turns into the rule's.
+            let run = await runAccountCommand(databasePath: database.path,
+                arguments: ["reset-password"], inputs: ["carol", "short"])
+            #expect(run.errorMessage == "user not found",
+                "the lookup's error, not the rule's: \(String(describing: run.error))")
+            let after = try await storedAccounts(storage)
+            #expect(after == before, "nothing was written")
+        }
+    }
+
+    @Test func aPasswordTheHasherRefusesKeepsTheOldHash() async throws {
+        try await withAccounts { database, storage, before in
+            // Seventy-three bytes pass the length rule, and the hasher refuses them, as the
+            // reference's `bcrypt.GenerateFromPassword` does: the run fails before the write.
+            let run = await runAccountCommand(databasePath: database.path,
+                arguments: ["reset-password"], inputs: ["alice", String(repeating: "x", count: 73)])
+            #expect(run.failed, "the hasher's refusal is reported: \(run.output)")
+            #expect(!run.output.contains("Password changed!"), "no success line: \(run.output)")
+            let after = try await storedAccounts(storage)
             #expect(after == before, "the old hash is kept")
         }
     }

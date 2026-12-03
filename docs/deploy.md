@@ -37,8 +37,8 @@ rivulet status --json
 rivulet serve
 ```
 
-`create-admin` and `integration-credentials` prompt for passwords on the terminal, so run them in an
-interactive shell, not from a unit or a pipe. Clients log in with the pairs `integration-credentials`
+`create-admin`, `create-user`, `reset-password` and `integration-credentials` prompt for passwords on
+the terminal, so run them in an interactive shell, not from a unit or a pipe. Clients log in with the pairs `integration-credentials`
 stores (Google Reader and Fever); until it has run, Google Reader logins answer 401
 and Fever answers `auth: 0`. Clients that use the
 Miniflux REST API log in with the account password or a key from `rivulet create-api-key`.
@@ -56,7 +56,9 @@ rivulet add https://example.com/feed.xml --user bob
 
 `create-user` adds a regular account with the same prompts as `create-admin`; each account has its
 own feeds, entries and client logins, and once there is more than one, the feed commands need
-`--user`. `rivulet reset-password` sets a new password for an account (at least 6 bytes).
+`--user`. `rivulet reset-password` sets a new password for an account (at least 6 bytes); it
+changes the password the REST API's basic auth reads and nothing else, so the account's Google Reader
+and Fever pairs and its API keys keep working.
 `rivulet remove-user bob` removes the account and everything it owns — feeds, entries, categories, API
 keys and integration settings — without asking for confirmation, so take a backup first.
 

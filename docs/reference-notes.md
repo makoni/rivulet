@@ -66,6 +66,7 @@ Source: `internal/http/server/routes.go`, `internal/http/server/healthcheck.go`.
   closing line reports the size of the whole batch and the duration. Migrations run before the
   command is dispatched when `RUN_MIGRATIONS` is on, and the CLI then checks that the schema is up
   to date on that path, before the branch that runs the pass; flags that return earlier, such as
+  `-flush-sessions`, `-create-admin` and `-reset-password`, run neither.
 - No status command upstream: `internal/cli/cli.go` at commit `c4d54f87` takes flags rather than
   subcommands, and none of them reports the feed state — `--info` prints build information and
   `--healthcheck` makes a request to an endpoint. Rivulet's `status` command and its `--json`
@@ -357,7 +358,7 @@ Hash: SHA-256 hex (`internal/crypto`); uniqueness per feed: `UNIQUE(feed_id, has
 - `RemoveUser` (`internal/storage/user.go`) is `DELETE FROM users WHERE id=$1`; every user-owned
   table cascades from `users`. Its callers are the web UI's `removeUser` and the API's
   `removeUserHandler`, both admin-only and both refusing to remove the account making the request
-  ("you cannot remove yourself"); the API runs the delete in a goroutine after answering 204. The
+  ("you cannot remove yourself"); the API starts the delete in a goroutine and answers 204 without waiting for it. The
   reference's CLI has no command for it.
 - bcrypt: cost 10 (`bcrypt.DefaultCost` at `golang.org/x/crypto v0.54.0`, the version `go.mod`
   pins), marker `$2a$`, and the hash written as marker, cost and 53 characters of digest block with
