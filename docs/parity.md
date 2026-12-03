@@ -1513,13 +1513,18 @@ to port:
   cookie, and a redirect to the account's default home page. For a session that is already signed in,
   it links the identity to that account and redirects to `/settings`. `OAUTH2_USER_CREATION` lets it
   create an account that does not exist yet.
-- No client API reads it. The Google Reader and Fever APIs authenticate with the integration
-  credentials, and REST v1 with basic auth or an API key. `DISABLE_LOCAL_AUTH` is read only by the web
-  UI's login and unlink handlers and its settings form.
+- No client API signs in through it. The Google Reader and Fever APIs authenticate with the integration
+  credentials, and REST v1 with basic auth or an API key. `DISABLE_LOCAL_AUTH` turns off the web UI's
+  password login (its login and unlink handlers, its settings form and the templates), and the
+  configuration parser refuses it unless `OAUTH2_PROVIDER` or `AUTH_PROXY_HEADER` is set.
+- `AUTH_PROXY_HEADER` (`internal/ui/auth_proxy_middleware.go`), the reference's other external sign-in,
+  is web UI middleware too, and is not ported for the same reason.
+- The REST v1 user document carries the linked identities as `google_id` and `openid_connect_id`. This
+  port links none, so its account document writes both as `""` (`RestV1RouteTests`).
 
-This port has no web UI, so a sign-in would leave nothing to use. The `OAUTH2_*` variables and
-`DISABLE_LOCAL_AUTH` are not read. Accounts are created with `rivulet create-admin`, and clients sign
-in with the credentials above.
+This port has no web UI, so a sign-in would leave nothing to use. The `OAUTH2_*` variables,
+`DISABLE_LOCAL_AUTH` and the `AUTH_PROXY_*` variables are not read. Accounts are created with
+`rivulet create-admin`, and clients sign in with the credentials above.
 
 ## REST v1 api keys (stage 10)
 

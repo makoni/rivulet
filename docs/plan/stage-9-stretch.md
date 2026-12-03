@@ -94,9 +94,7 @@ Each item is one issue. The order below is the suggested order of work.
   belong to the web UI, which Rivulet does not have (`docs/parity.md`, "Shared entries and the tags
   beyond star").
 
-## Features whose final check needs an outside service
-
-The behaviour is tested against stub servers; a round trip with the real service is a manual check.
+## Remaining features
 
 1. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
    the commands.
