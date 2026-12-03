@@ -1769,9 +1769,16 @@ of them; what follows is what the providers themselves do differently from the r
   in the storage; on the Google Reader path the reference starts one goroutine per row, so its sends have
   no order, while this port sends them one after another in the order the handler read the rows.
 - On the Google Reader path the document carries `"enclosures":[]`, as the reference's does, because its
-  read does not load them; on the Fever path and the refresh path it carries the row's attachments.
-- The REST API's `POST /v1/entries/{entryID}/save`, the reference's third `SendEntry` caller, is not
-  registered yet; it is tracked in issue #121.
+  read does not load them; on the Fever path, the REST save path and the refresh path it carries the row's
+  attachments.
+- The REST API's `POST /v1/entries/{entryID}/save`, the reference's third `SendEntry` caller, is registered
+  and answers 202 with the accepted shape (`RestV1SaveEntryTests`). The reference's `SendEntry` has a branch
+  for each of the save providers among the twenty-four flags its rule reads — twenty-one of them; Apprise,
+  Discord and Slack are push providers, run by `PushEntries` — while this port has the webhook one, so a row
+  saved by an account whose flag is one of the others is answered 202 with nothing sent. Because Apprise is
+  a rule flag with no `SendEntry` branch, an Apprise-only account answers 202 with nothing sent on both
+  sides. The reference sends the row as its read produced it, with no media-proxy rewrite, and this port
+  sends it the same way.
 - `reading_time` in both events is `ReadingTime.estimate` for the content at the two default speeds,
   computed when the document is written. The reference sends the stored column, which its processor fills
   only for an account whose `show_reading_time` is on (`internal/reader/processor/reading_time.go`,

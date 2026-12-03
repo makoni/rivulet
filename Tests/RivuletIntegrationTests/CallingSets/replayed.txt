@@ -60,7 +60,7 @@ capy-reader/GET /v1/feeds/{feedID}/entries | the route pin, on the path the patt
 capy-reader/GET /v1/entries/{entryID} | the route pin, on the path the pattern registers
 capy-reader/PUT /v1/entries | the route pin, on the path the pattern registers
 capy-reader/PUT /v1/entries/{entryID}/bookmark | the route pin, on the path the pattern registers
-capy-reader/POST /v1/entries/{entryID}/save | not replayed here: the port registers no route for this path
+capy-reader/POST /v1/entries/{entryID}/save | RestV1SaveEntryTests, on the path the pattern registers and the send it starts
 capy-reader/GET /v1/integrations/status | the route pin, on the path the pattern registers
 capy-reader/GET /v1/categories | the route pin, on the path the pattern registers
 capy-reader/GET /v1/categories/{categoryID} | not replayed here: the port registers no route for this path

@@ -74,6 +74,29 @@ public struct IntegrationRepository {
         return decoded
     }
 
+    /// `HasSaveEntry` (`internal/storage/integration.go`): the flags that decide whether a saved entry can
+    /// be sent. The reference reads the save integrations — of its twenty-four flags, the two this port
+    /// stores are `webhook_enabled` and `apprise_enabled`; the ntfy, Pushover and Telegram flags are not
+    /// part of the rule, which is what `docs/parity.md` records as the narrowed rule.
+    ///
+    /// The reference keeps `false` for a scan that reports a failure rather than passing the failure up, so
+    /// this read is not throwing: a failing scan answers false. The two callers of the rule read that
+    /// answer — `RestV1Handlers.integrationsStatus` and `RestV1Handlers.saveEntry` — and each pins it by
+    /// dropping the `integrations` table so only this read can fail. The reference scans only the flag
+    /// columns of the row; here the flags come from the whole settings row, which is the same answer for
+    /// the same row.
+    ///
+    /// - Parameters:
+    ///   - userID: The account the flags are read for.
+    /// - Returns: Whether either of the two flags is on: false for an account with no row, false for a scan
+    ///   that fails.
+    public func hasSaveEntry(userID: Int) async -> Bool {
+        // `result` stays false when the reference's scan fails, so the failure is kept here rather than
+        // thrown.
+        guard let settings = try? await settings(userID: userID) else { return false }
+        return settings.webhookEnabled || settings.appriseEnabled
+    }
+
     /// Writes the settings: the reference's update path writes every column of the row, so the
     /// write here is the whole settings value as it stands, against the key the row is keyed on.
     /// The row is created when the account has none, which is the port's own rule — the reference

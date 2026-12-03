@@ -10,7 +10,8 @@ extension RestV1Handlers {
     /// The reference's rule reads the twenty-four flags of the `integrations` table; among them the two
     /// that decide this answer are `webhook_enabled` and `apprise_enabled` — not the ntfy, Pushover or
     /// Telegram flags, which are the other settings this port stores. So the answer here is those two
-    /// flags of the settings row, which is what `docs/parity.md` records as the narrowed rule.
+    /// flags of the settings row, which is what `docs/parity.md` records as the narrowed rule. The rule is
+    /// `IntegrationRepository.hasSaveEntry`, the same rule the save route reads.
     ///
     /// The reference's `HasSaveEntry` answers false for a read that fails rather than reporting the
     /// error, so a failing settings read answers false here too; the account read still answers the 500,
@@ -23,11 +24,8 @@ extension RestV1Handlers {
         let read: (found: Bool, hasIntegrations: Bool)
         do {
             read = try await storage.withConnection { connection in
-                let found = try await UserRepository(connection).fetch(id: userID) != nil
-                // `HasSaveEntry` keeps its own answer for a scan failure, so the flags are read without
-                // the read's failure reaching the handler.
-                let settings = try? await IntegrationRepository(connection).settings(userID: userID)
-                return (found, settings.map { $0.webhookEnabled || $0.appriseEnabled } ?? false)
+                (try await UserRepository(connection).fetch(id: userID) != nil,
+                    await IntegrationRepository(connection).hasSaveEntry(userID: userID))
             }
         } catch {
             return answer(status: .internalServerError, message: String(describing: error), headers: headers)

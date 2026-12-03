@@ -22,10 +22,16 @@ struct RestV1Handlers: Sendable {
     /// The rewrite the entry reads apply to each entry's content.
     let mediaProxy: MediaProxy
 
-    init(storage: SQLiteStorage, runner: FeedRefreshRunner, mediaProxy: MediaProxy) {
+    /// The dispatcher the save route sends the row it read through; nothing is sent when the handler has
+    /// none, as the two client paths' handlers document the same rule.
+    let dispatcher: IntegrationDispatcher?
+
+    init(storage: SQLiteStorage, runner: FeedRefreshRunner, mediaProxy: MediaProxy,
+        dispatcher: IntegrationDispatcher? = nil) {
         self.storage = storage
         self.runner = runner
         self.mediaProxy = mediaProxy
+        self.dispatcher = dispatcher
     }
 
     /// The answer a handler writes for a rule: the status the reference's builder writes for it and the
