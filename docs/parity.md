@@ -1524,7 +1524,7 @@ to port:
 
 This port has no web UI, so a sign-in would leave nothing to use. The `OAUTH2_*` variables,
 `DISABLE_LOCAL_AUTH` and the `AUTH_PROXY_*` variables are not read. Accounts are created with
-`rivulet create-admin`, and clients sign in with the credentials above.
+`rivulet create-admin` and `rivulet create-user`, and clients sign in with the credentials above.
 
 ## REST v1 api keys (stage 10)
 
@@ -1827,3 +1827,34 @@ of them; what follows is what the providers themselves do differently from the r
   between the commit and this read, so the document can carry a state the entry in memory could not have
   had; and this read waits for a pooled connection, which can fail with a connection-pool timeout where the
   reference has no pool to wait on.
+
+## Account commands (stage 9)
+
+The reference manages accounts through its web UI and the REST API's `/v1/users` routes; the account
+flags of its CLI are `-create-admin` and `-reset-password`. This port has no web UI and serves only
+`/v1/me` of those routes, so the surface a second account needs is three commands. One is a port, and
+two are the port's own commands over the reference's functions:
+
+- `reset-password` is a port of `internal/cli/reset_password.go`: `askCredentials`, then
+`UserByUsername` (the name lowercased), then `ValidateUserModification` with only the password set,
+which is `validatePassword`, then `UpdateUser`, which stores the bcrypt hash at cost 10, then
+`Password changed!`. A name with no row ends the run with `user not found`, the reference's error. The
+pins are `ResetPasswordTests`.
+- `create-user` is the port's own command. It runs `create-admin`'s path (`createAdminUser` in
+`internal/cli/create_admin.go`, with `ValidateUserCreationWithPassword` and `CreateUser`) with
+`IsAdmin` false, which is what `POST /v1/users` writes for a request without the flag. The pins are
+`CreateUserTests`.
+- `remove-user <name>` is the port's own command over `RemoveUser` (`internal/storage/user.go`):
+`DELETE FROM users WHERE id=$1`, with the schema's cascades taking every row the account owns. The
+pins are `RemoveUserTests`, which read every user-owned table and the full-text index after a run.
+
+**Known differences.**
+
+| Case | Reference | Rivulet | Impact |
+| --- | --- | --- | --- |
+| A stored name on `create-user` | `POST /v1/users` answers the rule's error (`error.user_already_exists`) | the run is skipped and reports the name, as `create-admin` does | A script that relies on the failure sees a successful run. The skip is what the two console commands share, and `create-admin`'s order is the reference's |
+| `updated_at` on `reset-password` | the `users` table has no such column | the write stamps it | Nothing a client reads. The stamp is stated in the repository comment rather than pinned |
+| What the password write touches | `UpdateUser` rewrites every column of the `users` row with the values the model holds; the integration credentials are in the `integrations` table | the write names the hash alone, because this port keeps the integration credentials on the `users` row | The same answer: nothing but the password changes. `ResetPasswordTests` pins that the credentials are not touched |
+| Removing the signed-in account | the web UI and the API refuse to remove the account making the request ("you cannot remove yourself") | no such rule | A command line has no session, so there is no account making the request. The storage function has no rule either |
+| When the rows go | `DELETE /v1/users/{userID}` answers 204 and runs `RemoveUser` in a goroutine | the run deletes before it reports | The command reports once the rows are gone |
+| Which name the error and the prompts carry | `user not found` for `reset-password`; the web UI and the API answer 404 for a missing account on removal | `user not found` for both commands; the prompts and the other lines are the port's own | The wording of the removal error is the port's own |

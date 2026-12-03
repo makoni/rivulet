@@ -90,6 +90,13 @@ that do not read the free-space check answer as they did before it. The database
 reads is the seam the pin names for the same reason, because the problems a real file has cannot be
 named by a pin, so the default answers a clean check and the pins that do not read the verify step
 answer as they did before it.
+- `AccountRows.swift` — what the three account command suites (`CreateUserTests`,
+`ResetPasswordTests`, `RemoveUserTests`) share: `runAccountCommand` runs one command through the
+in-process console and keeps the error the run threw, because `user not found` is the reference's
+wording and the one string those pins read, along with the flag of each read; the `users` and
+`categories` rows read back through SQL, with the integration credentials, so a pin is not satisfied
+by the repository read it is testing; and `insertAccount`, which stores a row through SQL so a pin
+can seed a name the rules would reject.
 - `RecordingVerifier.swift` — the `DatabaseVerifier` seam the verify pins drive: answers the
 problems the pin names and records the calls the run made through it, with whether the file was
 already there at the call, which is how a pin reads the check as running after the write rather than

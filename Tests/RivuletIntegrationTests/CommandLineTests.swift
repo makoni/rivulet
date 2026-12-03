@@ -23,7 +23,8 @@ import RivuletCore
 
         let expected = [
             "serve", "migrate", "version",
-            "create-admin", "add", "remove", "list",
+            "create-admin", "create-user", "reset-password", "remove-user",
+            "add", "remove", "list",
             "import", "export", "refresh", "cleanup", "status",
             "integration-credentials", "backup", "vacuum",
         ]

@@ -46,6 +46,20 @@ Miniflux REST API log in with the account password or a key from `rivulet create
 `add` stores the subscription without fetching it; `serve` fetches it on its first scheduler pass.
 Run `rivulet refresh` to fetch due feeds immediately.
 
+## More accounts
+
+```sh
+rivulet create-user
+rivulet integration-credentials
+rivulet add https://example.com/feed.xml --user bob
+```
+
+`create-user` adds a regular account with the same prompts as `create-admin`; each account has its
+own feeds, entries and client logins, and once there is more than one, the feed commands need
+`--user`. `rivulet reset-password` sets a new password for an account (at least 6 bytes).
+`rivulet remove-user bob` removes the account and everything it owns — feeds, entries, categories, API
+keys and integration settings — without asking for confirmation, so take a backup first.
+
 ## Running as a service
 
 `deploy/rivulet.service` is an example systemd unit. Put the configuration in an environment file,

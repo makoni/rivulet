@@ -62,7 +62,8 @@ scheduler, API).
 
 - Web UI of any kind.
 - PostgreSQL, Redis, external cron, message queues.
-- Multi-user (single user; the schema leaves room for more).
+- Multi-user (single user; the schema leaves room for more). Stage 9 adds the account commands
+  `create-user`, `reset-password` and `remove-user` (issue 109).
 - Full Miniflux REST v1 parity. The subset one real consumer declares is worked as stage 10, outside
   the MVP; the rest of the v1 surface stays in the stage-9 backlog.
 - Native apps of our own — we reuse the existing client ecosystem.

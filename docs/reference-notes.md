@@ -328,8 +328,8 @@ Hash: SHA-256 hex (`internal/crypto`); uniqueness per feed: `UNIQUE(feed_id, has
 - Google Reader `subscription/list` embeds `iconUrl` (there is no dedicated feed-icon endpoint);
   Fever `favicons` returns `mime;base64,…` without the `data:` prefix.
 
-## Users, password hashing and `create-admin` (`internal/validator/user.go`, `internal/crypto`,
-`internal/cli/create_admin.go`)
+## Users, password hashing and the account commands (`internal/validator/user.go`, `internal/crypto`,
+`internal/cli/create_admin.go`, `internal/cli/reset_password.go`, `internal/storage/user.go`)
 
 - Creation rules, in the order `ValidateUserCreationWithPassword` reads them: empty name
   (`error.user_mandatory_fields`) → existing user (`error.user_already_exists`) → character class
@@ -348,6 +348,17 @@ Hash: SHA-256 hex (`internal/crypto`); uniqueness per feed: `UNIQUE(feed_id, has
   characters are, and the write sets `IsAdmin: true`. `askCredentials` trims both values and reads
   the password through the terminal's secure path. The two outcomes are `slog` records naming the
   username: "Skipping admin user creation because it already exists" and "Created new admin user".
+- `reset-password` (`internal/cli/reset_password.go`): `askCredentials`, then `UserByUsername`
+  (`WHERE username=LOWER($1)`); no row ends the run with `user not found`. The rule is
+  `ValidateUserModification` with only `Password` set, so only `validatePassword` runs (no
+  character class, no existence read). `UpdateUser` hashes a non-empty password with
+  `crypto.HashPassword` and rewrites the `users` row with it; the integration credentials are not on
+  that row. The run ends with `Password changed!`.
+- `RemoveUser` (`internal/storage/user.go`) is `DELETE FROM users WHERE id=$1`; every user-owned
+  table cascades from `users`. Its callers are the web UI's `removeUser` and the API's
+  `removeUserHandler`, both admin-only and both refusing to remove the account making the request
+  ("you cannot remove yourself"); the API runs the delete in a goroutine after answering 204. The
+  reference's CLI has no command for it.
 - bcrypt: cost 10 (`bcrypt.DefaultCost` at `golang.org/x/crypto v0.54.0`, the version `go.mod`
   pins), marker `$2a$`, and the hash written as marker, cost and 53 characters of digest block with
   no separator between the salt and the checksum. A plaintext longer than 72 bytes is refused as

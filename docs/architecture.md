@@ -46,7 +46,8 @@ Sources/
 │   │                       # and the HTTP client the notification providers send through
 │   └── Validation/         # user-name, password and duplicate-name rules, in the reference's order
 ├── RivuletApp/             # application layer — the only target that knows Vapor
-│   ├── Commands/           # serve, migrate, version, refresh, status, create-admin,
+│   ├── Commands/           # serve, migrate, version, refresh, status, the account commands
+│   │                       # (create-admin, create-user, reset-password, remove-user),
 │   │                       # integration-credentials + stubs
 │   ├── Hashing/            # bcrypt through Vapor's digest, at the reference's cost
 │   ├── Logging/            # text/JSON swift-log bootstrap
@@ -73,7 +74,10 @@ Sources/
 | `entries_fts` | FTS5 virtual table over `title`, `content_text`; synced by triggers |
 
 Categories own their feeds: deleting a category cascades to its feeds, and deleting a feed
-cascades to its entries, enclosures and tombstones (upstream parity).
+cascades to its entries, enclosures and tombstones (upstream parity). Deleting a user cascades to
+every row the account owns — its integration settings, API keys, categories, feeds and entries, and
+through them the enclosures, the tombstones and, by the delete trigger, the search rows — which is
+what `remove-user` relies on.
 
 Indexes target hot paths: entries by `(feed_id, status)`, `(user_id, status, published_at)`,
 `(user_id, status, created_at)` and `(user_id, status, starred)` — the last three serve the
@@ -121,6 +125,17 @@ non-zero exit status — everything else lives in `RivuletApp`.
   is on, as the other commands have them gated. Two parts of the reference's command are not
   ported: the terminal check, because this port reads through the console seam, and the environment
   path (`CREATE_ADMIN` with `ADMIN_USERNAME` and `ADMIN_PASSWORD`).
+- `create-user` — another account, then exit: the same run as `create-admin` (the two commands
+  share one path), with the row written as a regular account rather than an admin.
+- `reset-password` — a new password for an existing account, then exit (`internal/cli/
+  reset_password.go`): the same two reads, the name looked up as the account lookup reads it, the
+  password rule `create-admin` applies, and the bcrypt hash written to that row alone, so the
+  integration credentials stay as they were. A name with no row ends the run with `user not found`
+  and nothing written.
+- `remove-user <name>` — one account away, then exit: the row is deleted as the reference's
+  `RemoveUser` deletes it, and the schema's cascades take every row the account owns — categories,
+  feeds, entries with their attachments, tombstones and search rows, API keys and integration
+  settings. A name with no row ends the run with nothing removed. There is no confirmation prompt.
 - `integration-credentials` — one account's credential pairs, then exit: reads the account name and
   the two integration names as plain console input and the two passwords as the secure input, trims
   everything, and writes what the run derives — the Fever pair as the digest of `name:password`, the

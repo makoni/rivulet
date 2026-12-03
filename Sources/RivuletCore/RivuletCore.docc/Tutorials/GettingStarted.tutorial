@@ -1,6 +1,6 @@
 @Tutorial {
   @Intro(title: "Getting started") {
-    From an empty machine to a running reader in six steps. Run them in an interactive shell: two of
+    From an empty machine to a running reader in six steps. Run them in an interactive shell: some of
     the commands prompt for passwords on the terminal and do not work from a pipe or a service unit.
   }
 
@@ -22,7 +22,10 @@
       @Step {
         Create the account with `rivulet create-admin`, then the logins your apps use with
         `rivulet integration-credentials` (a Fever pair and a Google Reader pair). Until the second
-        command has run, Google Reader logins answer 401 and Fever answers `auth: 0`.
+        command has run, Google Reader logins answer 401 and Fever answers `auth: 0`. To add another
+        account, later or now, run `rivulet create-user`, then `rivulet integration-credentials` for
+        it: each account has its own feeds, entries and logins, and once there is more than one, the
+        feed commands take `--user` to name the account, as the next step does.
       }
 
       @Step {
