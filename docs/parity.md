@@ -1558,7 +1558,8 @@ reads what this read answers, which is the port's rule.
 
 - The order between the compare and the account read: upstream reads the stored hash, compares, and
 then reads the row, and this port answers both from one read, so no input can tell the two orders
-apart, and the dummy comparison upstream runs for a name with no row has no piece here.
+apart. The dummy comparison upstream runs for a name with no row runs here too, on that branch
+(`RestV1AuthTests`).
 
 - The names the auth read reports are the port's own, because upstream answers one status for
 several of them, so the pins read which branch fired rather than an answer a client could tell
