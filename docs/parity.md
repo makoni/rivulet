@@ -1500,6 +1500,32 @@ Issue 104 asked for the Google Reader shared entries (`share_code`) and the tags
   has no share code to write, the REST v1 entry document answers the empty `share_code` the reference
   writes for an entry nobody shared, and the archive has no shared entry to keep.
 
+## OAuth2 and OIDC sign-in (stage 9)
+
+Issue 108 asked for OIDC authentication. In Miniflux 2.3.3 the OAuth2 flow, with its Google and generic
+OIDC providers (`internal/oauth2/`), signs a user in to the web UI and nothing else, so there is nothing
+to port:
+
+- The three routes, `GET /oauth2/{provider}/redirect`, `GET /oauth2/{provider}/callback` and
+  `POST /oauth2/{provider}/unlink`, are registered by the web UI's router (`internal/ui/ui.go`), and only
+  when `OAUTH2_PROVIDER` is set.
+- The callback (`internal/ui/oauth2_callback.go`) ends in `authenticateWebSession`, a web session
+  cookie, and a redirect to the account's default home page. For a session that is already signed in,
+  it links the identity to that account and redirects to `/settings`. `OAUTH2_USER_CREATION` lets it
+  create an account that does not exist yet.
+- No client API signs in through it. The Google Reader and Fever APIs authenticate with the integration
+  credentials, and REST v1 with basic auth or an API key. `DISABLE_LOCAL_AUTH` turns off the web UI's
+  password login (its login and unlink handlers, its settings form and the templates), and the
+  configuration parser refuses it unless `OAUTH2_PROVIDER` or `AUTH_PROXY_HEADER` is set.
+- `AUTH_PROXY_HEADER` (`internal/ui/auth_proxy_middleware.go`), the reference's other external sign-in,
+  is web UI middleware too, and is not ported for the same reason.
+- The REST v1 user document carries the linked identities as `google_id` and `openid_connect_id`. This
+  port links none, so its account document writes both as `""` (`RestV1RouteTests`).
+
+This port has no web UI, so a sign-in would leave nothing to use. The `OAUTH2_*` variables,
+`DISABLE_LOCAL_AUTH` and the `AUTH_PROXY_*` variables are not read. Accounts are created with
+`rivulet create-admin`, and clients sign in with the credentials above.
+
 ## REST v1 api keys (stage 10)
 
 **Known differences.** The reference's behavior on this path is recorded in
