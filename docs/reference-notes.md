@@ -847,7 +847,7 @@ Semantics:
   did not read the value or when the name or the password is empty, and compares the password with
   the stored bcrypt hash read for the lowercased name. `CheckPassword` reads the hash, compares, and
   then reads the row; for a name with no row it runs a dummy comparison so the timing is the same,
-  which has no piece here.
+  which the port also runs.
 - `parseBasicAuth` compares the prefix with `ascii.EqualFold` — ASCII letters only, which is
   narrower than a Unicode fold — decodes the whole rest of the value, skips only CR and LF inside
   it, and splits the decoded value at the first colon; a value with no colon is the half that

@@ -1,6 +1,6 @@
 import FluentKit
 import Foundation
-import SQLKit
+import Synchronization
 import Testing
 @testable import RivuletApp
 @testable import RivuletCore
@@ -21,7 +21,8 @@ import Testing
 /// running on the account column rather than on the Google Reader column, which a patch that read
 /// the other column fails on; the name being read lowercase, as the account lookup reads it, which
 /// a patch that compared it as given fails on; and the two branches the failure rules name, which a
-/// patch that answered one rule for both inputs fails on.
+/// patch that answered one rule for both inputs fails on; and the dummy comparison for a name with
+/// no row, which a patch that dropped it fails on the pin that records the comparisons.
 ///
 /// Three patches reach more than one pin: the guard patch for the token value fires every pin whose
 /// request reaches the basic half, because with the guard away the request is read against the key
@@ -36,11 +37,10 @@ import Testing
 /// own; the order between the compare and the row read, because one read serves both here where
 /// upstream reads the hash and then the row, so no input can tell the two orders apart; the
 /// constant-time form of the compare, which is upstream's timing half and which no test reads; the
-/// dummy comparison upstream runs for a name with no row, which has no piece here; the single-row
-/// limit of the key read; the storage failure the middleware answers with the 500 shape, which this
-/// suite cannot trigger; and the writes the reference makes after its read passes, `SetLastLogin`
-/// having no column here and `SetAPIKeyUsedTimestamp` having the column but no piece that writes
-/// it, so there is nothing to pin.
+/// single-row limit of the key read; the storage failure the middleware answers with the 500 shape,
+/// which this suite cannot trigger; and the writes the reference makes after its read passes,
+/// `SetLastLogin` having no column here and `SetAPIKeyUsedTimestamp` having the column but no piece
+/// that writes it, so there is nothing to pin.
 ///
 @Suite struct RestV1AuthTests {
     @Test func anEmptyTokenValueIsNotReadAgainstTheStorageLayer() async throws {
@@ -152,7 +152,71 @@ import Testing
         }
     }
 
+    @Test func anUnknownNameIsComparedAgainstTheDummyHash() async throws {
+        try await withMigratedStorage { _, storage in
+            try await storage.withConnection { connection in
+                _ = try await insertUser(connection, username: "alice", passwordHash: hash("pw"))
+            }
+
+            // `CheckPassword` compares the password against `dummyBcryptHash` when the name has no
+            // row, so that answer takes the time a real compare takes. A patch that dropped the
+            // comparison records nothing here; the answer is the no-row rule either way.
+            let recorder = CompareRecorder()
+            let outcome = try await RestV1Auth(storage: storage, hasher: BcryptHasher(),
+                verify: recorder.verify).authenticate(headers: RestV1Headers(lines:
+                [("Authorization", "Basic Ym9iOnB3")]))
+            #expect(outcome == .unauthorized(rule: .noUserRow))
+            #expect(recorder.calls == [Compare(password: "pw", hash: RestV1Auth.dummyHash)],
+                "one comparison, against the reference's dummy hash, with the request's password")
+        }
+    }
+
+    @Test func aKnownNameIsComparedOnceAgainstItsOwnHash() async throws {
+        try await withMigratedStorage { _, storage in
+            let stored = try hash("pw")
+            try await storage.withConnection { connection in
+                _ = try await insertUser(connection, username: "alice", passwordHash: stored)
+            }
+
+            // The dummy comparison belongs to the no-row branch only: a known name is compared once,
+            // against its own hash, which a patch that ran the dummy comparison on every request fails.
+            let recorder = CompareRecorder()
+            let outcome = try await RestV1Auth(storage: storage, hasher: BcryptHasher(),
+                verify: recorder.verify).authenticate(headers: RestV1Headers(lines:
+                [("Authorization", "Basic YWxpY2U6cGFzcw==")]))
+            #expect(outcome == .unauthorized(rule: .passwordMismatch))
+            #expect(recorder.calls == [Compare(password: "pass", hash: stored)])
+        }
+    }
+
+    @Test func theDummyHashIsAReferenceCostHashTheHasherReads() throws {
+        // The comparison spends the time only when the hasher reads the hash as a real one: a value
+        // it refused would throw at once. The cost is the reference's, so the time is a real compare's.
+        #expect(try BcryptHasher().verify("pw", hash: RestV1Auth.dummyHash) == false)
+        #expect(RestV1Auth.dummyHash.split(separator: "$").dropFirst().first == "10")
+    }
+
     // MARK: - Setup
+
+    /// One comparison the basic half ran.
+    private struct Compare: Equatable, Sendable {
+        let password: String
+        let hash: String
+    }
+
+    /// Records every comparison, then answers what the real hasher answers.
+    private final class CompareRecorder: Sendable {
+        private let recorded = Mutex<[Compare]>([])
+
+        var calls: [Compare] { recorded.withLock { $0 } }
+
+        var verify: @Sendable (String, String) throws -> Bool {
+            { password, hash in
+                self.recorded.withLock { $0.append(Compare(password: password, hash: hash)) }
+                return try BcryptHasher().verify(password, hash: hash)
+            }
+        }
+    }
 
     /// The read as the route half runs it, on its own checkout, so the pin that seeds the rows and
     /// the pin that reads the outcome do not hold the connection at the same time.
