@@ -62,6 +62,40 @@ public struct UserRepository {
         try await User.query(on: database).sort(\User.$username).all()
     }
 
+    /// Writes a new password hash for one row: the password half of `UpdateUser`, which is the only
+    /// change `reset-password` makes.
+    ///
+    /// The reference's statement rewrites every column of its `users` row with the values the
+    /// model holds, which leaves them as they were; the integration credentials are in a table of
+    /// their own there, while this port keeps them on the row, so the statement here names the hash
+    /// alone and the credentials are not part of the write. `UserRepositoryTests` and
+    /// `ResetPasswordTests` pin both, and that the write applies only the row it is given. The
+    /// `updated_at` stamp is the port's own — the reference's table has no such column — so it is
+    /// stated rather than pinned.
+    ///
+    /// - Parameters:
+    ///   - userID: The row the hash is written to.
+    ///   - passwordHash: The hash, already derived by the caller.
+    public func updatePassword(userID: Int, passwordHash: String) async throws {
+        try await RawSQL.sql(on: database).raw("""
+            UPDATE users
+            SET password_hash = \(bind: passwordHash),
+                updated_at = \(bind: Int(Date.now.timeIntervalSince1970))
+            WHERE id = \(bind: userID)
+            """).run()
+    }
+
+    /// `RemoveUser`: `DELETE FROM users WHERE id=$1`, and the schema's cascades remove every row the
+    /// account owns — its categories, feeds, entries with their attachments, tombstones and search
+    /// rows, API keys and integration settings. The cascades need `foreign_keys`, which the
+    /// storage wrapper sets on every checkout; `RemoveUserTests` reads every one of those tables
+    /// after a run, so a connection without the pragma fails the pin.
+    ///
+    /// - Parameter id: The row to remove.
+    public func delete(id: Int) async throws {
+        try await RawSQL.sql(on: database).raw("DELETE FROM users WHERE id = \(bind: id)").run()
+    }
+
     /// Writes the integration credential fields of `user` and returns the row (upstream parity:
     /// `UpdateIntegration`, which writes the integration columns for one user).
     ///

@@ -38,7 +38,16 @@
     working when the server restarts. `MEDIA_PROXY_CUSTOM_URL` points the links at a proxy of your
     own instead.
 
-    `rivulet create-admin` and `rivulet integration-credentials` prompt for passwords on the
-    terminal, so run them in an interactive shell, not from a service unit or a pipe.
+    `rivulet create-admin`, `rivulet create-user`, `rivulet reset-password` and
+    `rivulet integration-credentials` prompt for passwords on the terminal, so run them in an
+    interactive shell, not from a service unit or a pipe.
+
+    One server can hold several accounts, each with its own feeds, entries and client logins.
+    `rivulet create-admin` creates the first; `rivulet create-user` adds another, with the same
+    prompts. `rivulet reset-password` asks for an account name and a new password, which must be at
+    least 6 bytes long; it changes only the account password, so the Google Reader and Fever pairs
+    and the API keys of that account keep working. `rivulet remove-user alice` removes the account `alice` together with
+    everything it owns — its feeds, entries, categories, API keys and integration settings — and
+    asks for no confirmation, so take a backup first.
   }
 }

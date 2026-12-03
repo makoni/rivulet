@@ -55,6 +55,9 @@ A small, single-binary RSS/Atom reader for a personal server:
 | `rivulet cleanup` | Runs the retention pass once (archives old entries per `CLEANUP_ARCHIVE_*`), then exits |
 | `rivulet status` | Shows each feed's last fetch, errors and next check, plus totals; `--json` for machine-readable output |
 | `rivulet create-admin` | Creates the admin account (and its default category) |
+| `rivulet create-user` | Creates another, regular account (and its default category) |
+| `rivulet reset-password` | Sets a new password for an existing account |
+| `rivulet remove-user <name>` | Removes an account and everything it owns: feeds, entries, categories, API keys and integration settings |
 | `rivulet integration-credentials` | Sets the account's Fever and Google Reader login pairs, or one provider's settings with `--provider` (`webhook`, `ntfy`, `apprise`, `pushover` or `telegram`) |
 | `rivulet create-api-key <description>` | Creates an API key for the REST v1 API (`X-Auth-Token`) |
 | `rivulet add <url>` | Subscribes to a feed; it is fetched on the next refresh (`--user` picks the account when there is more than one) |

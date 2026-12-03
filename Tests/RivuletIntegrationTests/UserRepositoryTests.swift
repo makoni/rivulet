@@ -15,7 +15,11 @@ import Testing
 /// way, so the code states it rather than pinning it; and the transaction the pair of writes would
 /// need, which is the caller's and is stated in the repository comment. The integration pins below
 /// name the storage rules; `IntegrationCredentialsTests` pins the command that calls them. Each of
-/// them was checked by patching the rule and reverting.
+/// them was checked by patching the rule and reverting. The password write and the delete are the
+/// storage halves of `reset-password` and `remove-user`: the write names the hash alone and the one
+/// row, which a patch that also wrote the integration columns, or dropped the row condition, fails;
+/// the delete removes the one row, which a patch that dropped its condition fails. The rows the
+/// delete's cascades take are read by `RemoveUserTests`.
 @Suite struct UserRepositoryTests {
     @Test func createStoresTheAccountFieldsAndAssignsAnID() async throws {
         try await withMigratedStorage { _, storage in
@@ -230,6 +234,46 @@ import Testing
                     feverUsername: "GName")), "the Fever check reads the Fever column")
                 #expect(!(try await users.hasDuplicateGoogleReaderUsername(userID: bobID,
                     googleReaderUsername: "FName")), "the Google Reader check reads its own column")
+            }
+        }
+    }
+
+    @Test func thePasswordWriteTouchesOnlyTheHashOfTheRowItIsGiven() async throws {
+        try await withMigratedStorage { _, storage in
+            try await storage.withConnection { connection in
+                let users = UserRepository(connection)
+                let alice = try await users.create(username: "alice", passwordHash: "old", isAdmin: true)
+                let bob = try await users.create(username: "bob", passwordHash: "bob-hash", isAdmin: false)
+                let aliceID = try #require(alice.id)
+                let bobID = try #require(bob.id)
+                try await users.updateIntegration(alice, feverUsername: "Fever1", feverToken: "t1",
+                    googleReaderUsername: "Gr1", googleReaderPasswordHash: "h1")
+
+                try await users.updatePassword(userID: aliceID, passwordHash: "new")
+
+                let stored = try #require(try await users.fetch(id: aliceID))
+                #expect(stored.passwordHash == "new", "the hash as given: \(stored)")
+                #expect(stored.username == "alice" && stored.isAdmin, "the account fields: \(stored)")
+                #expect(stored.feverUsername == "Fever1" && stored.feverToken == "t1"
+                    && stored.googleReaderUsername == "Gr1" && stored.googleReaderPasswordHash == "h1",
+                    "the integration credentials as they were: \(stored)")
+                #expect(try await users.fetch(id: bobID)?.passwordHash == "bob-hash",
+                    "another row is not written")
+            }
+        }
+    }
+
+    @Test func theDeleteRemovesOnlyTheRowItIsGiven() async throws {
+        try await withMigratedStorage { _, storage in
+            try await storage.withConnection { connection in
+                let users = UserRepository(connection)
+                let alice = try await users.create(username: "alice", passwordHash: "a", isAdmin: false)
+                _ = try await users.create(username: "bob", passwordHash: "b", isAdmin: false)
+
+                try await users.delete(id: try #require(alice.id))
+
+                // The cascades the delete relies on are read table by table by `RemoveUserTests`.
+                #expect(try await users.list().map(\.username) == ["bob"], "only that row goes")
             }
         }
     }

@@ -93,14 +93,16 @@ Each item is one issue. The order below is the suggested order of work.
   and refuses a label on an item, which `GoogleReaderTagsTests` already pins, and its share codes
   belong to the web UI, which Rivulet does not have (`docs/parity.md`, "Shared entries and the tags
   beyond star").
-
-## Remaining features
-
-1. Issue 109 — multi-user: the per-user isolation the schema already has, through the auth reads and
-   the commands.
+- Issue 109 — multi-user: the per-user isolation was already in the schema and pinned across the
+  APIs; the account commands an operator needs without a web UI are added. `rivulet create-user`
+  writes a regular account through the path `create-admin` runs (`CreateUserTests`),
+  `rivulet reset-password` is the port of the reference's `reset_password.go`
+  (`ResetPasswordTests`), and `rivulet remove-user <name>` deletes the row as `RemoveUser` does,
+  with the schema's cascades taking every row the account owns, the search rows included
+  (`RemoveUserTests`). `docs/parity.md` records the differences.
 
 ## Release
 
-2. Issue 111 — versioned migrations, starting with the first release.
-3. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-4. Issue 130 — the release checklist: the manual client, build and deployment checks.
+1. Issue 111 — versioned migrations, starting with the first release.
+2. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+3. Issue 130 — the release checklist: the manual client, build and deployment checks.

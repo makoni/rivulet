@@ -4,8 +4,9 @@ import RivuletCore
 
 /// The Rivulet command-line interface.
 ///
-/// The commands: `serve`, `migrate`, `version`, `refresh`, `cleanup`, `status`, `create-admin`,
-/// `integration-credentials`, `create-api-key`, the feed commands `add`, `remove`, `retention`,
+/// The commands: `serve`, `migrate`, `version`, `refresh`, `cleanup`, `status`, the account commands
+/// `create-admin`, `create-user`, `reset-password` and `remove-user`, `integration-credentials`,
+/// `create-api-key`, the feed commands `add`, `remove`, `retention`,
 /// `feed-notifications` and `list`, the maintenance commands `backup` and `vacuum`, and the OPML
 /// commands `import` and `export`.
 public enum RivuletCLI {
@@ -52,6 +53,9 @@ public enum RivuletCLI {
         commands.use(Migrate(environment: environment), as: "migrate")
         commands.use(Version(), as: "version")
         commands.use(CreateAdmin(environment: environment), as: "create-admin")
+        commands.use(CreateUser(environment: environment), as: "create-user")
+        commands.use(ResetPassword(environment: environment), as: "reset-password")
+        commands.use(RemoveUser(environment: environment), as: "remove-user")
         commands.use(IntegrationCredentials(environment: environment), as: "integration-credentials")
         commands.use(CreateApiKey(environment: environment), as: "create-api-key")
         commands.use(Refresh(environment: environment), as: "refresh")
