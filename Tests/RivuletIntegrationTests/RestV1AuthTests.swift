@@ -1,5 +1,6 @@
 import FluentKit
 import Foundation
+import SQLKit
 import Synchronization
 import Testing
 @testable import RivuletApp
@@ -22,7 +23,8 @@ import Testing
 /// the other column fails on; the name being read lowercase, as the account lookup reads it, which
 /// a patch that compared it as given fails on; and the two branches the failure rules name, which a
 /// patch that answered one rule for both inputs fails on; and the dummy comparison for a name with
-/// no row, which a patch that dropped it fails on the pin that records the comparisons.
+/// no row — run once, against the reference's literal hash, with the request's password, and only on
+/// that branch — which a patch that dropped it, swapped the hash or ran it for a known name fails.
 ///
 /// Three patches reach more than one pin: the guard patch for the token value fires every pin whose
 /// request reaches the basic half, because with the guard away the request is read against the key
@@ -36,8 +38,9 @@ import Testing
 /// the same 401 there, so what these pins read is which branch fired, and the names are the port's
 /// own; the order between the compare and the row read, because one read serves both here where
 /// upstream reads the hash and then the row, so no input can tell the two orders apart; the
-/// constant-time form of the compare, which is upstream's timing half and which no test reads; the
-/// single-row limit of the key read; the storage failure the middleware answers with the 500 shape,
+/// constant-time form of the compare itself, which no test reads; that the dummy comparison's result
+/// and a hash the hasher refused are ignored, because the dummy hash never matches a pin's password
+/// and is always readable, so a patch that used either stays green; the single-row limit of the key read; the storage failure the middleware answers with the 500 shape,
 /// which this suite cannot trigger; and the writes the reference makes after its read passes,
 /// `SetLastLogin` having no column here and `SetAPIKeyUsedTimestamp` having the column but no piece
 /// that writes it, so there is nothing to pin.
@@ -192,6 +195,8 @@ import Testing
     @Test func theDummyHashIsAReferenceCostHashTheHasherReads() throws {
         // The comparison spends the time only when the hasher reads the hash as a real one: a value
         // it refused would throw at once. The cost is the reference's, so the time is a real compare's.
+        #expect(RestV1Auth.dummyHash == "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy",
+            "the reference's `dummyBcryptHash`, character for character")
         #expect(try BcryptHasher().verify("pw", hash: RestV1Auth.dummyHash) == false)
         #expect(RestV1Auth.dummyHash.split(separator: "$").dropFirst().first == "10")
     }
