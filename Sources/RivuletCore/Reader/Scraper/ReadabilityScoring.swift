@@ -111,6 +111,34 @@ enum ReadabilityScoring {
         sum(on: nodes, { $0.utf8.count })
     }
 
+    /// goquery's `Text()`: the concatenation, depth first and in document order, of every
+    /// `TextNode.getWholeText()` and `DataNode.getWholeData()` under the element. SwiftSoup's `text()`
+    /// collapses whitespace runs, which goquery does not, so the port walks the tree itself.
+    static func text(of element: Element) -> String {
+        var out = ""
+        appendText(&out, on: element)
+        return out
+    }
+
+    /// The same walk as `sum`, writing instead of counting. A comment writes nothing, as
+    /// `getText` answers an empty string for a comment node and does not walk its children.
+    private static func appendText(_ out: inout String, on node: Node) {
+        if let text = node as? TextNode {
+            out += text.getWholeText()
+            return
+        }
+        if let data = node as? DataNode {
+            out += data.getWholeData()
+            return
+        }
+        if node is Comment {
+            return
+        }
+        for child in node.childNodesCopy() {
+            appendText(&out, on: child)
+        }
+    }
+
     /// `getSelectionCommaCount`: the same walk, counting `,`.
     static func commaCount(of nodes: [Node]) -> Int {
         sum(on: nodes, { $0.utf8.reduce(0) { $0 + ($1 == UInt8(ascii: ",") ? 1 : 0) } })

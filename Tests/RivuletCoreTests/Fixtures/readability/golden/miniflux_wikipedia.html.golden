@@ -1,0 +1,230 @@
+<div><div>
+							<p class="mw-indicators">
+		</p>
+
+						<p id="siteSub" class="noprint">Un article de Wikipédia, l&#39;encyclopédie libre.</p>
+					</div><div><div class="mw-content-ltr mw-parser-output" lang="fr" dir="ltr"><div class="bandeau-container metadata bandeau-article bandeau-niveau-ebauche"><p class="bandeau-cell bandeau-icone" style="display:table-cell;padding-right:0.5em"><span class="noviewer" typeof="mw:File"><a class="mw-file-description" href="/wiki/Fichier:Circle-icons-email.svg"><img alt="" src="//upload.wikimedia.org/wikipedia/commons/thumb/d/d0/Circle-icons-email.svg/35px-Circle-icons-email.svg.png" decoding="async" width="35" height="35" class="mw-file-element" srcset="//upload.wikimedia.org/wikipedia/commons/thumb/d/d0/Circle-icons-email.svg/53px-Circle-icons-email.svg.png 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/d/d0/Circle-icons-email.svg/70px-Circle-icons-email.svg.png 2x" data-file-width="512" data-file-height="512"/></a></span></p><div class="bandeau-cell" style="display:table-cell;padding-right:0.5em">
+<p><strong class="bandeau-titre">Cet article est une <a href="/wiki/Aide:%C3%89bauche" title="Aide:Ébauche">ébauche</a> concernant <a href="/wiki/Internet" title="Internet">Internet</a>.</strong>
+</p><p>Vous pouvez partager vos connaissances en l’améliorant (<b><a href="/wiki/Aide:Comment_modifier_une_page" title="Aide:Comment modifier une page">comment ?</a></b>) selon les recommandations des <a href="/wiki/Projet:Accueil" title="Projet:Accueil">projets correspondants</a>.
+</p>
+</div></div>
+<p class="bandeau-container metadata bandeau-article bandeau-niveau-modere"><figure class="mw-halign-right noviewer" typeof="mw:File"><a href="/wiki/Mod%C3%A8le:Sources_secondaires" title="Si ce bandeau n&#39;est plus pertinent, retirez-le. Cliquez ici pour en savoir plus."><img alt="Si ce bandeau n&#39;est plus pertinent, retirez-le. Cliquez ici pour en savoir plus." src="//upload.wikimedia.org/wikipedia/commons/thumb/3/38/Info_Simple.svg/12px-Info_Simple.svg.png" decoding="async" width="12" height="12" class="mw-file-element" srcset="//upload.wikimedia.org/wikipedia/commons/thumb/3/38/Info_Simple.svg/18px-Info_Simple.svg.png 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/3/38/Info_Simple.svg/24px-Info_Simple.svg.png 2x" data-file-width="512" data-file-height="512"/></a><figcaption>Si ce bandeau n&#39;est plus pertinent, retirez-le. Cliquez ici pour en savoir plus.</figcaption></figure><p class="bandeau-cell bandeau-icone" style="display:table-cell;padding-right:0.5em"><span class="noviewer" typeof="mw:File"><a class="mw-file-description" href="/wiki/Fichier:2017-fr.wp-orange-source.svg"><img alt="" src="//upload.wikimedia.org/wikipedia/commons/thumb/a/a1/2017-fr.wp-orange-source.svg/45px-2017-fr.wp-orange-source.svg.png" decoding="async" width="45" height="45" class="mw-file-element" srcset="//upload.wikimedia.org/wikipedia/commons/thumb/a/a1/2017-fr.wp-orange-source.svg/68px-2017-fr.wp-orange-source.svg.png 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/a/a1/2017-fr.wp-orange-source.svg/90px-2017-fr.wp-orange-source.svg.png 2x" data-file-width="512" data-file-height="512"/></a></span></p><div class="bandeau-cell" style="display:table-cell;padding-right:0.5em">
+<p><strong class="bandeau-titre">Cet article ne s&#39;appuie pas, ou pas assez, sur des sources <a href="/wiki/Wikip%C3%A9dia:Sources_primaires,_secondaires_et_tertiaires" title="Wikipédia:Sources primaires, secondaires et tertiaires">secondaires ou tertiaires</a></strong> <small>(<time class="nowrap" datetime="2014-03" data-sort-value="2014-03">mars 2014</time>).</small>
+</p><p>Pour améliorer la <a href="/wiki/Wikip%C3%A9dia:V%C3%A9rifiabilit%C3%A9" title="Wikipédia:Vérifiabilité">vérifiabilité</a> de l&#39;article ainsi que <a href="/wiki/Wikip%C3%A9dia:Ce_que_Wikip%C3%A9dia_n%27est_pas#Un_annuaire_ou_une_base_de_données" title="Wikipédia:Ce que Wikipédia n&#39;est pas">son intérêt encyclopédique</a>, il est nécessaire, quand des <a href="/wiki/Wikip%C3%A9dia:Sources_primaires,_secondaires_et_tertiaires" title="Wikipédia:Sources primaires, secondaires et tertiaires">sources primaires</a> sont citées, de les associer à des analyses faites par des sources secondaires.
+</p>
+</div></p>
+<div class="infobox_v3 noarchive">
+<div class="entete icon informatique" style="color: #000000;">
+<p>Miniflux</p>
+</div>
+<p class="mw-empty-elt">
+
+
+</p>
+<table><caption style="color:#000000;">Informations</caption>
+
+
+
+<tbody><tr>
+<th scope="row"><a href="/wiki/D%C3%A9veloppeur" title="Développeur">Développé par</a></th>
+<td>
+Frédéric Guillot</td>
+</tr>
+
+
+
+
+
+<tr>
+<th scope="row"> <a href="/wiki/Version_d%27un_logiciel" title="Version d&#39;un logiciel">Dernière version</a>
+ </th>
+<td>
+<span class="wd_p348">2.1.0 (<time class="nowrap" datetime="2024-02-17" data-sort-value="2024-02-17">17 février 2024</time>)<sup id="cite_ref-wikidata-f2992d0f89b91ee9578634940004e13779ead67d_1-0" class="reference"><a href="#cite_note-wikidata-f2992d0f89b91ee9578634940004e13779ead67d-1"><span class="cite_crochet">[</span>1<span class="cite_crochet">]</span></a></sup><span class="noprint wikidata-linkback"><span class="mw-valign-baseline noviewer" typeof="mw:File"><a href="https://www.wikidata.org/wiki/Q16664605?uselang=fr#P348" title="Voir et modifier les données sur Wikidata"><img alt="Voir et modifier les données sur Wikidata" src="//upload.wikimedia.org/wikipedia/commons/thumb/7/73/Blue_pencil.svg/10px-Blue_pencil.svg.png" decoding="async" width="10" height="10" class="mw-file-element" srcset="//upload.wikimedia.org/wikipedia/commons/thumb/7/73/Blue_pencil.svg/15px-Blue_pencil.svg.png 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/7/73/Blue_pencil.svg/20px-Blue_pencil.svg.png 2x" data-file-width="600" data-file-height="600"/></a></span></span></span></td>
+</tr>
+
+
+
+<tr>
+<th scope="row"><a href="/wiki/D%C3%A9p%C3%B4t_(informatique)" title="Dépôt (informatique)">Dépôt</a></th>
+<td>
+<span class="wd_p1324"><a class="external text" href="https://github.com/miniflux/miniflux" rel="nofollow">github.com/miniflux/miniflux</a><span class="noprint wikidata-linkback"><span class="mw-valign-baseline noviewer" typeof="mw:File"><a href="https://www.wikidata.org/wiki/Q16664605?uselang=fr#P1324" title="Voir et modifier les données sur Wikidata"><img alt="Voir et modifier les données sur Wikidata" src="//upload.wikimedia.org/wikipedia/commons/thumb/7/73/Blue_pencil.svg/10px-Blue_pencil.svg.png" decoding="async" width="10" height="10" class="mw-file-element" srcset="//upload.wikimedia.org/wikipedia/commons/thumb/7/73/Blue_pencil.svg/15px-Blue_pencil.svg.png 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/7/73/Blue_pencil.svg/20px-Blue_pencil.svg.png 2x" data-file-width="600" data-file-height="600"/></a></span></span></span></td>
+</tr>
+
+
+
+
+
+<tr>
+<th scope="row"> <a href="/wiki/Langage_de_programmation" title="Langage de programmation">Écrit en</a>
+ </th>
+<td>
+<span class="wd_p277"><a href="/wiki/Go_(langage)" title="Go (langage)">Go</a><span class="noprint wikidata-linkback"><span class="mw-valign-baseline noviewer" typeof="mw:File"><a href="https://www.wikidata.org/wiki/Q16664605?uselang=fr#P277" title="Voir et modifier les données sur Wikidata"><img alt="Voir et modifier les données sur Wikidata" src="//upload.wikimedia.org/wikipedia/commons/thumb/7/73/Blue_pencil.svg/10px-Blue_pencil.svg.png" decoding="async" width="10" height="10" class="mw-file-element" srcset="//upload.wikimedia.org/wikipedia/commons/thumb/7/73/Blue_pencil.svg/15px-Blue_pencil.svg.png 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/7/73/Blue_pencil.svg/20px-Blue_pencil.svg.png 2x" data-file-width="600" data-file-height="600"/></a></span></span></span></td>
+</tr>
+
+
+
+
+
+
+
+<tr>
+<th scope="row"><a href="/wiki/Plate-forme_(informatique)" title="Plate-forme (informatique)">Environnement</a></th>
+<td>
+<a class="mw-redirect" href="/wiki/Logiciel_multiplate-forme" title="Logiciel multiplate-forme">multiplateforme</a></td>
+</tr>
+
+
+
+
+
+
+
+<tr>
+<th scope="row"><a href="/wiki/Internationalisation_(informatique)" title="Internationalisation (informatique)">Langues</a></th>
+<td>
+<a class="mw-redirect" href="/wiki/Multilingue" title="Multilingue">Multilingue</a></td>
+</tr>
+
+<tr>
+<th scope="row"> Type
+ </th>
+<td>
+<a href="/wiki/RSS" title="RSS">agrégateur de RSS</a></td>
+</tr>
+
+
+
+<tr>
+<th scope="row"><a href="/wiki/Licence_de_logiciel" title="Licence de logiciel">Licence</a></th>
+<td>
+<a class="mw-redirect" href="/wiki/AGPL" title="AGPL">Licence AGPL</a></td>
+</tr>
+
+
+
+<tr>
+<th scope="row"><a href="/wiki/Site_web" title="Site web">Site web</a></th>
+<td>
+<a class="external text" href="http://miniflux.net/" rel="nofollow">miniflux.net</a></td>
+</tr>
+
+</tbody></table>
+<p class="mw-empty-elt">
+
+</p>
+<p class="navbar bordered noprint" style=""><span class="plainlinks"><a class="external text" href="https://fr.wikipedia.org/w/index.php?title=Miniflux&amp;veaction=edit&amp;section=0">modifier</a> - <a class="external text" href="https://fr.wikipedia.org/w/index.php?title=Miniflux&amp;action=edit&amp;section=0">modifier le code</a> - <a class="extiw" href="https://www.wikidata.org/wiki/Special:ItemByTitle/frwiki/Miniflux" title="d:Special:ItemByTitle/frwiki/Miniflux">voir Wikidata</a> <a href="/wiki/Aide:Infobox_Wikidata" title="Aide:Infobox Wikidata">(aide)</a></span> <span typeof="mw:File"><a href="/wiki/Mod%C3%A8le:Infobox_Logiciel" title="Consultez la documentation du modèle"><img alt="Consultez la documentation du modèle" src="//upload.wikimedia.org/wikipedia/commons/thumb/b/b4/Gtk-dialog-info.svg/12px-Gtk-dialog-info.svg.png" decoding="async" width="12" height="12" class="mw-file-element" srcset="//upload.wikimedia.org/wikipedia/commons/thumb/b/b4/Gtk-dialog-info.svg/18px-Gtk-dialog-info.svg.png 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/b/b4/Gtk-dialog-info.svg/24px-Gtk-dialog-info.svg.png 2x" data-file-width="60" data-file-height="60"/></a></span></p></div>
+<p><b>Miniflux</b> est un agrégateur de flux <a href="/wiki/RSS" title="RSS">RSS</a> minimaliste. C&#39;est une <a href="/wiki/Application_web" title="Application web">application web</a> <a href="/wiki/Logiciel_libre" title="Logiciel libre">libre</a> diffusé sous licence <a class="mw-redirect" href="/wiki/AGPL" title="AGPL">AGPL</a>.
+Ce logiciel est prévu pour être <a href="/wiki/Auto-h%C3%A9bergement_(Internet)" title="Auto-hébergement (Internet)">auto-hébergé</a> sur son propre serveur ou sur un hébergement mutualisé.
+</p>
+<h2><span id="Caract.C3.A9ristiques"></span><span class="mw-headline" id="Caractéristiques">Caractéristiques</span><span class="mw-editsection"><span class="mw-editsection-bracket">[</span><a class="mw-editsection-visualeditor" href="/w/index.php?title=Miniflux&amp;veaction=edit&amp;section=1" title="Modifier la section : Caractéristiques"><span>modifier</span></a><span class="mw-editsection-divider"> | </span><a href="/w/index.php?title=Miniflux&amp;action=edit&amp;section=1" title="Modifier le code source de la section : Caractéristiques"><span>modifier le code</span></a><span class="mw-editsection-bracket">]</span></span></h2>
+<ul><li>Mises à jour : il est possible de mettre à jour ses abonnements depuis une tâche planifiée (<a href="/wiki/Cron" title="Cron">cronjob</a>) ou depuis l&#39;interface web (<a href="/wiki/Ajax_(informatique)" title="Ajax (informatique)">Ajax</a>). De plus, Miniflux vérifie les en-têtes <a class="mw-redirect" href="/wiki/HTTP" title="HTTP">HTTP</a> et met à jour les flux uniquement lorsque c&#39;est nécessaire.</li>
+<li>Réseaux sociaux : Miniflux ne s&#39;intègre pas avec les réseaux sociaux, il n&#39;y a donc aucune forme de partage, d&#39;envoi par email ou encore de système de favoris.</li>
+<li>Publicité : les publicités dans les abonnements sont supprimées automatiquement ainsi que tout éventuel &#34;<a href="/wiki/Pixel_espion" title="Pixel espion">pixel espion</a>&#34; (image de 1px sur 1px utilisée par les outils de statistiques). De plus, les liens externes ne transmettent pas le <a href="/wiki/R%C3%A9f%C3%A9rent_(informatique)" title="Référent (informatique)">référent</a> (l&#39;<a href="/wiki/Uniform_Resource_Locator" title="Uniform Resource Locator">adresse web</a> d&#39;où l&#39;utilisateur vient).</li>
+<li>Données personnelles : Miniflux est compatible avec le format <a class="mw-redirect" href="/wiki/OPML" title="OPML">OPML</a> qui permet d&#39;importer ou d&#39;exporter sa liste d&#39;abonnements.</li>
+<li>Accessibilité : une fois installé, Miniflux est accessible à la manière d&#39;une <a href="/wiki/Application_web" title="Application web">application web</a> depuis n&#39;importe quel navigateur web et ce même sur les appareils mobiles.</li>
+<li><a href="/wiki/Interface_de_programmation" title="Interface de programmation">Interface de programmation</a>: Le logiciel intègre une interface de programmation de sorte à voir créer des scripts afin d&#39;automatiser certaines tâches comme la création d&#39;un utilisateur, de récupérer des statistiques ou encore de récupérer des données concernant son flux ou ses abonnements<sup id="cite_ref-2" class="reference"><a href="#cite_note-2"><span class="cite_crochet">[</span>2<span class="cite_crochet">]</span></a></sup>.</li></ul>
+<h2><span class="mw-headline" id="Liens_externes">Liens externes</span><span class="mw-editsection"><span class="mw-editsection-bracket">[</span><a class="mw-editsection-visualeditor" href="/w/index.php?title=Miniflux&amp;veaction=edit&amp;section=2" title="Modifier la section : Liens externes"><span>modifier</span></a><span class="mw-editsection-divider"> | </span><a href="/w/index.php?title=Miniflux&amp;action=edit&amp;section=2" title="Modifier le code source de la section : Liens externes"><span>modifier le code</span></a><span class="mw-editsection-bracket">]</span></span></h2>
+<ul><li><abbr class="abbr indicateur-langue" title="Langue : anglais">(en)</abbr> <a class="external text" href="http://miniflux.net/" rel="nofollow">Site officiel en anglais</a></li></ul>
+<h2><span id="Notes_et_r.C3.A9f.C3.A9rences"></span><span class="mw-headline" id="Notes_et_références">Notes et références</span><span class="mw-editsection"><span class="mw-editsection-bracket">[</span><a class="mw-editsection-visualeditor" href="/w/index.php?title=Miniflux&amp;veaction=edit&amp;section=3" title="Modifier la section : Notes et références"><span>modifier</span></a><span class="mw-editsection-divider"> | </span><a href="/w/index.php?title=Miniflux&amp;action=edit&amp;section=3" title="Modifier le code source de la section : Notes et références"><span>modifier le code</span></a><span class="mw-editsection-bracket">]</span></span></h2>
+<div class="references-small decimal" style=""><div class="mw-references-wrap"><ol class="references">
+<li id="cite_note-wikidata-f2992d0f89b91ee9578634940004e13779ead67d-1"><span class="mw-cite-backlink noprint"><a href="#cite_ref-wikidata-f2992d0f89b91ee9578634940004e13779ead67d_1-0">↑</a> </span><span class="reference-text"><span class="ouvrage">« <a class="external text" href="https://github.com/miniflux/v2/releases/tag/2.1.0" rel="nofollow"><cite style="font-style:normal;"><span class="lang-en" lang="en">Release 2.1.0</span></cite></a> », <time class="nowrap" datetime="2024-02-17" data-sort-value="2024-02-17">17 février 2024</time> <small style="line-height:1em;">(consulté le <time class="nowrap" datetime="2024-02-20" data-sort-value="2024-02-20">20 février 2024</time>)</small></span></span>
+</li>
+<li id="cite_note-2"><span class="mw-cite-backlink noprint"><a href="#cite_ref-2">↑</a> </span><span class="reference-text"><span class="ouvrage">« <a class="external text" href="https://miniflux.app/docs/api.html" rel="nofollow"><cite style="font-style:normal;">API Reference - Documentation</cite></a> », sur <span class="italique">miniflux.app</span> <small style="line-height:1em;">(consulté le <time class="nowrap" datetime="2020-06-26" data-sort-value="2020-06-26">26 juin 2020</time>)</small></span></span>
+</li>
+</ol></div>
+</div>
+<div class="navbox-container" style="clear:both;">
+<table class="navbox collapsible noprint autocollapse" style="">
+<tbody><tr><th class="navbox-title" colspan="3" style=""><div style="float:left; width:6em; text-align:left"><div class="noprint plainlinks nowrap tnavbar" style="background-color:transparent; padding:0; font-size:xx-small; color:#000000;"><a href="/wiki/Mod%C3%A8le:Palette_Agr%C3%A9gateurs" title="Modèle:Palette Agrégateurs"><abbr class="abbr" title="Voir ce modèle.">v</abbr></a> · <a class="external text" href="https://fr.wikipedia.org/w/index.php?title=Mod%C3%A8le:Palette_Agr%C3%A9gateurs&amp;action=edit"><abbr class="abbr" title="Modifier ce modèle. Merci de prévisualiser avant de sauvegarder.">m</abbr></a></div></div><div style="font-size:110%"><a href="/wiki/Agr%C3%A9gateur" title="Agrégateur">Agrégateurs</a></div></th>
+</tr>  <tr>
+<th class="navbox-group" style=""><a href="/wiki/Client_lourd" title="Client lourd">Clients de bureau</a></th>
+<td class="navbox-list" style=""><table class="navbox-subgroup" style="">
+<tbody><tr>
+<th class="navbox-group" style="width:10px; white-space:nowrap;"><a href="/wiki/Logiciel_libre" title="Logiciel libre">Libre</a></th>
+<td class="navbox-list" style=";background:#EDEDFF;"><div class="liste-horizontale">
+<ul><li><i><a href="/wiki/Akregator" title="Akregator">Akregator</a></i></li>
+<li><span class="description-wikidata" title="&lt;span class=&#34;error&#34;&gt;identifiant wikidata inconnu&lt;/span&gt;"><a class="new" href="/w/index.php?title=%27%27FeedReader%27%27&amp;action=edit&amp;redlink=1" title="&#39;&#39;FeedReader&#39;&#39; (page inexistante)"><i>FeedReader</i></a> <a class="extiw" href="https://www.wikidata.org/wiki/Q50836189" title="d:Q50836189"><span class="indicateur-langue">(<abbr class="abbr" title="Wikidata">d</abbr>)</span></a> <span typeof="mw:File"><a href="//tools.wmflabs.org/reasonator/?q=Q50836189&amp;lang=fr" title="Voir avec Reasonator"><img alt="Voir avec Reasonator" src="//upload.wikimedia.org/wikipedia/commons/thumb/b/ba/Wikidata-Reasonator_small_logo.svg/12px-Wikidata-Reasonator_small_logo.svg.png" decoding="async" width="12" height="12" class="mw-file-element" srcset="//upload.wikimedia.org/wikipedia/commons/thumb/b/ba/Wikidata-Reasonator_small_logo.svg/18px-Wikidata-Reasonator_small_logo.svg.png 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/b/ba/Wikidata-Reasonator_small_logo.svg/24px-Wikidata-Reasonator_small_logo.svg.png 2x" data-file-width="500" data-file-height="500"/></a></span></span></li>
+<li><i><a href="/wiki/Liferea" title="Liferea">Liferea</a></i></li>
+<li><i><a href="/wiki/Mozilla_Thunderbird" title="Mozilla Thunderbird">Mozilla Thunderbird</a></i></li>
+<li><i>QuiteRSS</i></li>
+<li><i><a href="/wiki/GNOME_Web" title="GNOME Web">Web</a></i></li>
+<li><i><a href="/wiki/QBittorrent" title="QBittorrent">QBittorrent</a></i></li>
+<li><i>RSSOwl</i></li>
+<li><i><a href="/wiki/Zimbra" title="Zimbra">Zimbra</a></i></li></ul>
+</div></td>
+</tr> <tr>
+<th class="navbox-group" style="width:10px; white-space:nowrap;"><a href="/wiki/Logiciel_propri%C3%A9taire" title="Logiciel propriétaire">Propriétaire</a></th>
+<td class="navbox-list navbox-even" style=";"><div class="liste-horizontale">
+<ul><li><i><a href="/wiki/Microsoft_Outlook" title="Microsoft Outlook">Microsoft Outlook</a></i></li></ul>
+</div></td>
+</tr>                            
+
+</tbody></table></td>
+<td class="navbox-image" rowspan="2" style="vertical-align:middle;padding-left:7px"><span class="noviewer" typeof="mw:File"><a class="mw-file-description" href="/wiki/Fichier:Feed-icon.svg"><img src="//upload.wikimedia.org/wikipedia/commons/thumb/4/43/Feed-icon.svg/70px-Feed-icon.svg.png" decoding="async" width="70" height="70" class="mw-file-element" srcset="//upload.wikimedia.org/wikipedia/commons/thumb/4/43/Feed-icon.svg/105px-Feed-icon.svg.png 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/4/43/Feed-icon.svg/140px-Feed-icon.svg.png 2x" data-file-width="128" data-file-height="128"/></a></span></td>
+</tr> <tr>
+<th class="navbox-group" style="">Basés sur le <a class="mw-redirect" href="/wiki/Web" title="Web">web</a></th>
+<td class="navbox-list navbox-even" style=""><table class="navbox-subgroup" style="">
+<tbody><tr>
+<th class="navbox-group" style="width:10px; white-space:nowrap;"><a href="/wiki/Logiciel_libre" title="Logiciel libre">Libre</a></th>
+<td class="navbox-list" style=";background:#EDEDFF;"><div class="liste-horizontale">
+<ul><li><i><a class="new" href="/w/index.php?title=Feedbin&amp;action=edit&amp;redlink=1" title="Feedbin (page inexistante)">Feedbin</a> <a class="extiw" href="https://en.wikipedia.org/wiki/Feedbin" title="en:Feedbin"><span class="indicateur-langue" title="Article en anglais : « Feedbin »">(en)</span></a></i></li>
+<li><i><a href="/wiki/FreshRSS" title="FreshRSS">FreshRSS</a></i></li>
+<li><i><a href="/wiki/KrISS-feed" title="KrISS-feed">KrISS-feed</a></i></li>
+<li><i>Leed</i></li>
+<li><i>Selfoss</i></li>
+<li><i><a href="/wiki/NewsBlur" title="NewsBlur">NewsBlur</a></i></li>
+<li><i>Cartulary</i></li>
+<li><i><a class="mw-selflink selflink">Miniflux</a></i></li>
+<li><i><a href="/wiki/Tiny_Tiny_RSS" title="Tiny Tiny RSS">Tiny Tiny RSS</a></i></li></ul>
+</div></td>
+</tr> <tr>
+<th class="navbox-group" style="width:10px; white-space:nowrap;"><a href="/wiki/Logiciel_propri%C3%A9taire" title="Logiciel propriétaire">Propriétaire</a></th>
+<td class="navbox-list navbox-even" style=";"><div class="liste-horizontale">
+<ul><li><i><a href="/wiki/Feedly" title="Feedly">Feedly</a></i></li>
+<li><i><a href="/wiki/Inoreader" title="Inoreader">Inoreader</a></i></li>
+<li><i><a href="/wiki/Netvibes" title="Netvibes">Netvibes</a></i></li></ul>
+</div></td>
+</tr>                            
+
+</tbody></table></td>
+</tr>                             </tbody></table>
+</div><p>,
+</p><ul id="bandeau-portail" class="bandeau-portail"><li><span class="bandeau-portail-element"><span class="bandeau-portail-icone"><span class="noviewer" typeof="mw:File"><a href="/wiki/Portail:Logiciels_libres" title="Portail des logiciels libres"><img alt="icône décorative" src="//upload.wikimedia.org/wikipedia/commons/thumb/2/22/Heckert_GNU_white.svg/25px-Heckert_GNU_white.svg.png" decoding="async" width="25" height="24" class="mw-file-element" srcset="//upload.wikimedia.org/wikipedia/commons/thumb/2/22/Heckert_GNU_white.svg/37px-Heckert_GNU_white.svg.png 1.5x, //upload.wikimedia.org/wikipedia/commons/thumb/2/22/Heckert_GNU_white.svg/49px-Heckert_GNU_white.svg.png 2x" data-file-width="535" data-file-height="523"/></a></span></span> <span class="bandeau-portail-texte"><a href="/wiki/Portail:Logiciels_libres" title="Portail:Logiciels libres">Portail des logiciels libres</a></span> </span></li>                    </ul>
+<!-- 
+NewPP limit report
+Parsed by mw‐web.eqiad.canary‐7c9994f4f8‐6g6bc
+Cached time: 20240304111906
+Cache expiry: 2592000
+Reduced expiry: false
+Complications: []
+CPU time usage: 0.369 seconds
+Real time usage: 0.494 seconds
+Preprocessor visited node count: 3432/1000000
+Post‐expand include size: 58705/2097152 bytes
+Template argument size: 16628/2097152 bytes
+Highest expansion depth: 21/100
+Expensive parser function count: 6/500
+Unstrip recursion depth: 0/20
+Unstrip post‐expand size: 2070/5000000 bytes
+Lua time usage: 0.226/10.000 seconds
+Lua memory usage: 10407160/52428800 bytes
+Number of Wikibase entities loaded: 1/400
+-->
+<!--
+Transclusion expansion time report (%,ms,calls,template)
+100.00%  449.099      1 -total
+ 52.56%  236.049     45 Modèle:Wikidata
+ 52.35%  235.089      1 Modèle:Infobox_Logiciel
+ 34.76%  156.108     23 Modèle:Infobox_V3/Tableau_Ligne_mixte
+ 21.42%   96.191      1 Modèle:Ébauche
+ 11.91%   53.472      1 Modèle:Palette
+ 10.43%   46.825      1 Modèle:Palette_Agrégateurs
+  9.96%   44.723      1 Modèle:Méta_palette_de_navigation
+  8.15%   36.590     13 Modèle:Infobox_V3/Tableau_Ligne_mixte_Wikidata
+  8.02%   36.009      2 Modèle:Méta_palette_de_navigation_sous-groupe
+-->
+
+<!-- Saved in parser cache with key frwiki:pcache:idhash:7063156-0!canonical and timestamp 20240304111906 and revision id 204322562. Rendering was triggered because: page-view
+ -->
+</div><!--esi <esi:include src="/esitest-fa8a495983347898/content" /> --><noscript><img src="https://login.wikimedia.org/wiki/Special:CentralAutoLogin/start?type=1x1" alt="" width="1" height="1" style="border: none; position: absolute;"></noscript>
+</div></div>
