@@ -15,7 +15,9 @@ import Foundation
 /// injected seam rather than a `time.Now()` read inside the functions. The user rules the reference
 /// applies in its processor — filters and rewrite — are later stages, and so are the duplicate check
 /// and the reading time; the scraper rules and the entry-update gate the crawler flag decides run
-/// here, with the readability and minification halves recorded in `docs/parity.md`.  - See:
+/// here — the scrape reads the page with the rules or, when they do not apply to it, with readability —
+/// while the minification the reference applies to the extracted content is recorded in
+/// `docs/parity.md` as not ported.  - See:
 /// ``Clock`` for the injected instant, ``NextCheckPolicy`` for the scheduling rule.
 public struct RefreshPipeline: Sendable {
     private let storage: SQLiteStorage
@@ -300,9 +302,10 @@ public struct RefreshPipeline: Sendable {
     }
 
     /// The scrape step as the reference's processor runs it: a crawler feed, a new entry or a forced
-    /// refresh, and nothing else is scraped. A failure leaves the content the feed carried, which is
-    /// also what an empty answer leaves when the rules do not apply to the page, since readability is
-    /// not ported. `nil` is the case where the entry content is used as it came from the document.
+    /// refresh, and nothing else is scraped. A failure leaves the content the feed carried, and so does
+    /// an empty answer, which comes from rules that select nothing or from a page the parser refuses:
+    /// readability otherwise answers at least `<div></div>`, so what it extracts replaces the entry
+    /// content. `nil` is the case where the entry content is used as it came from the document.
     private func scrapeStep(_ entries: EntryRepository, feedID: Int, hash: String, url: String,
         scrape: ScrapeSettings) async throws -> (baseURL: String, content: String)? {
         guard scrape.crawler else { return nil }

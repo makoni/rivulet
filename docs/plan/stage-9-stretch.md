@@ -42,9 +42,8 @@ Each item is one issue. The order below is the suggested order of work.
 - Issue 105 — the scraper rules applied during a refresh: the crawler gate on the scrape, the feed's
   user agent on the scrape request, the content-type rule, the same-site rule, the selectors applied to
   the document, the head's `<base href>`, and the entry-update gate the crawler flag decides
-  (`RefreshScraperTests`; the table by `ScraperRulesTests`). Readability is not ported, so a crawler
-  feed whose rules do not apply to the page keeps the content the feed carried, as `docs/parity.md`
-  records.
+  (`RefreshScraperTests`; the table by `ScraperRulesTests`). Readability, for a page the rules do not
+  apply to, came with issue 142.
 - Issue 100 — the search operators `websearch_to_tsquery` reads: `or` between two operands is the OR
   operator and binds loosest, so the query is an OR of AND-groups (`a b or c` is `(a AND b) OR c`), an
   unflanked `or` is an ordinary word, and a `-` directly before a word or a quoted phrase negates the
@@ -100,6 +99,14 @@ Each item is one issue. The order below is the suggested order of work.
   (`ResetPasswordTests`), and `rivulet remove-user <name>` deletes the row as `RemoveUser` does,
   with the schema's cascades taking every row the account owns, the search rows included
   (`RemoveUserTests`). `docs/parity.md` records the differences.
+- Issue 142 — readability: a crawler feed whose rules do not apply to the page stores the article
+  `ExtractContent` picks, with the reference's tests ported case by case (`ReadabilityScoringTests`,
+  `ReadabilityCandidatesTests`, `ReadabilityTransformTests`, `ReadabilityArticleTests`,
+  `ReadabilityExtractTests`), the reference's own output on its two test pages as goldens, the tree read
+  through the parser rules of `golang.org/x/net/html` SwiftSoup does not follow (`ScraperDocumentTests`,
+  `ReadabilityRenderTests`), the 512-element limit that refuses a page nested past it, and the rules'
+  selection written as goquery writes it (`RefreshScraperTests`). `docs/parity.md` records the parser
+  differences left and the tie between two top candidates.
 
 ## Release
 

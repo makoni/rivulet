@@ -21,6 +21,15 @@ enum ReadabilityRender {
         return out
     }
 
+    /// `element` itself, written by the same rules as its children: goquery's `OuterHtml`, which is
+    /// `html.Render` on the node. This is what the scraper's rules path writes for every selected
+    /// element, where SwiftSoup's `outerHtml()` would pretty-print.
+    static func outerHTML(of element: Element) -> String {
+        var out = ""
+        renderElement(&out, element)
+        return out
+    }
+
     private static func render(_ out: inout String, _ node: Node, literal: Bool) {
         if let text = node as? TextNode {
             out += literal ? text.getWholeText() : HTMLEscape.escapeString(text.getWholeText())

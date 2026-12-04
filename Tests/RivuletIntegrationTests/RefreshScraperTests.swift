@@ -10,17 +10,19 @@ import Testing
 /// `internal/reader/handler/handler.go` at commit `c4d54f87`, not this implementation's.
 ///
 /// What these tests can fail on, checked by patching each rule and reverting: the crawler gate on the
-/// scrape and its new-entry-or-forced half, the user agent the scrape request carries, the content-type rule, the same-site rule, the
-/// selectors applied to the document, the head's `<base href>` as the sanitizer base and the rule that
-/// keeps only an absolute one, a selector that cannot be read selecting nothing, the scrape failure
-/// that leaves the feed's content in place, and the entry-update gate.
+/// scrape and its new-entry-or-forced half, the user agent the scrape request carries, the content-type
+/// rule, the same-site rule, the selectors applied to the document, the head's `<base href>` as the
+/// sanitizer base and the rule that keeps only an absolute one, a selector that cannot be read
+/// selecting nothing, the scrape answering an extraction the parser refuses as nothing rather than
+/// failing the entry, the scrape failure that leaves the feed's content in place, and the entry-update
+/// gate.
 ///
 /// What they cannot fail on: the predefined table on this path, because the stub listens on a port and
 /// the reference's lookup key is the host with its port, so no table entry can match a stub URL — the
 /// table itself is `ScraperRulesTests`; `ignore_entry_updates`, the half of the gate this schema does
-/// not have; and the readability half of the scraper, which the port does not have, so the pins that
-/// show a page the rules do not apply to read the deviation recorded in `docs/parity.md`. Nothing here
-/// sleeps or polls.
+/// not have; and the byte-for-byte shape of what the scrape answers, which `RefreshScraperDirectTests`
+/// pins. The pins here read which content is stored, not the whole string. Nothing here sleeps or
+/// polls.
 @Suite struct RefreshScraperTests {
     private let now = 1_700_000_000
 
@@ -41,6 +43,33 @@ import Testing
             let row = try #require(await storedRows(storage, feedID: feedID).first)
             #expect(row.content.contains("Full text"))
             #expect(!row.content.contains("menu"))
+        }
+    }
+
+    @Test func aCrawlerFeedWithoutRulesStoresTheArticleReadabilityExtracts() async throws {
+        // No rules on the row and no table entry for the stub host, so readability reads the page, and
+        // what it answers is never empty: the article it scores replaces the content the feed carried,
+        // as the reference's processor does, and the sanitizer resolves the image against the base URL
+        // the head gives.
+        try await withCase { server in [
+            "/feed": answer(rss([("<p>Feed content</p>", server.url("/article").absoluteString)])),
+            "/article": html("<html><head><base href=\"https://cdn.example.org/assets/\">"
+                + "<title>T</title></head><body><div class=\"sidebar\">"
+                + "<p>Sidebar links, many, many, many of them here.</p></div><article>"
+                + "<p>The article body is long enough to be scored, with commas, and more text to pass the threshold.</p>"
+                + "<img src=\"image.png\"><p>A second paragraph, also long enough to be read as content by the scoring pass.</p>"
+                + "</article></body></html>"),
+        ]} _: { _, storage, userID, feedID, pipeline in
+            try await setScraperSettings(storage, feedID: feedID, crawler: true, rules: "")
+            _ = try await pipeline.refresh(userID: userID, feedID: feedID)
+
+            let row = try #require(await storedRows(storage, feedID: feedID).first)
+            #expect(row.content.contains("The article body is long enough to be scored"))
+            #expect(row.content.contains("A second paragraph, also long enough to be read as content"))
+            #expect(row.content.contains("src=\"https://cdn.example.org/assets/image.png\""),
+                "\(row.content)")
+            #expect(!row.content.contains("Sidebar"))
+            #expect(!row.content.contains("Feed content"))
         }
     }
 
@@ -97,27 +126,29 @@ import Testing
         }
     }
 
-    @Test func aRedirectToAnotherHostDoesNotApplyTheRulesAndKeepsTheFeedContent() async throws {
-        // Readability is not ported, so a page the rules do not apply to is answered with nothing,
-        // which the pipeline reads as "keep the feed's content". The redirect names the same server
-        // through another host name: `localhost` against the `127.0.0.1` the entry link carries, which
-        // is not the same site.
+    @Test func aRedirectToAnotherHostReadsThePageWithReadabilityInsteadOfTheRules() async throws {
+        // The rules apply only while the page is on the host the entry named. The redirect names the
+        // same server through another host name — `localhost` against the `127.0.0.1` the entry link
+        // carries — so the rules do not apply and readability reads the page instead, and its article
+        // replaces the content the feed carried.
         try await withCase(resolver: SeededResolver(answers: ["localhost": [loopback]])) { server in [
             "/feed": answer(rss([("<p>Feed content</p>", server.url("/article").absoluteString)])),
             "/article": StubFeedServer.Behavior(status: 302, headers: [
                 "Location": "http://localhost:\(server.port)/page",
             ]),
-            "/page": html("<div class=\"post\"><p>Full text</p></div>"),
+            "/page": html("<html><body><div class=\"post\"><p>Full text</p></div>"
+                + "<p>Outside the rules.</p></body></html>"),
         ]} _: { server, storage, userID, feedID, pipeline in
             try await setScraperSettings(storage, feedID: feedID, crawler: true, rules: "div.post")
             _ = try await pipeline.refresh(userID: userID, feedID: feedID)
 
-            // The page is fetched — the entry is new and the flag is on — but its content is not
-            // selected with the rules, so what is stored is the feed's own content.
+            // The page is fetched — the entry is new and the flag is on — and the whole body is the
+            // article for this page: nothing scored, so the top candidate is the body.
             #expect(server.received(for: "/page").count == 1)
             let row = try #require(await storedRows(storage, feedID: feedID).first)
-            #expect(row.content.contains("Feed content"))
-            #expect(!row.content.contains("Full text"))
+            #expect(row.content.contains("Full text"))
+            #expect(row.content.contains("Outside the rules."))
+            #expect(!row.content.contains("Feed content"))
         }
     }
 
@@ -140,6 +171,24 @@ import Testing
                 let row = try #require(await storedRows(storage, feedID: feedID).first)
                 #expect(row.content.contains("src=\"\(expected(server))\""), "\(base): \(row.content)")
             }
+        }
+    }
+
+    @Test func aPageTooDeepForTheParserKeepsTheFeedContent() async throws {
+        // The reference's parser refuses this page (`html: open stack of elements exceeds 512 nodes`)
+        // and `ScrapeWebsite` drops that error, answering nothing, so the entry keeps the content the
+        // feed carried. The body limit is raised past the page so the pin reaches the parse, not the
+        // fetcher's own failure.
+        try await withCase(maxBodySize: 4096) { server in [
+            "/feed": answer(rss([("<p>Feed content</p>", server.url("/article").absoluteString)])),
+            "/article": html("<html><body>" + String(repeating: "<div>", count: 511) + "x</body></html>"),
+        ]} _: { _, storage, userID, feedID, pipeline in
+            try await setScraperSettings(storage, feedID: feedID, crawler: true, rules: "")
+            _ = try await pipeline.refresh(userID: userID, feedID: feedID)
+
+            let row = try #require(await storedRows(storage, feedID: feedID).first)
+            #expect(row.content.contains("Feed content"))
+            #expect(!row.content.contains("<div></div>"), "\(row.content)")
         }
     }
 
@@ -235,10 +284,11 @@ import Testing
     /// opens its own write transaction.
     private func withCase(
         resolver: any AddressResolver = SystemAddressResolver(),
+        maxBodySize: Int = 1024,
         _ behaviors: (StubFeedServer) -> [String: StubFeedServer.Behavior],
         _ body: (StubFeedServer, SQLiteStorage, Int, Int, RefreshPipeline) async throws -> Void
     ) async throws {
-        let options = FetchTestSupport.options()
+        let options = FetchTestSupport.options(maxBodySize: maxBodySize)
         try await withMigratedStorage { _, storage in
             try await FetchTestSupport.withServer(behaviors: [:]) { server in
                 for (path, behavior) in behaviors(server) {

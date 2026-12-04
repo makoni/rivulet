@@ -23,18 +23,12 @@ enum Readability {
     /// `ExtractContent`: the whole extraction.
     ///
     /// - Parameter html: The page, as the decoded bytes read as text.
-    /// - Returns: The base URL — the first `head base` element's `href`, trimmed with Go's
-    ///   `strings.TrimSpace`, kept only when `URLRules.isAbsoluteURL` answers true, otherwise `""` —
-    ///   and the extracted article.
+    /// - Returns: The base URL — ``ScraperDocument/baseURL(of:)`` — and the extracted article, always
+    ///   at least `<div></div>`.
     /// - Throws: The failure of a document that cannot be parsed.
     static func extractContent(_ html: String) throws -> (baseURL: String, content: String) {
         let document = try ScraperDocument.parse(html)
-
-        var baseURL = ""
-        if let base = try document.select("head base").first(), base.hasAttr("href") {
-            let hrefValue = UnicodeSpace.trim(try base.attr("href"))
-            if URLRules.isAbsoluteURL(hrefValue) { baseURL = hrefValue }
-        }
+        let baseURL = try ScraperDocument.baseURL(of: document)
 
         for element in try document.select("script,style") {
             try element.remove()

@@ -26,6 +26,19 @@ enum ScraperDocument {
     /// itself, so a hostile page cannot overflow the process's stack.
     struct TooDeep: Error, Equatable {}
 
+    /// The base URL of the document, read the way both `findContentUsingCustomRules` and
+    /// `ExtractContent` read it: the first `head base` element, its `href` trimmed as Go's
+    /// `strings.TrimSpace` (``UnicodeSpace``), kept only when `URLRules.isAbsoluteURL` answers true.
+    /// Without an element, without an `href` attribute, or with a value that is not absolute, the
+    /// answer is `""` and the caller falls back to the page.
+    static func baseURL(of document: Document) throws -> String {
+        guard let base = try document.select("head base").first(), base.hasAttr("href") else {
+            return ""
+        }
+        let hrefValue = UnicodeSpace.trim(try base.attr("href"))
+        return URLRules.isAbsoluteURL(hrefValue) ? hrefValue : ""
+    }
+
     /// The elements whose first newline the tree builder drops.
     private static let leadingNewlineElements = "pre, listing, textarea"
 

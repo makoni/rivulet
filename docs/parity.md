@@ -1367,17 +1367,48 @@ URL when it is absolute (`URLRules.isAbsoluteURL(_:)`, the ported `urllib.IsAbso
 the page URL, which is what the sanitizer resolves against — the reference's `webpageBaseURL`.
 - The predefined table is `rules.go` entry for entry, with the selector strings as the reference writes
 them, and the lookup is the host without a leading `www.` (`URLRules.domainWithoutWWW(_:)`).
+- A page the rules do not apply to — no selectors on the row and no table entry for the domain, or a
+page on another host after a redirect — is read with readability, `internal/reader/readability` ported as
+`Readability`: the unlikely candidates removed by class and id outside `pre` and `code`, the misused
+`div`s renamed to `p` by the reference's rule, the scores as `Float` (Go's `float32`) over lengths and
+comma counts read in UTF-8 bytes, the siblings of the top candidate read before it, and the article
+written as goquery's `Html()` writes it (`ReadabilityRender`, the rules of `html.Render`). Its answer is
+never empty — at least `<div></div>` — so the entry content is replaced, as the reference's processor
+replaces it; its base URL is the head's first absolute `<base href>`, otherwise the page.
+- The page is read into a SwiftSoup tree made to answer as `golang.org/x/net/html`'s does in five rules
+SwiftSoup's parser does not follow (`ScraperDocument`): CR LF and a lone CR read as LF, the leading
+newline of `pre`, `listing` and `textarea` dropped, the attributes of a formatting element sorted
+(`addFormattingElement`), the tag and attribute names inside SVG and MathML given back the case the
+reference's foreign-content tables give them (`viewBox`, `linearGradient`, `definitionURL`), and the
+limit below. What the rules select is written as goquery's `OuterHtml` writes it, with the same
+renderer, not with SwiftSoup's pretty printer.
+- A page nested deeper than 512 elements is refused, as the reference's parser refuses it (the stack of
+open elements, `html` counted), and the scrape then answers the page as the base URL and no content,
+because `ScrapeWebsite` drops the error of either extraction: the entry keeps the content the feed
+carried. Rivulet reads the limit on the tree SwiftSoup built, which is the reference's stack wherever an
+element was inserted where it was opened; foster parenting and the adoption agency can make the two
+differ by a few levels.
 - The body is decoded with the ported HTML charset path, `FeedCharset.decode(_:contentType:)`, which is
 the reference's `NewCharsetReaderFromBytes`.
 
 **What differs.**
 
-- Readability is not ported, so a crawler feed whose rules do not apply to the page — no selectors on the
-row and no table entry for the domain, or a page on another host after a redirect — keeps the content the
-feed carried. Rivulet answers an empty extraction there rather than the article text the reference would
-read out of the page.
-- HTML minification (`minifyContent`) is not ported: what the rules select is stored as the parser wrote
-it, and the sanitizer runs over it without the minifier the reference runs before sanitizing.
+- Readability's top candidate on a tie: the reference walks a Go map, whose order changes from run to
+run, so two candidates with the same highest score make its answer change between runs; Rivulet takes
+the first one scored, in document order.
+- The parser rules the SwiftSoup tree still does not follow, which can change what readability scores
+and what either path writes: `noscript` is markup here, while Go's parser, with scripting on, reads its
+content as raw text — that text counts toward the lengths and the commas there and not here, and the
+article writes it as elements here (the Wikipedia fixture test applies this one difference to the
+reference's output before comparing); a self-closing tag on an HTML element that is not void (`<div/>`,
+`<a/>`, `<script src="…"/>`) closes the element here, while Go ignores the slash, so what follows is
+the element's content there; an `<hr>` inside a `<p>` closes the paragraph there and not here; and a
+tag that breaks out of foreign content (`<svg><p>`) ends the `svg` there and stays inside it here.
+- The string forms of a candidate and of the candidate list are not ported: the reference writes them
+only into a debug log line, and `RivuletCore` has no logging layer.
+- HTML minification (`minifyContent`) is not ported: what the rules select, or what readability
+extracts, is stored as the renderer writes it, and the sanitizer runs over it without the minifier the
+reference runs before sanitizing.
 - The scraper metrics are not ported: the reference observes every scrape as a duration with a status,
 which is the only place the outcome of a failed scrape is visible. Rivulet reports the failure to the
 caller, which is what decides the content, and records nothing.
