@@ -28,11 +28,18 @@ docker run --rm --network none "${options[@]}" "$image" migrate
 server=$(docker run --detach "${options[@]}" --env RUN_MIGRATIONS=false \
     --env LISTEN_ADDR=0.0.0.0:8080 --publish 127.0.0.1::8080 "$image" serve)
 address=$(docker port "$server" 8080/tcp)
-if ! curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused \
-    --max-time 5 "http://$address/healthz" | grep -qx OK; then
-    docker logs "$server" >&2
-    exit 1
-fi
+# Docker can accept and reset a connection before the application starts listening.
+for attempt in {1..11}; do
+    if curl --fail --silent --max-time 5 "http://$address/healthz" | grep -qx OK; then
+        break
+    fi
+    if [ "$attempt" -eq 11 ]; then
+        echo "No OK response from http://$address/healthz" >&2
+        docker logs "$server" >&2
+        exit 1
+    fi
+    sleep 1
+done
 curl --fail --silent --show-error --max-time 15 "http://$address/readiness" >/dev/null
 docker stop --timeout 15 "$server" >/dev/null
 test "$(docker inspect --format '{{.State.ExitCode}}' "$server")" = 0
