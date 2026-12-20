@@ -8,11 +8,18 @@ import RivuletCore
 @Suite struct RequestPasswordTests {
     init() { TestLogging.bootstrapOnce() }
 
+    @Test func aMatchingDummyHashStillFailsVerification() async {
+        let passwords = RequestPasswordVerifier(threadPool: .singleton) { _, _ in true }
+        let matched = await passwords.matches("pw", hash: nil)
+        #expect(!matched)
+    }
+
     @Test func restBasicDoesNotRunTheComparisonOnTheCallingTask() async throws {
         try await withMigratedStorage { _, storage in
             let offloaded = Mutex(false)
             let passwords = RequestPasswordVerifier(threadPool: .singleton) { _, _ in
                 let offTask = withUnsafeCurrentTask { $0 == nil }
+                    && MultiThreadedEventLoopGroup.currentEventLoop == nil
                 offloaded.withLock { $0 = offTask }
                 return true
             }
@@ -43,6 +50,7 @@ import RivuletCore
             let calls = Mutex<[String]>([])
             let passwords = RequestPasswordVerifier(threadPool: app.threadPool) { password, hash in
                 let offTask = withUnsafeCurrentTask { $0 == nil }
+                    && MultiThreadedEventLoopGroup.currentEventLoop == nil
                 calls.withLock { $0.append(offTask && password == "pw" ? hash : "unexpected") }
                 return true
             }
