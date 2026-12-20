@@ -62,18 +62,14 @@ extension RivuletCLI {
             let rivulet = try await ApplicationFactory.makePrepared(config: config)
             try await writeBackup(rivulet, destination: signature.destination, force: signature.force)
 
-            // Without the flag the run calls the check nothing, so the copy is all it reports. With
-            // it the check reads the file at the path as the run read it, through a connection of
-            // its own, because the connection the run wrote the copy through cannot answer for it.
-            let problems = signature.verify ? try await verifier.problems(at: signature.destination) : []
-
-            // The failure the check observed leaves through the gate, so the app the command opened
-            // is shut down before it does, as the write's storage error is. The copy is left as
-            // written: the runbook restores another backup rather than repairing a file a check
-            // named, so a run that reports a failing check does not remove what it read.
+            // Verification opens the snapshot independently and can itself throw.
+            // Release the source and shut down Vapor before starting that check.
             try await rivulet.shutdown()
-            if !problems.isEmpty {
-                throw StorageError.databaseCorrupt(details: problems)
+            if signature.verify {
+                let problems = try await verifier.problems(at: signature.destination)
+                if !problems.isEmpty {
+                    throw StorageError.databaseCorrupt(details: problems)
+                }
             }
 
             context.console.print("Backup written: \(signature.destination)")
