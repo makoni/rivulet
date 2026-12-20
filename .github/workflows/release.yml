@@ -1,55 +1,67 @@
 name: Release
 
 on:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - CHANGELOG.md
+      - Dockerfile
+      - Scripts/build-release.sh
+      - Scripts/smoke-release.sh
+      - Sources/RivuletCore/RivuletCore.swift
   push:
     tags:
       - 'v*'
 
 jobs:
   build:
-    # The tag (without its `v`) must equal the version in RivuletCore.swift, and the built binary
-    # must print that version, so a release cannot be built from the wrong commit.
-    name: Build the release artifact
+    name: Build and test the static Linux executable
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    container: swift:latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
-      - name: Set git's default branch name
-        run: git config --global init.defaultBranch main
-
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
-      - name: Read the version the source declares
-        id: version
+      - name: Check the version against the changelog and release tag
         run: |
-          sed_read='s/.*public static let version = "\([^"]*\)".*/\1/p'
-          declared=$(sed -n "$sed_read" Sources/RivuletCore/RivuletCore.swift)
-          [ -n "$declared" ] || { echo "the source declares no version to read"; exit 1; }
-          tag=${GITHUB_REF_NAME#v}
-          [ "$tag" = "$declared" ] || { echo "the tag is not the version the source declares (${declared})"; exit 1; }
-          echo "version=$declared" >>"$GITHUB_OUTPUT"
+          version=$(sed -n 's/.*public static let version = "\([^"]*\)".*/\1/p' Sources/RivuletCore/RivuletCore.swift)
+          test -n "$version"
+          test "$(grep -m1 '^## ' CHANGELOG.md)" = "## $version"
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Expected tag v$version, got $GITHUB_REF_NAME" >&2
+            exit 1
+          fi
 
-      - name: Build for the release configuration
-        run: swift build -c release
-
-      - name: Read the version the built binary answers
+      - name: Build with the matching Swift toolchain and Static Linux SDK
         run: |
-          answer=$(.build/release/rivulet version)
-          [ "$answer" = "rivulet ${{ steps.version.outputs.version }}" ] ||
-            { echo "the binary answers ${answer}, not the version the source declares"; exit 1; }
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work swift:6.4.4-noble bash -euo pipefail -c '
+            apt-get update
+            apt-get install -y --no-install-recommends binutils file
+            swift sdk install \
+              https://download.swift.org/swift-6.4.4-release/static-sdk/swift-6.4.4-RELEASE/swift-6.4.4-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz \
+              --checksum 3360d7f1266fa76c74dd5ab91faab000486d536b3fcebea7166e36580c398e2c
+            Scripts/build-release.sh
+          '
+
+      - name: Exercise the binary in an empty Linux image
+        run: Scripts/smoke-release.sh
 
       - uses: actions/upload-artifact@v7
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         with:
-          name: rivulet-${{ steps.version.outputs.version }}-linux
-          path: .build/release/rivulet
+          name: static-linux
+          if-no-files-found: error
+          include-hidden-files: true
+          path: |
+            .build/static/assets/rivulet-linux-x86_64-musl
+            .build/static/assets/rivulet-linux-x86_64-musl.sha256
 
   publish:
-    # Runs on the runner host because `gh` is not in the Swift container; uses the job's own token.
-    # The artifact is the glibc build from the job above. The static musl binary is built by hand
-    # with `Scripts/build-release.sh`, because the Static Linux SDK has no download URL CI can use.
-    name: Publish the release
+    name: Publish the checked binary and checksum
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: build
@@ -58,14 +70,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: rivulet-${{ needs.build.outputs.version }}-linux
+          name: static-linux
 
-      - name: Create the release with the artifact
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          notes="Release ${{ needs.build.outputs.version }}, built by this workflow from the tag that names it."
-          notes="$notes The glibc artifact is attached; the statically linked musl artifact is built on"
-          notes="$notes demand by Scripts/build-release.sh, which CI cannot run because the Static Linux"
-          notes="$notes SDK has no download URL this workflow reads."
-          gh release create "$GITHUB_REF_NAME" --confirm \
-            --title "Rivulet ${{ needs.build.outputs.version }}" \
-            --notes "$notes" rivulet
+          asset=rivulet-linux-x86_64-musl
+          sha256sum --check "$asset.sha256"
+          notes="Static Linux x86-64 binary. [Changelog]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md) · [Installation]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_REF_NAME/docs/deploy.md)"
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "Rivulet ${GITHUB_REF_NAME#v}" --notes "$notes" "$asset" "$asset.sha256"

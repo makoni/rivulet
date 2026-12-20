@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Release build: the statically linked musl binary, built with the Swift Static Linux SDK, then
-# checked by running it. CI cannot build it (the SDK has no download URL a workflow can use), so
-# this runs by hand on a machine with the SDK installed.
+# Build and check the static musl binary with the Swift Static Linux SDK.
+# Stage the checked executable and its SHA-256 checksum in the build directory's assets folder.
 #
 # Checks: the SDK is installed and declares the triple; the artifact is a statically linked
 # executable; `rivulet version` prints the version the source declares; `migrate` and
@@ -48,13 +47,20 @@ if ! grep -q "\"$TRIPLE\"" "$sdk_json"; then
 fi
 
 if [ "$SKIP_BUILD" != "1" ]; then
-    swift build -c release --swift-sdk "$SDK" --triple "$TRIPLE" --scratch-path "$OUT"
+    swift build -c release --force-resolved-versions --swift-sdk "$SDK" --triple "$TRIPLE" --scratch-path "$OUT"
 fi
 
-BIN="$OUT/out/Products/Release-staticlinux-${TRIPLE%%-*}/rivulet"
-if [ ! -x "$BIN" ]; then
-    fail "the build did not leave the artifact the run reads (${BIN})"
+original="$OUT/out/Products/Release-staticlinux-${TRIPLE%%-*}/rivulet"
+if [ ! -x "$original" ]; then
+    fail "the build did not leave the artifact the run reads (${original})"
 fi
+
+# Leave SwiftPM's output intact. Check the same bytes that will be distributed.
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+asset="rivulet-linux-${TRIPLE%%-*}-musl"
+BIN="$work/$asset"
+strip --strip-debug -o "$BIN" "$original"
 
 # Check: the artifact is statically linked.
 if ! file "$BIN" | grep -q "statically linked"; then
@@ -73,7 +79,7 @@ if [ "$answer" != "rivulet ${declared}" ]; then
 fi
 
 # Check: the storage layer works inside the static binary, on a database built for this run.
-db="$(mktemp -d)/release-check.db"
+db="$work/release-check.db"
 applied="$(DATABASE_URL="$db" "$BIN" migrate 2>/dev/null | tail -1)"
 case "$applied" in
     "Applied "*) ;;
@@ -85,3 +91,11 @@ if ! printf '%s' "$json" | grep -q '"feeds":\[\]'; then
 fi
 
 printf 'static build: %s (%s bytes, %s)\n' "$BIN" "$(stat -c %s "$BIN")" "$(file -b "$BIN")"
+
+mkdir -p "$OUT/assets"
+install -m 0755 "$BIN" "$OUT/assets/$asset"
+(
+    cd "$OUT/assets"
+    sha256sum "$asset" > "$asset.sha256"
+    sha256sum --check "$asset.sha256"
+)

@@ -327,16 +327,16 @@ cannot be a pin: `LargeFeedTests` reads a single 250 ms bound on the corpus read
 measures 1–4 ms), and the memory budget is the corpus rows plus the body the fetcher can hold, the
 15 MiB cap the configuration reads by default. Measured numbers are in `docs/performance.md`.
 
-## Manual scripts (outside CI)
+## Build and manual checks
 
-Some checks need a real client app, the Static Linux SDK, the DocC tool or a real clock, so they are
-not part of `swift test`. They are plain scripts, run by hand; the checks still due before a release
-are in the release checklist issue (#130).
+These checks run outside `swift test`. The release workflow runs the static build and the
+container smoke test. The checks that require a real client or deployment remain in issue #130.
 
 | Script | What it does |
 | --- | --- |
 | `Scripts/client-run.sh` | Serves a seeded throwaway instance behind `Tools/clients/observer.py`, a logging proxy, so a person can walk a real client and get one JSON line per request (see `docs/clients.md`) |
-| `Scripts/build-release.sh` | Builds the static musl binary and checks it: statically linked, prints the source's version, migrates and answers `status --json` |
+| `Scripts/build-release.sh` | Builds the static musl binary, strips debug sections from a copy with GNU binutils, checks linkage, version, migration and status, and stages the executable and SHA-256 checksum under `.build/static/assets/` |
+| `Scripts/smoke-release.sh` | Verifies the checksum and runs the x86-64 package in the scratch image with Docker. Checks version, migration, startup, health, readiness and shutdown |
 | `Scripts/build-docs.sh` | Builds the DocC archive for static hosting, outside the repository |
 | `Scripts/perf.sh` | Prints rough timings for a refresh pass over 100 local feeds and the read path (`docs/performance.md`) |
 
@@ -354,6 +354,12 @@ are in the release checklist issue (#130).
   `Test.cancel` on single-loop runners. CI runners always expose ≥ 2 event loops.
 - `RIVULET_SKIP_BUILD=1 Scripts/build-release.sh` checks a static artifact already on disk without
   rebuilding it.
+
+The [release workflow](../.github/workflows/release.yml) tests packaging on pull requests that
+touch the release files. It uses Swift 6.4.4 with the matching SDK and verifies the SDK against
+the checksum in [Swift's release metadata](https://www.swift.org/api/v1/install/releases.json).
+Only a `v*` tag matching the version in the source and changelog can trigger publication.
+The release job uploads the checked binary and its checksum together.
 
 CI (`.github/workflows/ci.yml`) runs `swift build` and `swift test` in the `swift:latest` container
 on `ubuntu-latest` with a 15-minute timeout; keep the default suite well under that.

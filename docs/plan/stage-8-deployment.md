@@ -6,10 +6,9 @@ server are in the release checklist (issue 130). **Effort:** S–M. **Depends on
 
 ## What this stage delivered
 
-- `Scripts/build-release.sh`: the static musl build with the Swift Static Linux SDK, checked by
-  running the artifact (statically linked, version, `migrate`, `status --json`). CI cannot build it,
-  because the SDK has no download URL a workflow can use; `.github/workflows/release.yml` publishes
-  the glibc build for a tag.
+- `Scripts/build-release.sh` builds and checks the static musl executable and writes its checksum.
+  The release workflow installs the matching Swift Static Linux SDK, runs that script and
+  checks the packaged binary in a scratch container. Only tag pushes publish release assets.
 - The runbook `docs/deploy.md`, the backup guide `docs/backup-restore.md`, and the deployment examples
   `Dockerfile`, `deploy/compose.yml`, `deploy/rivulet.service` and `.env.example`.
 - The DocC catalog in `Sources/RivuletCore/RivuletCore.docc` and `Scripts/build-docs.sh`, which builds

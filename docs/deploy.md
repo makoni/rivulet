@@ -4,6 +4,23 @@ One static binary and one SQLite file. The server needs no Swift toolchain, no i
 other service. The binary is the static musl build `Scripts/build-release.sh` produces; the data is
 the file `DATABASE_URL` names.
 
+## Install on Linux x86-64
+
+From the same [GitHub release](https://github.com/makoni/rivulet/releases), download
+`rivulet-linux-x86_64-musl` and `rivulet-linux-x86_64-musl.sha256` into an empty directory.
+Run the following commands there. Installing in `/usr/local/bin` requires write access to it.
+If you already run Rivulet, follow [Upgrade](#upgrade) before replacing your binary.
+
+```sh
+sha256sum --check rivulet-linux-x86_64-musl.sha256 &&
+  install -m 0755 rivulet-linux-x86_64-musl /usr/local/bin/rivulet
+rivulet version
+```
+
+Check that the version matches the release you chose. To build from source instead, use
+`Scripts/build-release.sh` with the matching Swift Static Linux SDK. The default output
+directory for the binary and checksum is `.build/static/assets/`.
+
 ## Configuration
 
 Only `DATABASE_URL` is required; everything else has a default. The README lists every variable.
