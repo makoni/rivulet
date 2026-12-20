@@ -51,9 +51,7 @@ struct RestV1Auth: Sendable {
     /// read, and the row the join reaches is the account the key belongs to. For "no row" the
     /// answer is the failure rule.
     ///
-    /// What this half does not have: `SetLastLogin` and `SetAPIKeyUsedTimestamp`, which the
-    /// reference writes after the read passes — no column for the first, and no piece that writes
-    /// the second — so neither has anything to pin here.
+    /// Like Miniflux, a failed timestamp update does not invalidate a successful lookup.
     func authenticate(headers: RestV1Headers) async throws -> RestV1AuthOutcome {
         let token = headers.value(named: "X-Auth-Token")
         if token.isEmpty { return try await basicHalf(headers) }
@@ -61,7 +59,12 @@ struct RestV1Auth: Sendable {
         let user: User?
         do {
             user = try await storage.withConnection { connection in
-                try await ApiKeyRepository(connection).userByAPIKey(token)
+                let keys = ApiKeyRepository(connection)
+                let user = try await keys.userByAPIKey(token)
+                if let id = user?.id {
+                    try? await keys.recordUse(userID: id, token: token)
+                }
+                return user
             }
         } catch {
             // Upstream answers the JSON 500 shape for a read that fails, which no input this suite

@@ -29,6 +29,12 @@
     password with basic auth, or an API key from `rivulet create-api-key` in the `X-Auth-Token`
     header.
 
+    Use a different key for each app. Copy the token when you create it.
+    `rivulet api-keys --user alice` lists descriptions and UTC creation and last-use times
+    without revealing tokens. A last use of `never` means no use has been recorded.
+    To revoke a lost device's key, run `rivulet remove-api-key "Phone app" --user alice`
+    with the exact description. The next request with that key will be rejected.
+
     Apps checked against Rivulet:
 
     - NetNewsWire

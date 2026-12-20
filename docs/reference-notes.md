@@ -826,15 +826,15 @@ Semantics:
   ASCII-only, which the stage-5 auth header records.
 - `CreateAPIKey` writes the description as submitted, with no `LOWER`, and stamps nothing for the
   last use. `last_used_at` is written by `SetAPIKeyUsedTimestamp`, which the request path calls
-  after its read passes; this port has no piece that calls it, so a new row is written with nothing
-  there. The schema has `token text not null unique` and `unique (user_id, description)`. The value
+  after successful key authentication. Errors from the timestamp update are ignored.
+  The schema has `token text not null unique` and `unique (user_id, description)`. The value
   reaches that write through `internal/ui/form/api_key.go`, which trims the spaces around the
   description before the read runs, so what the form stores is the trimmed value.
 - `UserByAPIKey` reads the account through `INNER JOIN api_keys ON api_keys.user_id = u.id`, with
   the token compared as read — no `LOWER`, unlike the account-name lookup.
-- The reference puts a key in the table only through its web form (`internal/ui/api_key_create.go`),
-  which this port has no piece for; the port's `create-api-key` command is the path it has, recorded
-  as a divergence in `docs/parity.md`.
+- `APIKeys` lists the account's keys by description in ascending order. `DeleteAPIKey` matches
+  both user ID and key ID and reports a missing key when no row was deleted. Miniflux exposes
+  key management through the web UI and REST API. Rivulet uses the CLI (see `docs/parity.md`).
 - `GenerateRandomStringHex(32)` is `hex.EncodeToString`, so the value is 64 lowercase hex
   characters.
 - `api.go` wires `validateAPIKeyAuth` before `validateBasicAuth`. The key half reads `X-Auth-Token`

@@ -41,10 +41,7 @@ import Testing
 /// constant-time form of the compare itself, which no test reads; that the dummy comparison's result
 /// and a hash the hasher refused are ignored, because the dummy hash never matches a pin's password
 /// and is always readable, so a patch that used either stays green; the single-row limit of the key read; the storage failure the middleware answers with the 500 shape,
-/// which this suite cannot trigger; and the writes the reference makes after its read passes,
-/// `SetLastLogin` having no column here and `SetAPIKeyUsedTimestamp` having the column but no piece
-/// that writes it, so there is nothing to pin.
-///
+/// which this suite cannot trigger. ApiKeyManagementTests checks the last-use timestamp.
 @Suite struct RestV1AuthTests {
     @Test func anEmptyTokenValueIsNotReadAgainstTheStorageLayer() async throws {
         try await withMigratedStorage { _, storage in

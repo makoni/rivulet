@@ -1585,11 +1585,10 @@ pins read the shape the generator writes — 32 bytes as 64 lowercase hex charac
 calls answer different values, which is the weakest form of a rule a test can state about
 randomness.
 
-- `create-api-key` is the port's own path: the reference puts a key in the table only through its
-web form, which this port has no piece for. The shape of the command line, the wording of what the
-run prints, and the run printing the value it stored are the port's own; what is traced to the
-reference is the rule order, the write, and the account the request carries — for a command line
-that is the account the command resolves, because there is no session to read one from.
+- Rivulet manages keys through `create-api-key`, `api-keys` and `remove-api-key`. Miniflux
+provides a web UI and REST endpoints. The CLI resolves the account from `--user` or the sole
+account. Only creation prints the token. Removal uses the account's unique, case-sensitive
+description in place of the numeric key ID. The list shows UTC times to the second.
 
 - The description reaches the write as the command line gave it. The reference trims the spaces
 around the description in its form (`strings.TrimSpace`) before the write runs, so a value with
@@ -1611,9 +1610,6 @@ apart. The dummy comparison upstream runs for a name with no row runs here too, 
 - The names the auth read reports are the port's own, because upstream answers one status for
 several of them, so the pins read which branch fired rather than an answer a client could tell
 apart.
-
-- `last_used_at` is a schema column with no write in this slice: the reference stamps it on its
-request path, which this port has no piece for, so a new row is written with nothing there.
 
 ## REST v1 routes and the account document (stage 10)
 

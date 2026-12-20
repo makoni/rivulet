@@ -60,6 +60,8 @@ A small, single-binary RSS/Atom reader for a personal server:
 | `rivulet remove-user <name>` | Removes an account and everything it owns: feeds, entries, categories, API keys and integration settings |
 | `rivulet integration-credentials` | Sets the account's Fever and Google Reader login pairs, or one provider's settings with `--provider` (`webhook`, `ntfy`, `apprise`, `pushover` or `telegram`) |
 | `rivulet create-api-key <description>` | Creates an API key for the REST v1 API (`X-Auth-Token`) |
+| `rivulet api-keys [--user <name>]` | Lists REST API key descriptions and UTC creation and last-use times without showing tokens |
+| `rivulet remove-api-key <description> [--user <name>]` | Revokes the key with that exact description for one account |
 | `rivulet add <url>` | Subscribes to a feed; it is fetched on the next refresh (`--user` picks the account when there is more than one) |
 | `rivulet remove <url>` | Unsubscribes from a feed and deletes its entries |
 | `rivulet retention <url>` | Shows or sets a feed's own retention ages (`--read-days`, `--unread-days`: a number of days, `never`, or `default`) |

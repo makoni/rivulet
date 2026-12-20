@@ -4,7 +4,7 @@
 import Foundation
 import FluentKit
 
-/// Creates and reads api keys.
+/// Creates, lists and revokes REST API keys and records their use.
 ///
 /// - See: ``SQLiteStorage/withConnection(_:)`` — the repository takes the checked-out connection
 /// and lives inside that checkout.
@@ -16,12 +16,40 @@ public struct ApiKeyRepository {
         self.database = database
     }
 
-    /// `CreateAPIKey`: the row written with the token the caller generated and the description as
-    /// it was given — the reference writes `description` as submitted, with no `LOWER`, which
-    /// `ApiKeyRepositoryTests` pins. The last-use column is stamped by nothing at write, which the
-    /// same pin reads; the reference's `last_used_at` is updated by its request path, which this
-    /// port has no piece for. The create instant is the port's own write time, so it is stated
-    /// rather than pinned.
+    /// Metadata safe to display. The query never retrieves the token.
+    package struct Summary: Decodable, Sendable {
+        package let description: String
+        package let createdAt: Int
+        package let lastUsedAt: Int?
+    }
+
+    /// Lists one account's keys in Miniflux's description order.
+    package func list(userID: Int) async throws -> [Summary] {
+        try await RawSQL.sql(on: database).raw("""
+            SELECT description, created_at AS createdAt, last_used_at AS lastUsedAt
+            FROM api_keys WHERE user_id = \(bind: userID) ORDER BY description
+            """).all(decoding: Summary.self)
+    }
+
+    /// Deletes at most one key by the account's unique description. Returns false for no match.
+    package func remove(userID: Int, description: String) async throws -> Bool {
+        try await RawSQL.sql(on: database).raw("""
+            DELETE FROM api_keys WHERE user_id = \(bind: userID) AND description = \(bind: description)
+            RETURNING id
+            """).first() != nil
+    }
+
+    /// Records successful key authentication to the same precision as the creation time.
+    package func recordUse(userID: Int, token: String) async throws {
+        let now = Int(Date.now.timeIntervalSince1970)
+        try await RawSQL.sql(on: database).raw("""
+            UPDATE api_keys SET last_used_at = \(bind: now)
+            WHERE user_id = \(bind: userID) AND token = \(bind: token)
+              AND (last_used_at IS NULL OR last_used_at < \(bind: now))
+            """).run()
+    }
+
+    /// Creates a key with its exact description and no recorded use.
     public func create(userID: Int, token: String, description: String) async throws -> ApiKey {
         let key = ApiKey()
         key.userID = userID

@@ -153,7 +153,7 @@ non-zero exit status — everything else lives in `RivuletApp`.
   Migrations run when the flag is on, as the other commands have them gated. With `--provider`
   (`webhook`, `ntfy`, `apprise`, `pushover` or `telegram`) it reads that provider's settings into the
   account's `integrations` row instead, keeping the other providers' values.
-- The rest: `create-api-key` (a REST v1 key), the feed commands `add`, `remove`, `retention`, `feed-notifications` and `list`, the OPML
+- The rest: `create-api-key`, `api-keys` and `remove-api-key` (REST v1 keys), the feed commands `add`, `remove`, `retention`, `feed-notifications` and `list`, the OPML
   commands `import` and `export`, and the maintenance commands `backup`, `vacuum` and `cleanup` (the
   retention pass once with the `CLEANUP_ARCHIVE_*` values, then exit). The README has
   the full table.
