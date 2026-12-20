@@ -49,7 +49,7 @@ A small, single-binary RSS/Atom reader for a personal server:
 | Command | What it does |
 | --- | --- |
 | `rivulet serve` | Runs the HTTP server and the background refresh loop (`LISTEN_ADDR`; Vapor's `--hostname`, `--port`, `--bind` also work) |
-| `rivulet migrate` | Creates or updates the SQLite schema |
+| `rivulet migrate` | Applies pending SQLite migrations in order and lists the versions applied |
 | `rivulet version` | Prints the version |
 | `rivulet refresh` | Refreshes the feeds that are due once, then exits |
 | `rivulet cleanup` | Runs the retention pass once (archives old entries per `CLEANUP_ARCHIVE_*`), then exits |
@@ -81,7 +81,7 @@ Configuration is read from environment variables. Only `DATABASE_URL` is require
 | `DATABASE_URL` | — | Path of the SQLite database file |
 | `LISTEN_ADDR` | `127.0.0.1:8080` | `host:port` the server listens on |
 | `BASE_URL` | `http://localhost` | Public URL of the instance |
-| `RUN_MIGRATIONS` | `true` | Apply the schema on startup |
+| `RUN_MIGRATIONS` | `true` | Automatically migrate before database commands. Explicit `migrate` always runs |
 | `LOG_LEVEL` | `info` | Log level |
 | `LOG_FORMAT` | `text` | `text` or `json` |
 | `POLLING_FREQUENCY` | `60` | Minutes between scheduler passes |

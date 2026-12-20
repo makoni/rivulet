@@ -25,8 +25,8 @@ extension RivuletCLI {
     /// already holds rather than writing a copy beside it. `--force` is the port's own rule as
     /// well: it lets the run replace what the destination holds instead of refusing it, so the
     /// destination is read as the filesystem reads it rather than as a database the run can open.
-    /// The flag does not change the room check, and a run that cannot write removes nothing: the
-    /// check runs before anything is replaced. The flag does not build the directory the storage
+    /// The space check and any pending migrations run before replacement. The destination
+    /// cannot be the live database or its journal files. The flag does not build the directory the storage
     /// layer needs, and it does not change what the source is left as. `--verify` is the port's own
     /// rule too: the run reads the copy it wrote through the check seam, after the write, and
     /// reports what the check observed as the failure. The copy is left as written, because the
@@ -58,15 +58,9 @@ extension RivuletCLI {
 
             try checkRoom(config, destination: signature.destination)
 
-            // `--force` names a destination the run may replace, so what is removed here is what a
-            // run without the flag refuses. The run removes nothing when it cannot write, which is
-            // why this follows the check rather than running before it.
-            if signature.force {
-                try Self.replaceDestination(at: signature.destination)
-            }
-
-            let rivulet = try await openApplication(config)
-            try await writeBackup(rivulet, destination: signature.destination)
+            try Self.checkDestination(signature.destination, source: config.databasePath)
+            let rivulet = try await ApplicationFactory.makePrepared(config: config)
+            try await writeBackup(rivulet, destination: signature.destination, force: signature.force)
 
             // Without the flag the run calls the check nothing, so the copy is all it reports. With
             // it the check reads the file at the path as the run read it, through a connection of
@@ -99,23 +93,21 @@ extension RivuletCLI {
             }
         }
 
-        /// Opens the application through the factory, prepares the storage and runs the gated
-        /// migrations.
-        private func openApplication(_ config: Config) async throws -> RivuletApplication {
-            let rivulet = try await ApplicationFactory.make(config: config)
-            try await rivulet.storage.prepare()
-            if config.runMigrations {
-                try await rivulet.application.autoMigrate()
+        /// Protect the live SQLite files before opening or migrating the source.
+        private static func checkDestination(_ path: String, source: String) throws {
+            let database = URL(fileURLWithPath: source).resolvingSymlinksInPath().path
+            let destination = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
+            if ["", "-wal", "-shm", "-journal"].contains(where: { database + $0 == destination }) {
+                throw CLIError("The backup destination must be separate from the live database files.")
             }
-            return rivulet
         }
 
-        /// Writes the copy, shutting the app down before a storage error leaves through the gate.
-        private func writeBackup(_ rivulet: RivuletApplication, destination: String) async throws {
-            // The storage error leaves through the gate, so the app the command opened is shut down
-            // before it does: a refused destination is a run that failed, not a run that wrote
-            // nothing.
+        /// Replace a previous copy only after the source has passed migration.
+        private func writeBackup(_ rivulet: RivuletApplication, destination: String, force: Bool) async throws {
             do {
+                if force {
+                    try Self.replaceDestination(at: destination)
+                }
                 try await rivulet.storage.backup(to: destination)
             } catch {
                 try? await rivulet.shutdown()

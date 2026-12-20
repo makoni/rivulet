@@ -20,12 +20,8 @@ enum AccountCommand {
         let config = try Config.load(environment: environment)
         LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
 
-        let rivulet = try await ApplicationFactory.make(config: config)
+        let rivulet = try await ApplicationFactory.makePrepared(config: config)
         do {
-            try await rivulet.storage.prepare()
-            if config.runMigrations {
-                try await rivulet.application.autoMigrate()
-            }
             try await body(rivulet.storage)
         } catch {
             try? await rivulet.shutdown()

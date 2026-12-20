@@ -107,8 +107,8 @@ swift run rivulet --help
 - Ported code keeps a header: `// Ported from Miniflux <path> (Apache-2.0); adapted for Swift/SQLite.`
   Ported tests keep a comment with the original test name.
 - SQLite: one write transaction per feed refresh; WAL; per-connection pragmas via the storage
-  wrapper; never fsync per row. Until the first release the schema is edited in place (`SchemaV1`);
-  versioned migrations start with the release.
+  wrapper; never fsync per row. Keep shipped migrations and their names stable. Append each numbered
+  migration to `SchemaMigrations.all` and test both a fresh install and an upgrade with existing data.
 - No PostgreSQL, no Redis, no external cron, no web UI — explicit non-goals.
 
 ## Stages and issues

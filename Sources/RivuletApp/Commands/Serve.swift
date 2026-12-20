@@ -62,7 +62,7 @@ extension RivuletCLI {
             try await rivulet.storage.quickCheck()
             rivulet.application.logger.notice("Database integrity check passed")
             if config.runMigrations {
-                try await rivulet.application.autoMigrate().get()
+                try await rivulet.storage.migrate()
             } else {
                 rivulet.application.logger.notice("RUN_MIGRATIONS=false: skipping migrations")
             }

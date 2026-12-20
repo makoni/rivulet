@@ -129,7 +129,7 @@ import Testing
             let row = try await sql.raw("SELECT COUNT(*) AS count FROM _fluent_migrations").first()
             let decodedCount = try row?.decode(column: "count", as: Int.self)
             let count = try #require(decodedCount)
-            #expect(count == 1)
+            #expect(count == 2)
 
             // And the schema is still intact.
             let tables = Set(try await schemaObjectNames(type: "table", on: database))

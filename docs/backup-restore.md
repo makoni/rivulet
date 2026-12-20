@@ -12,13 +12,11 @@ exposes the same helper as `rivulet backup <destination>`, which is the path as 
 it: a relative value is the process's working directory, the port does not create a missing parent
 directory, and a destination that already holds something is refused rather than overwritten.
 
-`--force` is the flag that lets the run replace what the destination holds. Without it the
-destination is left as it was; with it the run removes what is there and writes the snapshot at the
-run in its place. The flag does not change the room check, and a run that cannot hold the copy
-removes nothing, so the destination of a refused run is still there to read. The flag is the port's
-own: the reference has no backup command to have a flag for. What the run replaces is the file the
-path names, read as the filesystem reads it; a path that is a directory is reported rather than
-deleted.
+The destination must be separate from the live database and its SQLite journal and shared-memory
+files. `--force` allows replacement of a regular file. The space check and any automatic migration
+run first, so a failed upgrade leaves the previous backup intact. Once those steps succeed, the
+command removes the old destination before writing the new snapshot. Use a fresh path to keep
+the previous copy if the write itself fails. A directory at the destination is never removed.
 
 Rules SQLite enforces for the destination:
 
@@ -71,7 +69,9 @@ removes nothing.
    replayed into the restored one and corrupt it.
 4. Check ownership and permissions: the service user must be able to write the file and its
    directory.
-5. Start the service. Startup runs `PRAGMA quick_check` and refuses to serve a database that
+5. When restoring an older backup, run `rivulet migrate` with the target binary. This step
+   also works when automatic migrations are disabled.
+6. Start the service. Startup runs `PRAGMA quick_check` and refuses to serve a database that
    fails the check, cannot be read at all, or cannot be checked at all — a lock held by another
    connection or a full disk reports through the same error. The reported details show what
    SQLite saw, so page damage and an unreadable file are told apart. Restore another backup

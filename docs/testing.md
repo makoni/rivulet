@@ -45,8 +45,10 @@ while writing the test; they are not recorded or counted anywhere.
 
 Support helpers live in `Tests/RivuletIntegrationTests/Support/`:
 
-- `TestDatabase.swift` — temp-file SQLite database in a temp dir per test; the schema migration is
-registered but applied explicitly by each test (`autoMigrate()`); wiped on teardown.
+- `TestDatabase.swift` — temp-file SQLite database in a temp dir per test. It registers the same
+migrations as the application and removes the directory on teardown. Fixtures can apply the whole
+list with `autoMigrate()`. `VersionedMigrationTests` starts from populated V1 files and exercises
+the real commands, including rollback and retry after a migration log write fails.
 - `MigratedStorage.swift` — the `withMigratedStorage` helper: runs a body with a `TestDatabase` and
 a prepared, schema-migrated `SQLiteStorage`, shutting the app down (and removing the temp dir) on
 both success and failure; used by every suite that needs the migrated schema.
