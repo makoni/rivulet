@@ -14,14 +14,6 @@ import SwiftSoup
 /// Go's own libraries. The line-ending preprocessing and the leading newline of `pre`, `listing` and
 /// `textarea` are pinned in `ReadabilityRenderTests` and are not repeated here.
 ///
-/// One case of the reference's output is not in the suite, because the tree SwiftSoup builds for it is
-/// not the tree Go's tree builder builds (`docs/parity.md`, "Scraper (stage 9)"): `<svg><p viewBox="k"></p></svg>`,
-/// where `p` is a `breakout` tag, so Go leaves the foreign content and writes the `p` as a sibling of the
-/// `svg` — Go `<svg></svg><p viewbox="k"></p>`, SwiftSoup `<svg><p viewbox="k"></p></svg>`. The same is
-/// true of `font` with a `color`, `face` or `size` attribute, which `breakout` reads as true only for
-/// those three. The rule is read below on the elements both parsers keep in the same place: the ones
-/// under an integration point, where the reference is back in body.
-///
 /// The cases for the open-element limit assert what the reference answers for the page rather than its
 /// output: the inputs are the reference's own boundary, checked with Go.
 @Suite struct ScraperDocumentTests {
@@ -29,6 +21,22 @@ import SwiftSoup
         let document = try ScraperDocument.parse("<html><body>\(input)</body></html>")
         let body = try #require(document.body())
         return ReadabilityRender.innerHTML(of: body)
+    }
+
+    /// Go adjusts foreign attribute names in place, even on successive tags with the same keys.
+    @Test func foreignAttributesKeepTheirSourceOrder() throws {
+        let input = #"<svg viewBox="a" id="x" preserveAspectRatio="b" width="1"></svg>"#
+            + #"<svg id="y" viewbox="c" width="2" preserveaspectratio="d"></svg>"#
+            + #"<math definitionurl="u" id="m"></math>"#
+        let expected = #"<svg viewBox="a" id="x" preserveAspectRatio="b" width="1"></svg>"#
+            + #"<svg id="y" viewBox="c" width="2" preserveAspectRatio="d"></svg>"#
+            + #"<math definitionURL="u" id="m"></math>"#
+        #expect(try rendered(input) == expected)
+    }
+
+    @Test func paragraphBreaksOutOfSVGAndHorizontalRuleClosesTheParagraph() throws {
+        #expect(try rendered(#"<svg><p viewBox="k"></p></svg><p>before<hr>after"#)
+            == #"<svg></svg><p viewbox="k"></p><p>before</p><hr/>after"#)
     }
 
     /// A formatting element's attributes are sorted, by key then by value, both as bytes.

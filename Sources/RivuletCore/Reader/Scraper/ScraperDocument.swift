@@ -4,20 +4,12 @@
 
 import SwiftSoup
 
-/// The SwiftSoup document the scraper reads a page into, with the six steps of the HTML parsing rules
-/// that `golang.org/x/net/html` applies and SwiftSoup's parser does not.
+/// Parses scraper pages with SwiftSoup and applies the remaining Go HTML tree rules.
 ///
-/// The first is the preprocessing of the input stream: a CR LF pair and a lone CR become one LF before
-/// anything is tokenized, so no text, attribute value or comment holds a CR the page did not write as
-/// a character reference. The second is the tree builder's rule for `pre`, `listing` and `textarea`: a
-/// newline that is the first text of the element is dropped, because the start tag's line ending is not
-/// content. The third and the fourth are the names the tree builder gives an element when it inserts it:
-/// the attributes of a formatting element in HTML context are sorted, and foreign content restores the
-/// case its tables give a tag name and an attribute key. Both are read on the whole tree after the parse,
-/// which is where ``ScraperForeignContent`` and the pins in `ScraperDocumentTests` read them. The fifth is
-/// `inBodyIM`'s name for an `image` start tag outside foreign content: `img`, which is void, so the content
-/// read inside it moves after the element. The sixth is the limit on the stack of open elements, which
-/// SwiftSoup has no equivalent of: ``TooDeep``.
+/// Normalize line endings before tokenization. SwiftSoup 2.15 already drops the first line
+/// feed in pre, listing and textarea. Removing it again would lose intentional blank lines.
+/// After parsing, sort formatting attributes, restore foreign names, and convert HTML image
+/// elements to void img elements. The parser guard and tree walk enforce the depth limit.
 enum ScraperDocument {
     /// `insertOpenElement`'s limit: the reference refuses a document nested deeper than this.
     static let maxOpenElements = 512
@@ -41,9 +33,6 @@ enum ScraperDocument {
         return URLRules.isAbsoluteURL(hrefValue) ? hrefValue : ""
     }
 
-    /// The elements whose first newline the tree builder drops.
-    private static let leadingNewlineElements = "pre, listing, textarea"
-
     /// `addFormattingElement`: the formatting elements the tree builder sorts when it inserts one in body.
     private static let formattingElements: Set<String> = [
         "a", "b", "big", "code", "em", "font", "i", "nobr", "s", "small", "strike", "strong", "tt", "u",
@@ -61,22 +50,13 @@ enum ScraperDocument {
     ///   parenting and the adoption agency can make the two differ.
     static func parse(_ html: String) throws -> Document {
         let normalized = normalizedLineEndings(html)
-        try ScraperFormattingGuard.check(normalized)
+        let order = ForeignAttributeOrder()
+        try ScraperFormattingGuard.check(normalized, onStartTag: order.record)
         let document = try SwiftSoup.parse(normalized)
 
         try checkOpenElementLimit(document)
 
-        for element in try document.select(leadingNewlineElements) {
-            // Only the element's first child counts: a comment before the newline keeps it, as the
-            // reference's check is that the element has no child yet when the text arrives.
-            guard let first = element.getChildNodes().first as? TextNode else { continue }
-            let text = first.getWholeText()
-            if text.hasPrefix("\n") {
-                first.text(String(text.dropFirst()))
-            }
-        }
-
-        try applyInsertionRules(document, context: .html)
+        try applyInsertionRules(document, context: .html, order: order)
         return document
     }
 
@@ -124,10 +104,11 @@ enum ScraperDocument {
 
     /// The names the tree builder gives each element, read from the root down: a formatting element in HTML
     /// context has its attributes sorted, and an element in foreign content gets the names its table gives.
-    private static func applyInsertionRules(_ element: Element, context: ScraperForeignContent.Context) throws {
+    private static func applyInsertionRules(_ element: Element, context: ScraperForeignContent.Context,
+        order: ForeignAttributeOrder) throws {
         for child in element.getChildNodes() {
             guard let child = child as? Element else { continue }
-            try applyInsertionRule(to: child, parent: element, parentContext: context)
+            try applyInsertionRule(to: child, parent: element, parentContext: context, order: order)
         }
     }
 
@@ -135,8 +116,9 @@ enum ScraperDocument {
     /// element is void, so each part of it is read with the parent's context, as the reference reads the
     /// siblings the element put there.
     private static func applyInsertionRule(to element: Element, parent: Element,
-        parentContext: ScraperForeignContent.Context) throws {
+        parentContext: ScraperForeignContent.Context, order: ForeignAttributeOrder) throws {
         let context = ScraperForeignContent.context(of: element, parent: parent, parentContext: parentContext)
+        let sourceKeys = order.take(for: element)
         switch context {
         case .html:
             if formattingElements.contains(element.tagName()) {
@@ -147,15 +129,15 @@ enum ScraperDocument {
                 try readImageAsImg(element, content: content)
                 for node in content {
                     if let moved = node as? Element {
-                        try applyInsertionRule(to: moved, parent: parent, parentContext: parentContext)
+                        try applyInsertionRule(to: moved, parent: parent, parentContext: parentContext, order: order)
                     }
                 }
                 return
             }
         case .svg, .math:
-            try adjustNames(element, context)
+            try adjustNames(element, context, sourceKeys: sourceKeys)
         }
-        try applyInsertionRules(element, context: context)
+        try applyInsertionRules(element, context: context, order: order)
     }
 
     /// `inBodyIM`'s name for an `image` start tag, read in HTML context: the element is void, so the tree
@@ -194,14 +176,55 @@ enum ScraperDocument {
         try writeAttributes(element, sorted.map { ($0.getKeyUTF8(), $0.getValueUTF8()) })
     }
 
-    /// The tag name and the attribute keys the foreign table gives `element`, in the order they were read.
-    private static func adjustNames(_ element: Element, _ context: ScraperForeignContent.Context) throws {
+    /// SwiftSoup appends each recased SVG or MathML attribute to the end of the tag.
+    /// Go renames it in place. Save only candidate key sequences during the existing
+    /// token pass. Match repeated tags in document order, keeping all values from the DOM.
+    private final class ForeignAttributeOrder {
+        private struct Tag: Hashable {
+            let name: String
+            let keys: Set<String>
+        }
+
+        private var orders: [Tag: ArraySlice<[String]>] = [:]
+
+        func record(_ token: HTMLToken) {
+            guard token.attributes.count > 1, token.attributes.contains(where: {
+                ScraperForeignContent.svgAttributeNames[$0.name] != nil ||
+                ScraperForeignContent.mathMLAttributeNames[$0.name] != nil
+            }) else { return }
+            let keys = token.attributes.map(\.name)
+            let tag = Tag(name: token.name, keys: Set(keys))
+            orders[tag, default: []].append(keys)
+        }
+
+        func take(for element: Element) -> [String]? {
+            guard !orders.isEmpty, let attributes = element.getAttributes(), attributes.size() > 1 else {
+                return nil
+            }
+            let keys = attributes.asList().map { $0.getKey().lowercased() }
+            let tag = Tag(name: element.tagNameNormal(), keys: Set(keys))
+            guard let source = orders[tag]?.popFirst(), source != keys,
+                  source.count == tag.keys.count, keys.count == tag.keys.count else { return nil }
+            return source
+        }
+    }
+
+    /// Restore the original attribute order and the names from the foreign content tables.
+    private static func adjustNames(_ element: Element, _ context: ScraperForeignContent.Context,
+        sourceKeys: [String]?) throws {
         let name = ScraperForeignContent.tagName(of: element, context)
         if name != element.tagName() {
             try element.tagName(name)
         }
         let attributes = element.getAttributes()?.asList() ?? []
-        let renamed = attributes.map {
+        let ordered: [Attribute]
+        if let sourceKeys {
+            let byKey = Dictionary(uniqueKeysWithValues: attributes.map { ($0.getKey().lowercased(), $0) })
+            ordered = sourceKeys.compactMap { byKey[$0] }
+        } else {
+            ordered = attributes
+        }
+        let renamed = ordered.map {
             (Array(ScraperForeignContent.attributeName($0.getKey(), context).utf8), $0.getValueUTF8())
         }
         if (renamed.map { $0.0 }) == (attributes.map { $0.getKeyUTF8() }) {

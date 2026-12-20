@@ -1383,9 +1383,12 @@ comma counts read in UTF-8 bytes, the siblings of the top candidate read before 
 written as goquery's `Html()` writes it (`ReadabilityRender`, the rules of `html.Render`). Its answer is
 never empty — at least `<div></div>` — so the entry content is replaced, as the reference's processor
 replaces it; its base URL is the head's first absolute `<base href>`, otherwise the page.
-- `ScraperDocument` normalizes line endings, drops the initial newline in `pre`, `listing` and
-`textarea`, sorts formatting attributes, restores SVG and MathML names such as `viewBox` and
-`definitionURL`, and converts HTML `image` elements to `img`. The same renderer handles Readability
+- `ScraperDocument` normalizes line endings before parsing. SwiftSoup drops the initial newline
+in `pre`, `listing` and `textarea`, closes paragraphs at `hr` in button scope and moves a
+paragraph that breaks out of SVG outside the `svg` element. Rivulet sorts formatting attributes
+and converts HTML `image` elements to `img`. SwiftSoup moves attributes such as `viewBox` and
+`definitionURL` to the end when it changes their case. Rivulet restores their original order
+using the keys recorded during the depth check. The same renderer handles Readability
 and CSS selectors. The latter return the outer HTML of each selected element in document order.
 - Go limits the stack to 512 open elements, counting `html`. Rivulet checks the stack before
 SwiftSoup parses the page, so it can reject excessive nesting before reopening formatting elements.
@@ -1410,12 +1413,11 @@ content as raw text — that text counts toward the lengths and the commas there
 article writes it as elements here (the Wikipedia fixture test applies this one difference to the
 reference's output before comparing); a self-closing tag on an HTML element that is not void (`<div/>`,
 `<a/>`, `<script src="…"/>`) closes the element here, while Go ignores the slash, so what follows is
-the element's content there; an `<hr>` inside a `<p>` closes the paragraph there and not here; and a
-tag that breaks out of foreign content (`<svg><p>`) ends the `svg` there and stays inside it here; a
-void element's name inside SVG or MathML (`<svg><source>x</source></svg>`) is an element with content
-there, which the reference's renderer refuses, so it writes nothing for that node, while here the element
-is void and the content follows it; and the text of `script`, `style` and the other raw-text elements
-inside SVG is markup there and text here.
+the element's content there. For `<svg><source>x</source></svg>` the reference renderer refuses
+the void element with children, while Rivulet writes `<source/>` and omits its children.
+- Attribute order is matched by tag name and key set in document order. If parser recovery drops
+or reorders repeated tags with the same keys, the order can differ. Values always come from the
+parsed element.
 - The string forms of a candidate and of the candidate list are not ported: the reference writes them
 only into a debug log line that Rivulet does not emit.
 - Miniflux applies `minifyContent` with the Go library `tdewolff/minify` before sanitizing extracted

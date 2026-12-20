@@ -170,20 +170,22 @@ the reference answers from `config.Opts`, which the corpus pins only through the
 
 ## Dependency audit
 
-Method: the GitHub Advisory DB, which is the one that covers the Swift ecosystem — OSV has no Swift
-ecosystem entry. Each of the 36 pins in `Package.resolved` was queried with `affects` on 2026-11-07.
-Twenty-seven advisories came back over seven packages, and every first-patched version is below the
-pin this repository holds, so no pin is affected. A pin with no advisory is not listed.
+On 2026-12-20 we compared all 39 pins in `Package.resolved` with the Swift entries in the
+[GitHub Advisory Database](https://github.com/advisories?query=ecosystem%3Aswift).
+Matching repository URLs yielded 26 distinct non-withdrawn advisories across eight packages.
+None of the pinned versions fell in the affected ranges. The table lists only packages
+with matching advisories and uses the highest first-patched version across all ranges.
 
 | Package | Pin here | Advisories | Highest first patched |
 | --- | --- | --- | --- |
-| swift-nio | 2.104.0 | 5 | 2.100.0 |
-| swift-nio-extras | 1.35.1 | 2 | 1.34.1 |
-| swift-nio-http2 | 1.46.0 | 10 | 1.44.0 |
-| swift-nio-ssl | 2.37.5 | 1 | 2.4.1 |
-| async-http-client | 1.36.2 | 1 | 1.13.2 |
-| vapor | 4.122.2 | 7 | 4.90.0 |
-| swift-asn1 | 1.7.3 | 1 | 1.3.1 |
+| swift-asn1 | 1.8.1 | 1 | 1.3.1 |
+| swift-crypto | 5.4.0 | 1 | 4.3.1 |
+| swift-nio | 2.106.1 | 5 | 2.100.0 |
+| swift-nio-extras | 1.35.5 | 2 | 1.34.1 |
+| swift-nio-http2 | 1.47.0 | 8 | 1.45.0 |
+| swift-nio-ssl | 2.39.1 | 1 | 2.4.1 |
+| async-http-client | 1.37.1 | 1 | 1.13.2 |
+| vapor | 4.122.4 | 7 | 4.90.0 |
 
 Two of them touch the rules this document names. The unbounded HTTP/1 header block
 (GHSA-rj37-6j9x-74q6, CVE-2026-28980, high) is the size rule named as unpinnable above: this port

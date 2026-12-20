@@ -159,9 +159,7 @@ import SwiftSoup
     /// The reference's `ExtractContent` output for `Fixtures/readability/miniflux_github.html`, byte for
     /// byte. The reference answers the base URL `""` for it.
     ///
-    /// The page's octicon `svg` has a `viewBox` attribute: the reference keeps the case the SVG table gives
-    /// it inside foreign content, where SwiftSoup lowercases it, so the parse rule for foreign content is
-    /// what makes the two outputs agree here.
+    /// The octicon SVG keeps its viewBox attribute between height and version, as in the source.
     @Test func githubPageExtractsToItsGolden() throws {
         let page = Fixtures.utf8(try Fixtures.data("readability/miniflux_github.html"))
         let (baseURL, content) = try Readability.extractContent(page)
