@@ -116,7 +116,8 @@ Configuration is read from environment variables. Only `DATABASE_URL` is require
 
 ## Development
 
-Requires Swift 6.x on Linux or macOS.
+Use a current Swift 6 toolchain on Linux or macOS. The pinned dependencies require
+Swift 6.2.3 or later. The Linux build and test suite have been verified with Swift 6.4.4.
 
 ```sh
 swift build
