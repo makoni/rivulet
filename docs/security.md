@@ -108,6 +108,10 @@ tie between entries expiring at the same instant is not pinned either.
 
 ## Auth behavior
 
+The database logger uses at least the info level, even when the application runs at debug
+level. Fluent and SQLiteKit include bound values in debug messages. Those values can contain
+credentials. `ApiKeyManagementTests` checks the output of the CLI and the running server.
+
 Rule: what the pins name. The bcrypt cost is the reference's 10, the marker the reference writes is
 `$2a$`, a plaintext longer than 72 bytes is refused on the hash path, and the compare path has no
 length check and reads at most the first 72 key bytes, so a longer plaintext that shares those bytes
@@ -117,6 +121,11 @@ with empty parts kept. The guard that an empty name ends the login before any re
 Fever lookup lowercases both sides, the Google Reader read compares the name as read, and both
 answer nothing when no row matches; the admin flag is what `create-admin` writes, and the existence
 read runs before any rule.
+
+Google Reader login and REST Basic authentication release the SQLite connection before
+running bcrypt on Vapor's thread pool. Both compare a nonempty password against a dummy
+hash for unknown names. This reduces a timing difference without guaranteeing identical
+response times. `RequestPasswordTests` checks the comparisons and the storage failure response.
 
 Where the port reads it: `BcryptHasher`, `GoogleReaderToken`, the auth middleware of
 `Sources/RivuletApp/Routes`, `UserRepository` and `IntegrationRepository` reads.

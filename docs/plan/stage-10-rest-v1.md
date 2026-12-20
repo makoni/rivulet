@@ -42,9 +42,9 @@ half of the CORS middleware — stays in stage 9.
 
 `X-Auth-Token` is read before a request reaches a route, as the reference's middleware reads it: an
 empty header value is not read against the storage layer at all and falls through to basic auth; a value
-is read against the `api_keys` table by the token, and no row answers the JSON 401. The reference puts a
-key there through its web form; this port has no web UI, so the key is put there by the port's own
-`create-api-key` command, recorded as a divergence. The token value is the 32-byte hex string the
+is read against the `api_keys` table by the token, and no row answers the JSON 401. Miniflux manages
+keys through the web UI and REST. Rivulet uses three CLI commands (`create-api-key`,
+`api-keys` and `remove-api-key`). The token value is the 32-byte hex string the
 reference's generator answers; the port's own generator is named there as the port's choice.
 
 Basic auth runs after the key half: `WWW-Authenticate` is written, no header answers the JSON 401, an

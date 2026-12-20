@@ -79,6 +79,22 @@ and Fever pairs and its API keys keep working.
 `rivulet remove-user bob` removes the account and everything it owns — feeds, entries, categories, API
 keys and integration settings — without asking for confirmation, so take a backup first.
 
+## Manage REST API keys
+
+Give each client its own key. Copy the token when you create it. The list only shows
+descriptions and UTC timestamps. A last use of `never` means no successful use was recorded.
+Uses before upgrading to a version that tracks this field are unknown.
+
+```sh
+rivulet create-api-key "Phone app" --user alice
+rivulet api-keys --user alice
+rivulet remove-api-key "Phone app" --user alice
+```
+
+Use the exact description, including case and spaces. Removal takes effect on the next
+request without a restart or a confirmation prompt. Other keys keep working. You can omit
+`--user` when there is only one account.
+
 ## Running as a service
 
 `deploy/rivulet.service` is an example systemd unit. Put the configuration in an environment file,

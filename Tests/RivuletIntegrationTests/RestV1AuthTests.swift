@@ -38,13 +38,9 @@ import Testing
 /// the same 401 there, so what these pins read is which branch fired, and the names are the port's
 /// own; the order between the compare and the row read, because one read serves both here where
 /// upstream reads the hash and then the row, so no input can tell the two orders apart; the
-/// constant-time form of the compare itself, which no test reads; that the dummy comparison's result
-/// and a hash the hasher refused are ignored, because the dummy hash never matches a pin's password
-/// and is always readable, so a patch that used either stays green; the single-row limit of the key read; the storage failure the middleware answers with the 500 shape,
-/// which this suite cannot trigger; and the writes the reference makes after its read passes,
-/// `SetLastLogin` having no column here and `SetAPIKeyUsedTimestamp` having the column but no piece
-/// that writes it, so there is nothing to pin.
-///
+/// constant-time form of the compare itself and the single-row limit of the key read.
+/// RequestPasswordTests covers a dummy match and a failed account read.
+/// ApiKeyManagementTests checks the last-use timestamp.
 @Suite struct RestV1AuthTests {
     @Test func anEmptyTokenValueIsNotReadAgainstTheStorageLayer() async throws {
         try await withMigratedStorage { _, storage in
@@ -165,11 +161,12 @@ import Testing
             // row, so that answer takes the time a real compare takes. A patch that dropped the
             // comparison records nothing here; the answer is the no-row rule either way.
             let recorder = CompareRecorder()
-            let outcome = try await RestV1Auth(storage: storage, hasher: BcryptHasher(),
-                verify: recorder.verify).authenticate(headers: RestV1Headers(lines:
+            let passwords = RequestPasswordVerifier(threadPool: .singleton, compare: recorder.verify)
+            let auth = RestV1Auth(storage: storage, passwords: passwords)
+            let outcome = try await auth.authenticate(headers: RestV1Headers(lines:
                 [("Authorization", "Basic Ym9iOnB3")]))
             #expect(outcome == .unauthorized(rule: .noUserRow))
-            #expect(recorder.calls == [Compare(password: "pw", hash: RestV1Auth.dummyHash)],
+            #expect(recorder.calls == [Compare(password: "pw", hash: RequestPasswordVerifier.dummyHash)],
                 "one comparison, against the reference's dummy hash, with the request's password")
         }
     }
@@ -184,8 +181,9 @@ import Testing
             // The dummy comparison belongs to the no-row branch only: a known name is compared once,
             // against its own hash, which a patch that ran the dummy comparison on every request fails.
             let recorder = CompareRecorder()
-            let outcome = try await RestV1Auth(storage: storage, hasher: BcryptHasher(),
-                verify: recorder.verify).authenticate(headers: RestV1Headers(lines:
+            let passwords = RequestPasswordVerifier(threadPool: .singleton, compare: recorder.verify)
+            let auth = RestV1Auth(storage: storage, passwords: passwords)
+            let outcome = try await auth.authenticate(headers: RestV1Headers(lines:
                 [("Authorization", "Basic YWxpY2U6cGFzcw==")]))
             #expect(outcome == .unauthorized(rule: .passwordMismatch))
             #expect(recorder.calls == [Compare(password: "pass", hash: stored)])
@@ -195,10 +193,10 @@ import Testing
     @Test func theDummyHashIsAReferenceCostHashTheHasherReads() throws {
         // The comparison spends the time only when the hasher reads the hash as a real one: a value
         // it refused would throw at once. The cost is the reference's, so the time is a real compare's.
-        #expect(RestV1Auth.dummyHash == "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy",
+        #expect(RequestPasswordVerifier.dummyHash == "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy",
             "the reference's `dummyBcryptHash`, character for character")
-        #expect(try BcryptHasher().verify("pw", hash: RestV1Auth.dummyHash) == false)
-        #expect(RestV1Auth.dummyHash.split(separator: "$").dropFirst().first == "10")
+        #expect(try BcryptHasher().verify("pw", hash: RequestPasswordVerifier.dummyHash) == false)
+        #expect(RequestPasswordVerifier.dummyHash.split(separator: "$").dropFirst().first == "10")
     }
 
     // MARK: - Setup
@@ -227,7 +225,8 @@ import Testing
     /// the pin that reads the outcome do not hold the connection at the same time.
     private func authenticate(_ storage: SQLiteStorage,
         headers: [(name: String, value: String)]) async throws -> RestV1AuthOutcome {
-        try await RestV1Auth(storage: storage, hasher: BcryptHasher())
+        try await RestV1Auth(storage: storage, passwords:
+            RequestPasswordVerifier(threadPool: .singleton, compare: BcryptHasher().verify))
             .authenticate(headers: RestV1Headers(lines: headers))
     }
 

@@ -20,7 +20,8 @@ public enum RestV1Routes {
     public static func register(on application: Application, storage: SQLiteStorage,
         hasher: BcryptHasher, runner: FeedRefreshRunner, mediaProxy: MediaProxy,
         dispatcher: IntegrationDispatcher? = nil) {
-        let auth = RestV1Auth(storage: storage, hasher: hasher)
+        let passwords = RequestPasswordVerifier(threadPool: application.threadPool, compare: hasher.verify)
+        let auth = RestV1Auth(storage: storage, passwords: passwords)
         let handlers = RestV1Handlers(storage: storage, runner: runner, mediaProxy: mediaProxy,
             dispatcher: dispatcher)
 

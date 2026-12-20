@@ -49,7 +49,7 @@ Sources/
 │   ├── Commands/           # serve, migrate, version, refresh, status, the account commands
 │   │                       # (create-admin, create-user, reset-password, remove-user),
 │   │                       # integration-credentials + stubs
-│   ├── Hashing/            # bcrypt through Vapor's digest, at the reference's cost
+│   ├── Hashing/            # bcrypt at cost 10, HTTP checks on Vapor's thread pool
 │   ├── Logging/            # text/JSON swift-log bootstrap
 │   └── Routes/             # the health probes, the Google Reader path: the login, the handlers the
 │   │                       # contract rules read, the write handlers, the content handler,
@@ -153,7 +153,7 @@ non-zero exit status — everything else lives in `RivuletApp`.
   Migrations run when the flag is on, as the other commands have them gated. With `--provider`
   (`webhook`, `ntfy`, `apprise`, `pushover` or `telegram`) it reads that provider's settings into the
   account's `integrations` row instead, keeping the other providers' values.
-- The rest: `create-api-key` (a REST v1 key), the feed commands `add`, `remove`, `retention`, `feed-notifications` and `list`, the OPML
+- The rest: `create-api-key`, `api-keys` and `remove-api-key` (REST v1 keys), the feed commands `add`, `remove`, `retention`, `feed-notifications` and `list`, the OPML
   commands `import` and `export`, and the maintenance commands `backup`, `vacuum` and `cleanup` (the
   retention pass once with the `CLEANUP_ARCHIVE_*` values, then exit). The README has
   the full table.

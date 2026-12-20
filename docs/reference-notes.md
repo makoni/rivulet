@@ -439,7 +439,8 @@ Hash: SHA-256 hex (`internal/crypto`); uniqueness per feed: `UNIQUE(feed_id, has
   dropped by `migrations.go:413`, and the model has no field for it, so nothing stores the password.
 - The Google Reader password is stored as the bcrypt hash (`crypto.HashPassword`, so the cost and
   the marker of the section above), and `GoogleReaderUserCheckPassword` compares it with
-  `bcrypt.CompareHashAndPassword` for a row whose flag is on.
+  `bcrypt.CompareHashAndPassword` for a row whose flag is on. With no matching row,
+  `GoogleReaderUserCheckPassword` returns an error before running bcrypt.
 - A submitted form field writes what was submitted; only the two password fields keep the stored
   value when they come back empty, and a flag that is off clears its pair. So an empty Fever name
   writes an empty name, while an empty Fever password leaves the stored token as it was.
@@ -826,15 +827,15 @@ Semantics:
   ASCII-only, which the stage-5 auth header records.
 - `CreateAPIKey` writes the description as submitted, with no `LOWER`, and stamps nothing for the
   last use. `last_used_at` is written by `SetAPIKeyUsedTimestamp`, which the request path calls
-  after its read passes; this port has no piece that calls it, so a new row is written with nothing
-  there. The schema has `token text not null unique` and `unique (user_id, description)`. The value
+  after successful key authentication. Errors from the timestamp update are ignored.
+  The schema has `token text not null unique` and `unique (user_id, description)`. The value
   reaches that write through `internal/ui/form/api_key.go`, which trims the spaces around the
   description before the read runs, so what the form stores is the trimmed value.
 - `UserByAPIKey` reads the account through `INNER JOIN api_keys ON api_keys.user_id = u.id`, with
   the token compared as read — no `LOWER`, unlike the account-name lookup.
-- The reference puts a key in the table only through its web form (`internal/ui/api_key_create.go`),
-  which this port has no piece for; the port's `create-api-key` command is the path it has, recorded
-  as a divergence in `docs/parity.md`.
+- `APIKeys` lists the account's keys by description in ascending order. `DeleteAPIKey` matches
+  both user ID and key ID and reports a missing key when no row was deleted. Miniflux exposes
+  key management through the web UI and REST API. Rivulet uses the CLI (see `docs/parity.md`).
 - `GenerateRandomStringHex(32)` is `hex.EncodeToString`, so the value is 64 lowercase hex
   characters.
 - `api.go` wires `validateAPIKeyAuth` before `validateBasicAuth`. The key half reads `X-Auth-Token`
@@ -847,7 +848,8 @@ Semantics:
   did not read the value or when the name or the password is empty, and compares the password with
   the stored bcrypt hash read for the lowercased name. `CheckPassword` reads the hash, compares, and
   then reads the row; for a name with no row it runs a dummy comparison so the timing is the same,
-  which the port also runs.
+  which the port also runs. In `validateBasicAuth`, a failure of `CheckPassword` maps to 401
+  even on a database error. A failure of the subsequent `UserByUsername` maps to 500.
 - `parseBasicAuth` compares the prefix with `ascii.EqualFold` — ASCII letters only, which is
   narrower than a Unicode fold — decodes the whole rest of the value, skips only CR and LF inside
   it, and splits the decoded value at the first colon; a value with no colon is the half that

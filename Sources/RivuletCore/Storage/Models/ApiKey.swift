@@ -3,10 +3,7 @@ import FluentKit
 /// An api key: the value the token read finds an account by.
 ///
 /// `token` is unique across all users, as the reference's `token text not null unique` is.
-/// `lastUsedAt` is the reference's `last_used_at` column, which its request path stamps after the
-/// read passes; this port has no piece that writes it yet, so a new row is written with nothing
-/// there, which `ApiKeyRepositoryTests` pins. The reference's columns are `timestamp with time
-/// zone`; this port's schema writes Unix seconds, as the rest of the schema does.
+/// Timestamps are Unix seconds. A new key has no recorded use.
 ///
 /// `@unchecked Sendable` is safe: an instance is created, populated and used inside a single
 /// `SQLiteStorage.withConnection` checkout and is never shared between tasks (the FluentKit
@@ -27,8 +24,7 @@ public final class ApiKey: Model, @unchecked Sendable {
     /// What the user named the key, unique within the account.
     @Field(key: "description") public var description: String
 
-    /// Unix seconds; nothing until the reference's request path stamps it, which this port does
-    /// not.
+    /// Time of the last recorded successful key authentication.
     @OptionalField(key: "last_used_at") public var lastUsedAt: Int?
 
     /// Unix seconds; creation time.
