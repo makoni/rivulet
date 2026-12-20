@@ -1,6 +1,7 @@
 import ConsoleKit
 import Foundation
 import Testing
+import RivuletCore
 @testable import RivuletApp
 
 /// The user-facing documents against the code they describe: every `rivulet` command they show is a
@@ -21,6 +22,12 @@ import Testing
             $0.hasSuffix(".tutorial") || $0.hasSuffix(".md")
         }
         return try (fixed + catalog).map { ($0, try text($0)) }
+    }
+
+    @Test func newestChangelogEntryMatchesTheBinaryVersion() throws {
+        let changelog = try Self.text("CHANGELOG.md")
+        let heading = changelog.split(separator: "\n").first { $0.hasPrefix("## ") }
+        #expect(heading == "## \(RivuletCore.version)")
     }
 
     @Test func everyCommandTheDocumentsShowIsRegistered() throws {

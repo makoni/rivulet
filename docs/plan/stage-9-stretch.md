@@ -112,5 +112,6 @@ Each item is one issue. The order below is the suggested order of work.
 
 ## Release
 
-1. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-2. Issue 130 — the release checklist: the manual client, build and deployment checks.
+1. Complete the pre-tag client, build and deployment checks in issue 130.
+2. Finish issue 112 by tagging the reviewed 0.1.0 commit and checking that the release
+   includes the static musl binary and checksum. See [the changelog](../../CHANGELOG.md).

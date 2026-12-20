@@ -1317,8 +1317,7 @@ port has one value — the committed constant — so the pin reads it as data.
 
 - The value carries a digit, and the digits it carries read as a positive integer, which is what the
   ported test `TestVersionConvertedToInteger` asserts, because a client converts the version string
-  to a number. The value this port carried, `0.0.0-dev`, read as 0 on that rule, and the finding is
-  closed at the site the pin names: the constant, now `0.1.0-dev`.
+  to a number. For example, the digits in `0.1.0` read as 10.
 - The digit class is Unicode category Nd, read per Unicode scalar, which is what
   `CharacterSet.decimalDigits` is.
 

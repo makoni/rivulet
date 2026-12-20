@@ -3,8 +3,9 @@
 A lightweight, self-hosted feed reader — a Swift port of [Miniflux](https://github.com/miniflux/v2)
 (behavioral reference: v2.3.3).
 
-> **Status:** the MVP (stages 0–8) is done in code; the manual pre-release checks are in the
-> release checklist (issue #130), and the rest of the 0.1.0 scope is tracked as issues.
+> **Status:** 0.1.0 is in release testing. See the [changelog](CHANGELOG.md) for features
+> and upgrade notes and the [release checklist](https://github.com/makoni/rivulet/issues/130)
+> for the remaining checks.
 
 Stage states as `docs/plan/README.md`'s table states them:
 
