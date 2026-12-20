@@ -48,7 +48,11 @@ public enum ApplicationFactory {
         application.databases.use(.sqlite(.file(config.databasePath)), as: .sqlite)
         application.migrations.add(SchemaMigrations.all)
 
-        let storage = SQLiteStorage(database: application.db(.sqlite), path: config.databasePath)
+        // Fluent and SQLiteKit include bound values in debug logs, including credentials.
+        var databaseLogger = application.logger
+        databaseLogger.logLevel = max(databaseLogger.logLevel, .info)
+        let database = application.db(.sqlite, logger: databaseLogger)
+        let storage = SQLiteStorage(database: database, path: config.databasePath)
         // The readiness probes run the storage's own ping, as the reference's probe runs `store.Ping()`.
         HealthRoutes.register(on: application, ping: { try await storage.ping() })
         // The fetcher belongs to the application, so the routes that read a document through it and

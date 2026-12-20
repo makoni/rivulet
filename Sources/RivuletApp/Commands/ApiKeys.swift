@@ -32,11 +32,12 @@ extension RivuletCLI {
 
     struct RemoveApiKey: AsyncCommand {
         struct Signature: CommandSignature {
-            @Argument(name: "description", help: "Exact description of the key to revoke")
-            var description: String
-
+            // ConsoleKit consumes fields in declaration order. Read --user before the positional value.
             @Option(name: "user", help: "Account that owns the key")
             var user: String?
+
+            @Argument(name: "description", help: "Exact description of the key to revoke")
+            var description: String
         }
 
         let environment: [String: String]

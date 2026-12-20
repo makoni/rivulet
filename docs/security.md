@@ -108,6 +108,10 @@ tie between entries expiring at the same instant is not pinned either.
 
 ## Auth behavior
 
+The database logger uses at least the info level, even when the application runs at debug
+level. Fluent and SQLiteKit include bound values in debug messages. Those values can contain
+credentials. `ApiKeyManagementTests` checks the output of the CLI and the running server.
+
 Rule: what the pins name. The bcrypt cost is the reference's 10, the marker the reference writes is
 `$2a$`, a plaintext longer than 72 bytes is refused on the hash path, and the compare path has no
 length check and reads at most the first 72 key bytes, so a longer plaintext that shares those bytes

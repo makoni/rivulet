@@ -15,15 +15,16 @@ extension RivuletCLI {
     /// Miniflux web form's rule order, with no duplicate lookup for an empty description.
     struct CreateApiKey: AsyncCommand {
         struct Signature: CommandSignature {
+            // ConsoleKit consumes fields in declaration order. Read --user before the positional value.
+            @Option(name: "user", help: "Account to write the row for")
+            var user: String?
+
             /// What the key is named. The signature keeps it as a required argument, as ConsoleKit
             /// reads every argument, so the mandatory rule is reached by the empty value the run is
             /// given rather than by an absent argument — which is what the pin runs, and what the
             /// signature parser refuses before the command runs.
             @Argument(name: "description", help: "What the key is named")
             var description: String
-
-            @Option(name: "user", help: "Account to write the row for")
-            var user: String?
         }
 
         let environment: [String: String]
