@@ -57,15 +57,20 @@ enum ReadabilityScoring {
 
     /// `getWeight`: 25 for a value with a positive keyword, -25 for one with a negative keyword, 0 for
     /// neither, the first matching list wins in the reference's order.
+    ///
+    /// The value is read the way `strings` reads it: lowercased with `unicode.ToLower` per rune, which is
+    /// the simple mapping, and searched on the UTF-8 bytes. Swift's `lowercased()` is the full mapping, so
+    /// `İ` U+0130 would give `i` plus U+0307 here where Go gives `i`, and a search over `Character`s reads a
+    /// combining mark as part of the character before it, so a keyword broken by one would not match.
     static func weight(_ value: String) -> Float {
-        let lowered = value.lowercased()
+        let bytes = lowercasedBytes(of: value)
         for keyword in negativeKeywords {
-            if lowered.contains(keyword) {
+            if containsBytes(bytes, keyword) {
                 return -25
             }
         }
         for keyword in positiveKeywords {
-            if lowered.contains(keyword) {
+            if containsBytes(bytes, keyword) {
                 return 25
             }
         }
@@ -74,22 +79,43 @@ enum ReadabilityScoring {
 
     /// `shouldRemoveCandidate`: a value with a strong word is always removed; one with an unlikely
     /// word is removed only when a `maybeCandidateToRemove` match says the value is not a
-    /// false-positive.
+    /// false-positive. Read on the same lowercase and the same bytes as ``weight``.
     static func shouldRemoveCandidate(_ value: String) -> Bool {
-        let lowered = value.lowercased()
+        let bytes = lowercasedBytes(of: value)
 
         // The reference checks the strong list first: those words have no false-positives.
         for keyword in strongCandidatesToRemove {
-            if lowered.contains(keyword) {
+            if containsBytes(bytes, keyword) {
                 return true
             }
         }
 
-        let isFalsePositive = maybeCandidatesToRemove.contains(where: { lowered.contains($0) })
+        let isFalsePositive = maybeCandidatesToRemove.contains(where: { containsBytes(bytes, $0) })
         for keyword in unlikelyCandidatesToRemove {
-            if lowered.contains(keyword) {
+            if containsBytes(bytes, keyword) {
                 return !isFalsePositive
             }
+        }
+        return false
+    }
+
+    /// `strings.ToLower`, read per Unicode scalar: `unicode.ToLower` is the simple mapping, so U+0130 is the
+    /// single `i` Go gives it, and every other scalar is read through its own lowercase mapping.
+    private static func lowercasedBytes(of value: String) -> [UInt8] {
+        var bytes: [UInt8] = []
+        for scalar in value.unicodeScalars {
+            let lowercased = scalar == "\u{130}" ? "i" : scalar.properties.lowercaseMapping
+            bytes.append(contentsOf: Array(lowercased.utf8))
+        }
+        return bytes
+    }
+
+    /// `strings.Contains` on the bytes.
+    private static func containsBytes(_ bytes: [UInt8], _ keyword: String) -> Bool {
+        let keywordBytes = Array(keyword.utf8)
+        guard !keywordBytes.isEmpty, bytes.count >= keywordBytes.count else { return false }
+        for start in 0...bytes.count - keywordBytes.count {
+            if bytes[start..<start + keywordBytes.count].elementsEqual(keywordBytes) { return true }
         }
         return false
     }
@@ -121,7 +147,9 @@ enum ReadabilityScoring {
     }
 
     /// The same walk as `sum`, writing instead of counting. A comment writes nothing, as
-    /// `getText` answers an empty string for a comment node and does not walk its children.
+    /// `getText` answers an empty string for a comment node and does not walk its children. The walk reads the
+    /// children it is given: `getText` walks the nodes it already has, so copying each child's whole subtree at
+    /// every level would make a page nested deep quadratic per level where the reference is linear.
     private static func appendText(_ out: inout String, on node: Node) {
         if let text = node as? TextNode {
             out += text.getWholeText()
@@ -134,7 +162,7 @@ enum ReadabilityScoring {
         if node is Comment {
             return
         }
-        for child in node.childNodesCopy() {
+        for child in node.getChildNodes() {
             appendText(&out, on: child)
         }
     }
@@ -195,7 +223,8 @@ enum ReadabilityScoring {
 
     /// `sumMapOnSelection`: `f` mapped over the text of each node under `nodes`, the nodes themselves
     /// included, depth first. The text of `script` and `style` is a `DataNode` here while it is a text
-    /// node in Go, so both count; comments are not text.
+    /// node in Go, so both count; comments are not text. Like `getText`, the walk reads the children it is
+    /// given rather than a copy of each subtree.
     private static func sum(on nodes: [Node], _ f: (String) -> Int) -> Int {
         var total = 0
         for node in nodes {
@@ -204,7 +233,7 @@ enum ReadabilityScoring {
             } else if let data = node as? DataNode {
                 total += f(data.getWholeData())
             }
-            total += sum(on: node.childNodesCopy(), f)
+            total += sum(on: node.getChildNodes(), f)
         }
         return total
     }

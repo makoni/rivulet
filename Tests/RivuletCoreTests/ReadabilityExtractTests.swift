@@ -206,4 +206,16 @@ import SwiftSoup
     /// The same pixel as the port writes it: SwiftSoup parsed the `img` as an element, so the renderer
     /// closes it with `/>`.
     private static let noscriptPixelAsThePortWritesIt = #"<noscript><img src="https://login.wikimedia.org/wiki/Special:CentralAutoLogin/start?type=1x1" alt="" width="1" height="1" style="border: none; position: absolute;"/></noscript>"#
+
+    /// A case the reference's table does not have, read with Go's own libraries for the same page: the class
+    /// is read with Go's lowercase mapping and on bytes, so both of these divs are removed.
+    @Test func keywordChecksRemoveTheDivForTheValuesGoMatches() throws {
+        let sentence = "Lorem ipsum, dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua, ut enim."
+        for name in ["foot\u{301}er", "s\u{130}debar"] {
+            let html = "<html><body><div class=\"\(name)\"><p>\(sentence)</p></div><p>Short one.</p></body></html>"
+            let (base, content) = try Readability.extractContent(html)
+            #expect(base == "")
+            #expect(content == "<div><div><p>Short one.</p></div></div>", "\(name)")
+        }
+    }
 }

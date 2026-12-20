@@ -61,6 +61,22 @@ import SwiftSoup
         ("whitespace around period", "Text . More", true),
     ]
 
+    /// Rows the reference's table does not have, with the values Go's own libraries give.
+    /// `strings.ToLower` lowercases each rune with `unicode.ToLower`, the simple mapping: `İ` U+0130 becomes
+    /// `i`, where Swift's full case mapping gives `i` plus U+0307; and `strings.Contains` compares bytes, so
+    /// a combining mark inside a keyword still matches, where Swift reads the mark and the letter before it
+    /// as one character.
+    @Test func theKeywordChecksReadLowercaseAndBytesAsGoDoes() {
+        #expect(ReadabilityScoring.weight("foot\u{301}er") == -25, "Go: -25")
+        #expect(ReadabilityScoring.weight("s\u{130}debar") == -25, "Go: -25")
+        #expect(ReadabilityScoring.weight("article\u{301}") == 25, "Go: 25")
+        #expect(ReadabilityScoring.weight("art\u{130}cle") == 25, "Go: 25")
+        #expect(ReadabilityScoring.weight("s\u{C7}debar") == 0, "Go: 0, the control that matches nothing")
+        #expect(ReadabilityScoring.shouldRemoveCandidate("foot\u{301}er"))
+        #expect(ReadabilityScoring.shouldRemoveCandidate("s\u{130}debar"))
+        #expect(!ReadabilityScoring.shouldRemoveCandidate("s\u{C7}debar"), "Go: false, the control")
+    }
+
     @Test func containsSentenceMatchesTheReference() {
         for row in Self.sentenceRows {
             #expect(ReadabilityScoring.containsSentence(row.content) == row.expected, "\(row.name)")
