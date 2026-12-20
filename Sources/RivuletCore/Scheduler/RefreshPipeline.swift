@@ -29,12 +29,15 @@ public struct RefreshPipeline: Sendable {
     private let scraper: Scraper
     private let dispatcher: IntegrationDispatcher?
 
-    /// Creates the pipeline around the seams it runs through.
+    /// Creates a pipeline for fetching and storing entries from one feed at a time.
     ///
     /// - Parameters:
-    ///   - dispatcher: The notification dispatcher the pipeline hands the hashes one refresh inserted
-    ///     to, after the transaction commits; nothing is sent when the pipeline has none, which is what
-    ///     the commands that do not wire notifications pass.
+    ///   - storage: The database containing feeds and entries.
+    ///   - fetcher: The HTTP client for feeds, article pages and icons.
+    ///   - options: The request settings used to fetch those resources.
+    ///   - nextCheck: The policy that schedules the next refresh.
+    ///   - clock: The clock used for refresh timestamps and scheduling.
+    ///   - dispatcher: Sends notifications for new entries after commit. Omit to disable notifications.
     public init(storage: SQLiteStorage, fetcher: Fetcher, options: FetcherOptions,
         nextCheck: NextCheckPolicy, clock: any Clock, dispatcher: IntegrationDispatcher? = nil) {
         self.storage = storage
