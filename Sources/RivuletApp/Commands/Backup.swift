@@ -97,15 +97,34 @@ extension RivuletCLI {
         private static func checkDestination(_ path: String, source: String) throws {
             let database = URL(fileURLWithPath: source).resolvingSymlinksInPath().path
             let destination = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
-            if ["", "-wal", "-shm", "-journal"].contains(where: { database + $0 == destination }) {
-                throw CLIError("The backup destination must be separate from the live database files.")
+            let target = fileIdentity(at: destination)
+            for suffix in ["", "-wal", "-shm", "-journal"] {
+                let live = database + suffix
+                if live == destination || (target != nil && target == fileIdentity(at: live)) {
+                    throw CLIError("The backup destination must be separate from the live database files.")
+                }
             }
+        }
+
+        // A bind mount or a hard link can give the same file two distinct absolute paths.
+        private struct FileIdentity: Equatable {
+            let device: UInt64
+            let inode: UInt64
+        }
+
+        private static func fileIdentity(at path: String) -> FileIdentity? {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+                  let device = attributes[.systemNumber] as? NSNumber,
+                  let inode = attributes[.systemFileNumber] as? NSNumber else { return nil }
+            return FileIdentity(device: device.uint64Value, inode: inode.uint64Value)
         }
 
         /// Replace a previous copy only after the source has passed migration.
         private func writeBackup(_ rivulet: RivuletApplication, destination: String, force: Bool) async throws {
             do {
                 if force {
+                    // Opening the source may have created the database or its WAL.
+                    try Self.checkDestination(destination, source: rivulet.storage.path)
                     try Self.replaceDestination(at: destination)
                 }
                 try await rivulet.storage.backup(to: destination)

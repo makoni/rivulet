@@ -94,7 +94,6 @@ curl -fsS http://127.0.0.1:8080/healthcheck
 ## Backups
 
 ```sh
-rivulet backup /var/backups/rivulet.db
 rivulet backup --verify /var/backups/rivulet.db
 rivulet vacuum
 ```
@@ -108,9 +107,9 @@ file unless `--force` is given. `--verify` opens the copy and runs an integrity 
 
 There is no restore command; restoring is a file swap.
 
-1. Stop `serve`.
-2. Follow the [restore procedure](backup-restore.md#restoring) to replace the database and
-   remove stale WAL and shared-memory files before opening the copy.
+1. Stop all processes using the database.
+2. Follow the [restore procedure](backup-restore.md#restoring) to move the database and its
+   WAL and shared-memory files aside together, then put the backup in place.
 3. Run `rivulet migrate` (it does nothing when the schema is current).
 4. Check the counts with `rivulet status --json` against what you expect.
 

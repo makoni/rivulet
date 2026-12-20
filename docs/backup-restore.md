@@ -13,7 +13,8 @@ it: a relative value is the process's working directory, the port does not creat
 directory, and a destination that already holds something is refused rather than overwritten.
 
 The destination must be separate from the live database and its SQLite journal and shared-memory
-files. `--force` allows replacement of a regular file. The space check and any automatic migration
+files, including other names for those files. `--force` allows replacement of a regular file.
+The space check and any automatic migration
 run first, so a failed upgrade leaves the previous backup intact. Once those steps succeed, the
 command removes the old destination before writing the new snapshot. Use a fresh path to keep
 the previous copy if the write itself fails. A directory at the destination is never removed.
@@ -61,12 +62,10 @@ removes nothing.
 
 ## Restoring
 
-1. Stop the service (`systemctl stop rivulet`) so no process holds the database or its WAL.
-2. Keep the current file: rename `rivulet.db` to `rivulet.db.broken`; do not delete it until the
-   restore is verified.
-3. Copy the backup over `DATABASE_URL` and **remove the stale `rivulet.db-wal` and
-   `rivulet.db-shm` files** next to it. A `-wal` file belonging to another database would be
-   replayed into the restored one and corrupt it.
+1. Stop the service (`systemctl stop rivulet`) and any commands using the database.
+2. Move the database and any matching `-wal` and `-shm` files to a separate directory together.
+   Keep them until the restore is verified. A stale WAL can damage a restored database.
+3. Copy the backup to the path named by `DATABASE_URL`.
 4. Check ownership and permissions: the service user must be able to write the file and its
    directory.
 5. When restoring an older backup, run `rivulet migrate` with the target binary. This step

@@ -7,22 +7,21 @@
 
     ```sh
     rivulet migrate
-    rivulet backup /var/backups/rivulet.db
     rivulet backup --verify /var/backups/rivulet.db
-    rivulet backup --force /var/backups/rivulet.db
     rivulet vacuum
     rivulet serve
     ```
 
     `backup` writes a consistent snapshot with SQLite's `VACUUM INTO`. It first checks there is
     room for about twice the database plus its write-ahead log, and refuses to overwrite an existing
-    file unless `--force` is given. Choose a destination separate from the database and its journal
-    files. Use a fresh path to keep your previous backup if the write fails. `--verify` opens the
-    copy and runs an integrity check on it.
+    file unless you run `rivulet backup --force` with that path. Choose a destination separate
+    from the database and its journal files. Use a fresh path to keep your previous backup if
+    the write fails. `--verify` opens the copy and runs an integrity check on it.
     `vacuum` rebuilds the live database to release free pages.
 
-    There is no restore command; restoring is a file swap. Stop `serve`, copy the backup to the
-    `DATABASE_URL` path, run `rivulet migrate`, and check the counts with `rivulet status --json`.
+    To restore, stop all processes using the database. Move the existing database and its
+    `-wal` and `-shm` files together to a safe location. Copy the backup to the `DATABASE_URL`
+    path, run `rivulet migrate`, then check the counts with `rivulet status --json`.
 
     SQLite runs in WAL mode with `synchronous=NORMAL`: a power loss can lose the refresh round that
     was running, but not earlier ones. The log is checkpointed when `serve` stops.

@@ -146,6 +146,17 @@ import Testing
         }
     }
 
+    @Test func forcedBackupRefusesAnotherNameForTheLiveFile() async throws {
+        try await withV1 { path, sql in
+            let alias = path + ".link"
+            try FileManager.default.linkItem(atPath: path, toPath: alias)
+            let result = try await runCommand(databasePath: path, arguments: ["backup", "--force", alias])
+            #expect(result.failed)
+            #expect(try await history(sql) == ["SchemaV1:1"])
+            try await assertEntry(sql)
+        }
+    }
+
     @Test func failedFreshInstallLeavesNoPartialSchema() async throws {
         let database = try await TestDatabase.make()
         do {
