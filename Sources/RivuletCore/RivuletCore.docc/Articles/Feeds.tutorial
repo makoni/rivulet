@@ -27,9 +27,9 @@
     fetched, and the CSS selectors in its `miniflux:scraperRules` attribute pick the article out of
     that page; with no selectors, a built-in rule for a few well-known sites is used. When the page has
     moved to another host or no rule covers it, the article is picked out of the page by readability,
-    the same content extractor Miniflux uses. When the page cannot be fetched or read as HTML, or the
-    selectors pick nothing, the entry keeps the content the feed carried. Such a feed's known entries
-    are not updated by later refreshes.
+    the same content extractor Miniflux uses. When the page cannot be fetched or read as HTML, is nested
+    too deeply to read, or the selectors pick nothing, the entry keeps the content the feed carried.
+    Such a feed's known entries are not updated by later refreshes.
 
     Feeds are fetched by the scheduler inside `rivulet serve`: every `POLLING_FREQUENCY` minutes it
     takes up to `BATCH_SIZE` feeds that are due and refreshes them, `WORKER_POOL_SIZE` at a time. A

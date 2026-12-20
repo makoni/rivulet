@@ -22,7 +22,9 @@ The WHATWG character-encoding label table in `Sources/RivuletCore/Reader/Charset
  `HTMLEntity`), also BSD 3-Clause. The named character reference table in
  `Sources/RivuletCore/Reader/Sanitizer/HTMLEntityTable.swift` is generated from
  `golang.org/x/net/html` (`entity` and `entity2`), and the HTML tokenizer subset and the insertion
- modes the sanitizer reads through follow the same package, also BSD 3-Clause. The layout engine,
+ modes the sanitizer reads through follow the same package, also BSD 3-Clause. The scraper's
+ formatting guard, foreign name tables and HTML renderer follow `golang.org/x/net/html`
+ (`parse.go`, `foreign.go`, `render.go` and `escape.go`) under the same license. The layout engine,
  chunk scanner and reading primitives in `Sources/RivuletCore/Reader/Date/` follow the Go standard
  library (`time`, `time/format.go`), also BSD 3-Clause. The dimensions `IconImageHeader` reads
  follow the Go standard library (`image/png`, `image/jpeg`, `image/gif`) and `golang.org/x/image`

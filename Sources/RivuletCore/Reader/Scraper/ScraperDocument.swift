@@ -4,7 +4,7 @@
 
 import SwiftSoup
 
-/// The SwiftSoup document the scraper reads a page into, with the five steps of the HTML parsing rules
+/// The SwiftSoup document the scraper reads a page into, with the six steps of the HTML parsing rules
 /// that `golang.org/x/net/html` applies and SwiftSoup's parser does not.
 ///
 /// The first is the preprocessing of the input stream: a CR LF pair and a lone CR become one LF before
@@ -15,7 +15,9 @@ import SwiftSoup
 /// the attributes of a formatting element in HTML context are sorted, and foreign content restores the
 /// case its tables give a tag name and an attribute key. Both are read on the whole tree after the parse,
 /// which is where ``ScraperForeignContent`` and the pins in `ScraperDocumentTests` read them. The fifth is
-/// the limit on the stack of open elements, which SwiftSoup has no equivalent of: ``TooDeep``.
+/// `inBodyIM`'s name for an `image` start tag outside foreign content: `img`, which is void, so the content
+/// read inside it moves after the element. The sixth is the limit on the stack of open elements, which
+/// SwiftSoup has no equivalent of: ``TooDeep``.
 enum ScraperDocument {
     /// `insertOpenElement`'s limit: the reference refuses a document nested deeper than this.
     static let maxOpenElements = 512
@@ -58,7 +60,9 @@ enum ScraperDocument {
     ///   reference's stack of open elements whenever the element was inserted where it was opened: foster
     ///   parenting and the adoption agency can make the two differ.
     static func parse(_ html: String) throws -> Document {
-        let document = try SwiftSoup.parse(normalizedLineEndings(html))
+        let normalized = normalizedLineEndings(html)
+        try ScraperFormattingGuard.check(normalized)
+        let document = try SwiftSoup.parse(normalized)
 
         try checkOpenElementLimit(document)
 
@@ -95,7 +99,8 @@ enum ScraperDocument {
     }
 
     /// CR LF and a lone CR as LF, read by Unicode scalar: Swift reads CR LF as one character, which a
-    /// character-based replacement would miss.
+    /// character-based replacement would miss. ``ScraperFormattingGuard/check`` reads the page through the same
+    /// preprocessing, so the tokens it counts are the tokens the reference counts.
     private static func normalizedLineEndings(_ html: String) -> String {
         guard html.unicodeScalars.contains("\r") else { return html }
 
@@ -122,17 +127,49 @@ enum ScraperDocument {
     private static func applyInsertionRules(_ element: Element, context: ScraperForeignContent.Context) throws {
         for child in element.getChildNodes() {
             guard let child = child as? Element else { continue }
-            let childContext = ScraperForeignContent.context(of: child, parent: element, parentContext: context)
-            switch childContext {
-            case .html:
-                if formattingElements.contains(child.tagName()) {
-                    try sortAttributes(child)
-                }
-            case .svg, .math:
-                try adjustNames(child, childContext)
-            }
-            try applyInsertionRules(child, context: childContext)
+            try applyInsertionRule(to: child, parent: element, parentContext: context)
         }
+    }
+
+    /// One element read with the three rules. The content an `image` carried is no longer under it once the
+    /// element is void, so each part of it is read with the parent's context, as the reference reads the
+    /// siblings the element put there.
+    private static func applyInsertionRule(to element: Element, parent: Element,
+        parentContext: ScraperForeignContent.Context) throws {
+        let context = ScraperForeignContent.context(of: element, parent: parent, parentContext: parentContext)
+        switch context {
+        case .html:
+            if formattingElements.contains(element.tagName()) {
+                try sortAttributes(element)
+            }
+            if element.tagName() == "image" {
+                let content = element.getChildNodes()
+                try readImageAsImg(element, content: content)
+                for node in content {
+                    if let moved = node as? Element {
+                        try applyInsertionRule(to: moved, parent: parent, parentContext: parentContext)
+                    }
+                }
+                return
+            }
+        case .svg, .math:
+            try adjustNames(element, context)
+        }
+        try applyInsertionRules(element, context: context)
+    }
+
+    /// `inBodyIM`'s name for an `image` start tag, read in HTML context: the element is void, so the tree
+    /// builder cannot put content inside it and what was read inside it goes after the element, in the order it
+    /// came. `image` is an SVG element, so in foreign content the rule does not read it and the name it has is
+    /// the one the foreign table gives.
+    private static func readImageAsImg(_ element: Element, content: [Node]) throws {
+        try element.tagName("img")
+        guard !content.isEmpty, let parent = element.parent() else { return }
+        for node in content {
+            try node.remove()
+        }
+        let index = parent.getChildNodes().firstIndex(where: { $0 === element }) ?? 0
+        try parent.insertChildren(index + 1, content)
     }
 
     /// `attrCompare`, on the attributes of one formatting element: by key then by value, both as bytes. The

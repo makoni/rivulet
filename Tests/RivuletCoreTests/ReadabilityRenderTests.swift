@@ -36,6 +36,15 @@ import SwiftSoup
             == #"<a href="x?a=1&amp;b=&#34;2&#34;" title="it&#39;s &lt;b&gt;">l</a>"#)
     }
 
+    /// goquery's Html renders each child separately. A text node rendered
+    /// by itself has no raw-text parent, even when it came from a script.
+    @Test func innerHTMLRendersEachChildAsARoot() throws {
+        let document = try ScraperDocument.parse("<script>a < b && c</script>")
+        let script = try #require(document.select("script").first())
+        #expect(ReadabilityRender.innerHTML(of: script) == "a &lt; b &amp;&amp; c")
+        #expect(ReadabilityRender.outerHTML(of: script) == "<script>a < b && c</script>")
+    }
+
     /// The text of `script` and `style` is written as it is: SwiftSoup keeps it as a data node.
     @Test func rawTextElementsAreWrittenAsTheyAre() throws {
         #expect(try rendered(#"<html><body><div><script>if (a < b && c) { x = "</p>" }</script><style>p > a { color: red }</style></div></body></html>"#)
@@ -66,6 +75,62 @@ import SwiftSoup
     @Test func commentsAreWrittenAsComments() throws {
         #expect(try rendered("<html><body><p>before<!-- a comment -->after</p></body></html>")
             == "<p>before<!-- a comment -->after</p>")
+    }
+
+    /// The data is written through `escapeComment`, which knows two characters only: `&` is `&amp;`
+    /// whatever it is, and `>` is `&gt;` only as the first byte of the data or after `!` or `-`. Each
+    /// expected value is the reference's, produced with Go's own libraries for the same input.
+    @Test func commentDataIsEscapedByTheReferencesEscapeComment() throws {
+        #expect(try rendered("<html><body><p>a<!-- x & y > z --!> w -></p></body></html>")
+            == "<p>a<!-- x &amp; y > z --> w -&gt;</p>")
+        #expect(try rendered("<html><body><p><!--> a --></p></body></html>") == "<p><!----> a --&gt;</p>")
+        #expect(try rendered("<html><body><p><!--a->b--></p></body></html>") == "<p><!--a-&gt;b--></p>")
+        #expect(try rendered("<html><body><p><!--x!>y--></p></body></html>") == "<p><!--x!&gt;y--></p>")
+        #expect(try rendered("<html><body><p><!-- a&b-> c--></p></body></html>")
+            == "<p><!-- a&amp;b-&gt; c--></p>")
+    }
+
+    /// `noscript` is not one of the elements whose text is written as it is here. Go reads its content as
+    /// raw text and does not decode it, so it writes what it read; SwiftSoup decodes the content, so
+    /// writing that text as it is would turn escaped text into markup, and the text is escaped like any
+    /// other. For the input below the two answers are the same bytes.
+    @Test func noscriptTextIsEscapedLikeAnyOtherText() throws {
+        #expect(try rendered("<html><body><noscript>&lt;img src=x&gt; &amp; y &gt;</noscript></body></html>")
+            == "<noscript>&lt;img src=x&gt; &amp; y &gt;</noscript>")
+    }
+
+    /// The one case where the port's answer is not the reference's, because the two parsers keep different
+    /// data: Go's raw text for `noscript` is the input as it read it, while SwiftSoup decodes the character
+    /// references, so the escaped text here is what the port writes for the text it holds.
+    @Test func noscriptTextDecodedBySwiftSoupIsEscapedBack() throws {
+        #expect(try rendered("<html><body><noscript>&lt;img src=\"x\"&gt;</noscript></body></html>")
+            == "<noscript>&lt;img src=&#34;x&#34;&gt;</noscript>")
+        // Go's own answer for the same input, read with `cmd/render`, keeps the quote as it read it:
+        // `<noscript>&lt;img src="x"&gt;</noscript>`.
+    }
+
+    /// `render1` stops after the children of a `plaintext` element and writes no end tag, so the element
+    /// that holds it and its ancestors are written without their closing tags. Here the closing tags after
+    /// the data are the data: `plaintext` content is read to the end of the input.
+    @Test func plaintextEndsTheRenderingOfTheElementThatHoldsIt() throws {
+        #expect(try rendered("<html><body><div><span><plaintext>x & y</span></div></body></html>")
+            == "<div><span><plaintext>x & y</span></div></body></html>")
+
+        let document = try ScraperDocument.parse("<html><body><div><span><plaintext>x & y</span></div></body></html>")
+        let div = try #require(document.select("div").first())
+        let span = try #require(document.select("span").first())
+        #expect(ReadabilityRender.outerHTML(of: div) == "<div><span><plaintext>x & y</span></div></body></html>")
+        #expect(ReadabilityRender.outerHTML(of: span) == "<span><plaintext>x & y</span></div></body></html>")
+    }
+
+    /// `render` turns the abort into success at the top of each call, so `innerHTML` goes on with the next
+    /// child. A page cannot build such a tree — `plaintext` content runs to the end of the input — so this
+    /// case builds it, and the expected value is what the reference's rule gives.
+    @Test func innerHTMLGoesOnWithTheChildAfterThePlaintextOne() throws {
+        let div = try #require(ScraperDocument.parse("<html><body><div></div></body></html>").select("div").first())
+        try div.append("<plaintext>x")
+        try div.append("<p>u</p>")
+        #expect(ReadabilityRender.innerHTML(of: div) == "<plaintext>x<p>u</p>")
     }
 
     /// An entity is decoded once by the parser and is not re-encoded by the renderer, which knows

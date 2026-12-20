@@ -118,6 +118,22 @@ import SwiftSoup
             == #"<math><annotation-xml><svg viewBox="0 0 1 1"><clipPath></clipPath></svg></annotation-xml></math>"#)
     }
 
+    /// `inBodyIM` reads an `image` start tag as `img`, outside foreign content, and the tree builder cannot
+    /// put content inside it, so the children it read move after the element in the order they came.
+    @Test func anImageStartTagInHTMLContextIsReadAsImg() throws {
+        #expect(try rendered("<image src=\"x.png\">t<p>u</p>") == "<img src=\"x.png\"/>t<p>u</p>")
+
+        // The rule twice: the content that moves out of the outer element is read with the parent's context, so
+        // the inner `image` is named too. Go's answer for the same input is what is written here.
+        #expect(try rendered("<image><image>x<p>u</p></image></image>") == "<img/><img/>x<p>u</p>")
+    }
+
+    /// `image` is an SVG element, so inside the SVG context the rule does not read it and the name it has is
+    /// the one the table gives.
+    @Test func anImageElementInSVGStaysImage() throws {
+        #expect(try rendered("<svg><image href=\"x\"></image></svg>") == "<svg><image href=\"x\"></image></svg>")
+    }
+
     /// The open-element limit, read on the tree SwiftSoup built: a document that reaches exactly 512
     /// elements parses, and the reference renders it the same way.
     @Test func aDocumentAtTheLimitParses() throws {
