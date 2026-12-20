@@ -7,11 +7,9 @@ import SwiftSoup
 /// The foreign-content rules of the reference's tree builder: the context an element is read in, and the
 /// names that context gives the element.
 ///
-/// SwiftSoup's parser has no foreign content and lowercases every tag name and attribute key, so the case
-/// the reference's tables want in SVG and MathML is lost. `ScraperDocument` walks the tree SwiftSoup built
-/// and writes back the names these tables give. `docs/parity.md`, "Scraper (stage 9)", says where the trees
-/// themselves differ: a `breakout` element the reference reads out of foreign content stays where SwiftSoup
-/// put it, so the rule is read on the tree as SwiftSoup built it.
+/// SwiftSoup handles SVG and MathML during parsing. `ScraperDocument` walks the resulting
+/// tree using the reference's integration points and name tables. It also uses the attribute
+/// tables to identify keys whose original order SwiftSoup may have changed.
 enum ScraperForeignContent {
     /// The context an element is read in, which is the namespace the reference gives it.
     enum Context {

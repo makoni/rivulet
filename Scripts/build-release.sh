@@ -17,7 +17,7 @@ set -euo pipefail
 #
 # Usage: Scripts/build-release.sh
 
-SDK="${RIVULET_SWIFT_SDK:-swift-6.4.2-RELEASE_static-linux-0.1.0}"
+SDK="${RIVULET_SWIFT_SDK:-swift-6.4.4-RELEASE_static-linux-0.1.0}"
 TRIPLE="${RIVULET_STATIC_TRIPLE:-x86_64-swift-linux-musl}"
 OUT="${RIVULET_BUILD_DIR:-.build/static}"
 SDKS_PATH="${RIVULET_SWIFT_SDKS_PATH:-$HOME/.config/swiftpm/swift-sdks}"

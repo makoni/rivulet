@@ -15,13 +15,18 @@ enum ScraperFormattingGuard {
     /// Reads the page as the reference reads it and answers with its error for a document whose stack of open
     /// elements passes the limit.
     ///
-    /// - Parameter html: The page, with the line endings the reference's preprocessing gives.
+    /// - Parameters:
+    ///   - html: The page with normalized line endings.
+    ///   - onStartTag: Observes source attributes before SwiftSoup can reorder them.
     /// - Throws: ``ScraperDocument/TooDeep`` when the count passes ``ScraperDocument/maxOpenElements``.
-    static func check(_ html: String) throws {
+    static func check(_ html: String, onStartTag: (HTMLToken) -> Void = { _ in }) throws {
         let reader = Reader()
         var mode = Reader.Mode.beforeHTML
         let tokenizer = HTMLTokenizer(html)
         while let token = tokenizer.next() {
+            if token.kind == .startTag || token.kind == .selfClosingStartTag {
+                onStartTag(token)
+            }
             mode = try reader.read(token, mode: mode)
         }
     }

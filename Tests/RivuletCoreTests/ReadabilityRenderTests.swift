@@ -8,11 +8,8 @@
 // endings the input preprocessing normalizes, and the first newline of `pre`, `listing` and
 // `textarea`, which the tree builder drops and the renderer writes back.
 //
-// One case of the reference's output is not in the suite, because the tree SwiftSoup builds for it is
-// not the tree Go's tree builder builds (`docs/parity.md`, "Scraper (stage 9)"): `<hr>` inside a `p`,
-// where Go closes the `p` at `hr`, writes `<hr/>` and re-opens an empty `p`, while SwiftSoup keeps `hr`
-// as a child of the `p`. The void-element case below has no `hr`, so it reads the renderer's rule (`/>`,
-// and the empty value of the valueless `disabled`) on a tree both parsers build.
+// ScraperDocumentTests covers how an hr closes an open paragraph. The void-element case
+// below checks the closing slash and the empty value of a valueless disabled attribute.
 
 import Testing
 import SwiftSoup
