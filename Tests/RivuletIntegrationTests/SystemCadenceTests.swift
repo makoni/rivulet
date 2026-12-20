@@ -48,35 +48,18 @@ import Testing
         #expect(again, "the decision the unarmed seam answered: \(again)")
     }
 
-    /// The signal the seam reads: it answers when the pin armed it, and never answers when the pin
-    /// did not, so the decision is the seam's and not the test's. The pin that arms the signal
-    /// answers without waiting; the pin that does not arms never answers, so its decision is made
-    /// on the interval the pin names as zero, and the seam only reaches the decision through
-    /// `arrived()`.
-    private final class TestSignal: SignalSource, @unchecked Sendable {
-        private let armed: Bool
-
-        init(armed: Bool) {
-            self.armed = armed
-        }
+    /// An unarmed signal waits for the interval to win. AsyncStream ends the
+    /// suspended iteration on cancellation, including cancellation before next().
+    private struct TestSignal: SignalSource {
+        let armed: Bool
 
         func signal() async -> Bool {
             if armed { return true }
-
-            // An unarmed seam has no signal to answer, so this wait never resolves on its own: the
-            // decision can only be made by the interval path, and the wait is left cancelled.
-            return await withTaskCancellationHandler {
-                await withCheckedContinuation { (_: CheckedContinuation<Bool, Never>) in
-                    // Resolving here would let the losing path answer the decision, which is what
-                    // the race must not do, so the pin holds this wait open until it is cancelled.
-                }
-            } onCancel: {
-                // Cancelled by the decision, which had already answered on the signal as it stood.
-            }
+            let stream = AsyncStream<Bool> { _ in }
+            var iterator = stream.makeAsyncIterator()
+            return await iterator.next() ?? false
         }
 
-        func arrived() -> Bool {
-            armed
-        }
+        func arrived() -> Bool { armed }
     }
 }

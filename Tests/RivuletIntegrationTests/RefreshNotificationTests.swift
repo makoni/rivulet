@@ -33,22 +33,22 @@ import Testing
     @Test func refreshSendsTheHashesItReportedAndTheCallerDoesNotWaitForTheSend() async throws {
         // The stub holds the webhook answer back for three seconds (`held`), so the pin can read whether
         // `refresh` came back before the send finished. A patch that awaited the send inside `refresh`
-        // fails here: the elapsed time would be those three seconds.
+        // fails here because it returns after the stub releases the response.
         let held = Duration.seconds(3)
         try await withCase(behaviors: [
             feedPath: StubFeedServer.Behavior(body: Data(rss([("c1", "https://example.com/1"),
                 ("c2", "https://example.com/2")]).utf8)),
             hookPath: StubFeedServer.Behavior(body: Data("ok".utf8), delay: held),
         ]) { server, pipeline, userID, feedID in
-            let started = ContinuousClock.now
             let outcome = try await pipeline.refresh(userID: userID, feedID: feedID)
-            let elapsed = ContinuousClock.now - started
+            let returnedAt = ContinuousClock.now
 
             #expect(outcome.newEntryHashes.count == 2, "both rows were inserted")
-            #expect(elapsed < held, "the caller does not wait for the send, which is the reference's `go`")
 
             let bodies = await receivedBodies(from: server, path: hookPath, expecting: 1)
-            #expect(bodies.count == 1, "the trigger ran for the refresh that inserted rows")
+            try #require(bodies.count == 1, "the trigger ran for the refresh that inserted rows")
+            let request = try #require(server.received(for: hookPath).first)
+            #expect(returnedAt < request.arrivedAt + held, "the caller must return before the webhook replies")
             #expect(bodies[0].contains("\"event_type\":\"new_entries\""))
             for hash in outcome.newEntryHashes {
                 #expect(bodies[0].contains("\"hash\":\"\(hash)\""), "the hashes the refresh reported")

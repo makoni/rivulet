@@ -193,8 +193,9 @@ make that a false pass, never a false failure; the fetch timing tests hold their
 way, with the first hop's delay small against the deadline so CI overhead can only make the deadline
 fire earlier, never let a hop that should be cut finish. Besides the pool timeout and the
 performance budget below, two groups of pins read elapsed time against a three-second stub hold: the
-notification pins that check a caller does not wait for its send (the caller answered, or `shutdown()`
-returned, in less time than the hold), and the fetcher pin that checks a cancelled fetch ends its
+notification pins that check a caller does not wait for its send (the caller returned before the stub could reply,
+measured from request arrival to exclude setup and refresh work, or `shutdown()` returned in
+less time than the hold), and the fetcher pin that checks a cancelled fetch ends its
 request (`FetcherClientCacheTests`). A request the code awaited through the hold cannot pass them, so
 only a machine that took longer than the hold for a local request could fail them; the notification
 pins then wait out the hold before the stub is torn down. A test that waits without a bound

@@ -205,12 +205,10 @@ import Vapor
         try await withCase(webhookEnabled: true,
             behaviors: [Self.hookPath: StubFeedServer.Behavior(body: Data("ok".utf8), delay: held)]) {
             _, app, base, server, ids in
-            let started = ContinuousClock.now
             let response = try await request(app, base, method: .POST, path: "\(Self.savePath)/\(ids.entryID)/save")
-            let elapsed = ContinuousClock.now - started
+            let returnedAt = ContinuousClock.now
 
             #expect(response.status == .accepted)
-            #expect(elapsed < held, "the handler does not wait for the send, which is the reference's `go`")
 
             // The send is still in flight when the handler answers, so the pin lets it finish before the
             // helper shuts the client down: a client closed while a request is in flight trips
@@ -218,6 +216,8 @@ import Vapor
             // through the body helper, which answers as soon as the send arrives: the send is
             // fire-and-forget, so a fixed window here would be a race rather than a rule.
             #expect(await receivedBodies(from: server, path: Self.hookPath, expecting: 1).count == 1)
+            let request = try #require(server.received(for: Self.hookPath).first)
+            #expect(returnedAt < request.arrivedAt + held, "the caller must return before the webhook replies")
             try await Task.sleep(for: held + .milliseconds(300))
         }
     }
