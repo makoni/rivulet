@@ -11,6 +11,8 @@ index in one SQLite database.
 - Subscribe to RSS, Atom, RDF and JSON Feed sources. Import and export subscriptions as OPML.
 - Sync through the Google Reader and Fever APIs or the subset of Miniflux REST v1 used by
   Capy Reader. Manage accounts and client credentials from the command line.
+- List REST API keys and their last recorded use without displaying tokens. Revoke
+  a single key by its description without restarting the server.
 - Search entries with SQLite FTS5. Fetch full articles with CSS rules or automatic article
   extraction. Configure the media proxy and per-feed retention from the server.
 - Send new entries to a webhook, ntfy, Apprise, Pushover or Telegram. A webhook can also
