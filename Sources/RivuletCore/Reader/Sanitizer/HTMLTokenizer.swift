@@ -331,6 +331,9 @@ final class HTMLTokenizer {
         let start = position
         if tag == "plaintext" {
             while position < chars.count { position += 1 }
+            // The reference never leaves the plaintext state, so every read after the run comes here: past the
+            // end it answers EOF, and an empty run emits nothing.
+            if start == position { return nil }
             return HTMLToken(kind: .text, data: normalize(String(chars[start..<position]),
                 decoded: false, attribute: false, nulToReplacement: true))
         }

@@ -137,6 +137,48 @@ import Testing
         }
     }
 
+    /// `plaintext` reads to the end of the input and the reference never leaves that state, so the run it
+    /// emitted is the last token: past the end the state answers EOF, and nothing for an empty run. The
+    /// sanitizer drops the `plaintext` tag, so this is asserted through the tokenizer.
+    @Test func plaintextRunToTheEndOfTheInputIsTheLastToken() throws {
+        let tokenizer = HTMLTokenizer("<p>a</p><plaintext>x & y</p>")
+        // The count is the reference's: five tokens, then nothing. The bound is only so a state that keeps
+        // answering with a token cannot run this test forever.
+        var tokens: [HTMLToken] = []
+        while let token = tokenizer.next() {
+            tokens.append(token)
+            if tokens.count == 8 { break }
+        }
+        try #require(tokens.count == 5)
+        #expect(tokens.map { $0.kind } == [.startTag, .text, .endTag, .startTag, .text])
+        #expect(tokens[4].data == "x & y</p>")
+    }
+
+    /// Miniflux 2.3.3, SanitizeHTML and StripTags (issue 164). Check EOF before
+    /// entering either consumer so a broken tokenizer fails without hanging the suite.
+    @Test(.timeLimit(.minutes(1)), arguments: [
+        ("<p>a</p><plaintext>x & y</p>", "<p>a</p>x &amp; y&lt;/p&gt;&lt;/body&gt;", "ax & y</p>"),
+        ("<plaintext>", "&lt;/body&gt;", ""),
+        ("<p>before</p><plaintext><b>bold</b>", "<p>before</p>&lt;b&gt;bold&lt;/b&gt;&lt;/body&gt;", "before<b>bold</b>"),
+        ("a<plaintext>", "a&lt;/body&gt;", "a"),
+    ])
+    func plaintextEndsBothConsumers(input: String, html: String, text: String) throws {
+        for source in [input, "<body>" + input + "</body>"] {
+            let tokenizer = HTMLTokenizer(source)
+            for _ in 0..<8 { if tokenizer.next() == nil { break } }
+            try #require(tokenizer.next() == nil)
+        }
+        #expect(sanitize(input) == html)
+        #expect(StripTags.strip(input) == text)
+    }
+
+    /// Go's html.EscapeString escapes individual ASCII scalars even inside a grapheme cluster.
+    @Test func escapeCarriageReturnBeforeLineFeed() {
+        #expect(HTMLEscape.escapeString("a\r\nb") == "a&#13;\nb")
+        #expect(HTMLEscape.escapeString("&\u{301}") == "&amp;\u{301}")
+        #expect(sanitize("<p>a&#13;\nb</p>") == "<p>a&#13;\nb</p>")
+    }
+
     /// `readMarkupDeclaration` is the two-dash comment only when the two bytes after `<!` are two
     /// dashes; a doctype and a processing instruction are comment tokens to the reader, and any
     /// other `<!` or `<?` is a bogus comment that closes at the first `>`. None of their data

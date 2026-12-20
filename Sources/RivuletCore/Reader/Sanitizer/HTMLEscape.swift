@@ -5,13 +5,11 @@
 
 import Foundation
 
-/// The escaping the sanitizer writes text and attribute values through, which is
-/// `html.EscapeString`.
-///
-/// It is not the escaping the reference's renderer uses for a whole document: the six characters
-/// the function knows about are the six the sanitizer can put into its own output.
+/// Escape the same six ASCII scalars as the reference renderer. Iterating
+/// scalars preserves a CR before a newline and escapes characters even when
+/// followed by a combining mark.
 enum HTMLEscape {
-    private static let replacements: [Character: String] = [
+    private static let replacements: [Unicode.Scalar: String] = [
         "&": "&amp;",
         "<": "&lt;",
         ">": "&gt;",
@@ -21,14 +19,14 @@ enum HTMLEscape {
     ]
 
     static func escapeString(_ value: String) -> String {
-        guard value.contains(where: { replacements[$0] != nil }) else { return value }
+        guard value.unicodeScalars.contains(where: { replacements[$0] != nil }) else { return value }
 
         var out = ""
-        for char in value {
-            if let replacement = replacements[char] {
+        for scalar in value.unicodeScalars {
+            if let replacement = replacements[scalar] {
                 out += replacement
             } else {
-                out.append(char)
+                out.unicodeScalars.append(scalar)
             }
         }
         return out
