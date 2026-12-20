@@ -27,4 +27,11 @@ jobs:
         run: swift build
 
       - name: Test
-        run: swift test
+        shell: bash
+        run: |
+          log="$RUNNER_TEMP/swift-test.log"
+          swift test 2>&1 | tee "$log"
+          if grep -F 'SWIFT TASK CONTINUATION MISUSE' "$log"; then
+            echo "::error::Swift reported a continuation misuse during the tests"
+            exit 1
+          fi

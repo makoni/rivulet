@@ -355,8 +355,25 @@ are in the release checklist issue (#130).
 - `RIVULET_SKIP_BUILD=1 Scripts/build-release.sh` checks a static artifact already on disk without
   rebuilding it.
 
+### Diagnosing failed test runs
+
 CI (`.github/workflows/ci.yml`) runs `swift build` and `swift test` in the `swift:latest` container
 on `ubuntu-latest` with a 15-minute timeout; keep the default suite well under that.
+The Test step keeps both output streams in the job log. It fails on a nonzero test exit or
+a `SWIFT TASK CONTINUATION MISUSE` diagnostic, which can appear even when every test passes.
+
+To capture a local failure in Bash, run the following from the repository root.
+
+```sh
+set -o pipefail
+log=$(mktemp)
+echo "$log"
+swift test 2>&1 | tee "$log"
+```
+
+For a crash, keep the first assertion or fatal error and the backtrace of the crashing thread.
+Tests run concurrently, so the last test to start may be unrelated. Include the Swift version
+and the commit when reporting the failure.
 
 ## Framework
 
