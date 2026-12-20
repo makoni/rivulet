@@ -15,21 +15,12 @@ import Vapor
 /// `RestV1ResponseTests` and read again over a socket by `RestV1RouteTests`.
 struct RestV1Auth: Sendable {
     private let storage: SQLiteStorage
+    private let passwords: RequestPasswordVerifier
 
-    /// The comparison the basic half runs: `BcryptHasher.verify` in production. It is a seam so
-    /// `RestV1AuthTests` can read which stored hash each request was compared against.
-    private let verify: @Sendable (_ password: String, _ hash: String) throws -> Bool
-
-    init(storage: SQLiteStorage, hasher: BcryptHasher,
-        verify: (@Sendable (_ password: String, _ hash: String) throws -> Bool)? = nil) {
+    init(storage: SQLiteStorage, passwords: RequestPasswordVerifier) {
         self.storage = storage
-        self.verify = verify ?? { password, hash in try hasher.verify(password, hash: hash) }
+        self.passwords = passwords
     }
-
-    /// `dummyBcryptHash` (`internal/storage/user.go`): the hash `CheckPassword` compares the password
-    /// against when the name has no row, so that answer takes the time a real compare takes and the
-    /// timing does not tell which names exist.
-    static let dummyHash = "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
 
     /// The wrapper the reference's chain puts on every route of this path: the read runs before the
     /// handler, and the answer it gives for a request it did not authenticate is written by the
@@ -86,10 +77,8 @@ struct RestV1Auth: Sendable {
             return .unauthorized(rule: .emptyNameOrPassword)
         }
 
-        // Upstream reads the stored hash, compares, and then reads the row. One read serves both
-        // here, so the order between the compare and the read has nothing to pin, and the two
-        // failure branches share one status upstream: what the pins read is which branch fired, and
-        // the names are the port's own.
+        // One lookup returns both the account and the hash. Release the connection
+        // before queueing the comparison. A database failure is a server error here.
         let user: User?
         do {
             user = try await storage.withConnection { connection in
@@ -98,22 +87,9 @@ struct RestV1Auth: Sendable {
         } catch {
             return .storageFailure(rule: .userReadFailed)
         }
-        guard let user, let userID = user.id else {
-            // `CheckPassword`'s dummy comparison: the answer is the same, and the time is a compare's,
-            // so the timing does not tell which names exist. Its result, and a hash the hasher
-            // refuses, are ignored, as the reference ignores both.
-            _ = try? verify(credentials.password, Self.dummyHash)
-            return .unauthorized(rule: .noUserRow)
-        }
-
-        do {
-            if try verify(credentials.password, user.passwordHash) {
-                return .authenticated(userID: userID)
-            }
-        } catch {
-            // A stored value that is not a hash is the error upstream's compare reports, which is
-            // the same answer as a mismatch.
-        }
-        return .unauthorized(rule: .passwordMismatch)
+        let matches = await passwords.matches(credentials.password, hash: user?.passwordHash)
+        guard let userID = user?.id else { return .unauthorized(rule: .noUserRow) }
+        guard matches else { return .unauthorized(rule: .passwordMismatch) }
+        return .authenticated(userID: userID)
     }
 }

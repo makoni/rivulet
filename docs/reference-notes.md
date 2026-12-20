@@ -439,7 +439,8 @@ Hash: SHA-256 hex (`internal/crypto`); uniqueness per feed: `UNIQUE(feed_id, has
   dropped by `migrations.go:413`, and the model has no field for it, so nothing stores the password.
 - The Google Reader password is stored as the bcrypt hash (`crypto.HashPassword`, so the cost and
   the marker of the section above), and `GoogleReaderUserCheckPassword` compares it with
-  `bcrypt.CompareHashAndPassword` for a row whose flag is on.
+  `bcrypt.CompareHashAndPassword` for a row whose flag is on. With no matching row,
+  `GoogleReaderUserCheckPassword` returns an error before running bcrypt.
 - A submitted form field writes what was submitted; only the two password fields keep the stored
   value when they come back empty, and a flag that is off clears its pair. So an empty Fever name
   writes an empty name, while an empty Fever password leaves the stored token as it was.
@@ -847,7 +848,8 @@ Semantics:
   did not read the value or when the name or the password is empty, and compares the password with
   the stored bcrypt hash read for the lowercased name. `CheckPassword` reads the hash, compares, and
   then reads the row; for a name with no row it runs a dummy comparison so the timing is the same,
-  which the port also runs.
+  which the port also runs. In `validateBasicAuth`, a failure of `CheckPassword` maps to 401
+  even on a database error. A failure of the subsequent `UserByUsername` maps to 500.
 - `parseBasicAuth` compares the prefix with `ascii.EqualFold` — ASCII letters only, which is
   narrower than a Unicode fold — decodes the whole rest of the value, skips only CR and LF inside
   it, and splits the decoded value at the first colon; a value with no colon is the half that

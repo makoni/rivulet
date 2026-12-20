@@ -49,7 +49,7 @@ Sources/
 │   ├── Commands/           # serve, migrate, version, refresh, status, the account commands
 │   │                       # (create-admin, create-user, reset-password, remove-user),
 │   │                       # integration-credentials + stubs
-│   ├── Hashing/            # bcrypt through Vapor's digest, at the reference's cost
+│   ├── Hashing/            # bcrypt at cost 10, HTTP checks on Vapor's thread pool
 │   ├── Logging/            # text/JSON swift-log bootstrap
 │   └── Routes/             # the health probes, the Google Reader path: the login, the handlers the
 │   │                       # contract rules read, the write handlers, the content handler,

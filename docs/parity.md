@@ -862,6 +862,11 @@ produces, reads only that nothing is written for it, because no patch can store 
 
 ## User rules and password hashing (stage 5)
 
+For Google Reader `ClientLogin`, Miniflux exits before bcrypt when no integration matches.
+Rivulet runs one cost-10 dummy comparison when the submitted fields are nonempty and no
+stored hash is available. This reduces the timing difference between unknown names and
+incorrect passwords. The dummy result can never authorize a login.
+
 **Matching the reference.**
 
 - The order the creation rules are read in is the reference's, and `UserValidationTests` pins it
@@ -1602,10 +1607,11 @@ complete groups and answers `alice` and `pas`. A value with padding inside a gro
 YWxpY2U6cGFz=cw==`) is an error on both sides, so no input tells the two readings apart, and the pin
 reads what this read answers, which is the port's rule.
 
-- The order between the compare and the account read: upstream reads the stored hash, compares, and
-then reads the row, and this port answers both from one read, so no input can tell the two orders
-apart. The dummy comparison upstream runs for a name with no row runs here too, on that branch
-(`RestV1AuthTests`).
+- Miniflux returns HTTP 401 if `CheckPassword` fails, including database errors. It returns
+500 if the subsequent `UserByUsername` lookup fails. Rivulet reads the account and password
+hash in one SQLite query and returns 500 for a failed query. This keeps database outages
+distinguishable from invalid credentials without adding a second lookup. An unknown name
+or a wrong password returns 401. Both implementations run a dummy comparison for unknown names.
 
 - The names the auth read reports are the port's own, because upstream answers one status for
 several of them, so the pins read which branch fired rather than an answer a client could tell

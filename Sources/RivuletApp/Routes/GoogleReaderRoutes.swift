@@ -40,8 +40,9 @@ public enum GoogleReaderRoutes {
     /// `ClientLogin`, the only route on this path without the auth wrapper.
     private static func registerLogin(on application: Application, auth: GoogleReaderAuth,
         hasher: BcryptHasher) {
+        let passwords = RequestPasswordVerifier(threadPool: application.threadPool, compare: hasher.verify)
         application.post("accounts", "ClientLogin") { request in
-            try await Self.clientLogin(request, auth: auth, hasher: hasher)
+            try await Self.clientLogin(request, auth: auth, passwords: passwords)
         }
     }
 
@@ -131,7 +132,7 @@ public enum GoogleReaderRoutes {
     /// `clientLoginHandler`: the fields are read from the form, and an empty one ends the run
     /// before the read — which `GoogleReaderAuthTests` shows with a row whose name is the empty
     /// string.
-    private static func clientLogin(_ request: Request, auth: GoogleReaderAuth, hasher: BcryptHasher)
+    static func clientLogin(_ request: Request, auth: GoogleReaderAuth, passwords: RequestPasswordVerifier)
         async throws -> Response {
         let form: GoogleReaderForm
         do {
@@ -146,15 +147,8 @@ public enum GoogleReaderRoutes {
             return GoogleReaderResponse.unauthorizedJSON()
         }
 
-        let storedUser = try await auth.storedUser(name: name)
-        guard let storedHash = storedUser?.googleReaderPasswordHash else {
-            return GoogleReaderResponse.unauthorizedJSON()
-        }
-
-        // Upstream reports any failure of the compare as an error and the handler answers
-        // unauthorized for any error, so a stored value the compare cannot read answers the same
-        // here rather than reaching the error path.
-        guard (try? hasher.verify(password, hash: storedHash)) ?? false else {
+        let hash = try await auth.storedUser(name: name)?.googleReaderPasswordHash
+        guard await passwords.matches(password, hash: hash), let storedHash = hash else {
             return GoogleReaderResponse.unauthorizedJSON()
         }
 

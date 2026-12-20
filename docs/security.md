@@ -122,6 +122,11 @@ Fever lookup lowercases both sides, the Google Reader read compares the name as 
 answer nothing when no row matches; the admin flag is what `create-admin` writes, and the existence
 read runs before any rule.
 
+Google Reader login and REST Basic authentication release the SQLite connection before
+running bcrypt on Vapor's thread pool. Both compare a nonempty password against a dummy
+hash for unknown names. This reduces a timing difference without guaranteeing identical
+response times. `RequestPasswordTests` checks the comparisons and the storage failure response.
+
 Where the port reads it: `BcryptHasher`, `GoogleReaderToken`, the auth middleware of
 `Sources/RivuletApp/Routes`, `UserRepository` and `IntegrationRepository` reads.
 

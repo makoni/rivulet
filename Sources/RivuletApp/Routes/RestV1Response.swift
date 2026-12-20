@@ -37,7 +37,7 @@ struct RestV1Response {
         headers.value(named: "X-Auth-Token").isEmpty
     }
 
-    /// The status each rule gets, as `internal/http/response/json.go` answers it.
+    /// The HTTP status for each local authentication rule.
     static func status(for rule: RestV1AuthRule) -> HTTPStatus {
         rule.answersServerError ? .internalServerError : .unauthorized
     }
