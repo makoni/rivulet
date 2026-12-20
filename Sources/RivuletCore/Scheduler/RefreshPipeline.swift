@@ -15,7 +15,9 @@ import Foundation
 /// injected seam rather than a `time.Now()` read inside the functions. The user rules the reference
 /// applies in its processor — filters and rewrite — are later stages, and so are the duplicate check
 /// and the reading time; the scraper rules and the entry-update gate the crawler flag decides run
-/// here, with the readability and minification halves recorded in `docs/parity.md`.  - See:
+/// here — the scrape reads the page with the rules or, when they do not apply to it, with readability —
+/// while the minification the reference applies to the extracted content is recorded in
+/// `docs/parity.md` as not ported.  - See:
 /// ``Clock`` for the injected instant, ``NextCheckPolicy`` for the scheduling rule.
 public struct RefreshPipeline: Sendable {
     private let storage: SQLiteStorage
@@ -27,12 +29,15 @@ public struct RefreshPipeline: Sendable {
     private let scraper: Scraper
     private let dispatcher: IntegrationDispatcher?
 
-    /// Creates the pipeline around the seams it runs through.
+    /// Creates a pipeline for fetching and storing entries from one feed at a time.
     ///
     /// - Parameters:
-    ///   - dispatcher: The notification dispatcher the pipeline hands the hashes one refresh inserted
-    ///     to, after the transaction commits; nothing is sent when the pipeline has none, which is what
-    ///     the commands that do not wire notifications pass.
+    ///   - storage: The database containing feeds and entries.
+    ///   - fetcher: The HTTP client for feeds, article pages and icons.
+    ///   - options: The request settings used to fetch those resources.
+    ///   - nextCheck: The policy that schedules the next refresh.
+    ///   - clock: The clock used for refresh timestamps and scheduling.
+    ///   - dispatcher: Sends notifications for new entries after commit. Omit to disable notifications.
     public init(storage: SQLiteStorage, fetcher: Fetcher, options: FetcherOptions,
         nextCheck: NextCheckPolicy, clock: any Clock, dispatcher: IntegrationDispatcher? = nil) {
         self.storage = storage
@@ -300,9 +305,10 @@ public struct RefreshPipeline: Sendable {
     }
 
     /// The scrape step as the reference's processor runs it: a crawler feed, a new entry or a forced
-    /// refresh, and nothing else is scraped. A failure leaves the content the feed carried, which is
-    /// also what an empty answer leaves when the rules do not apply to the page, since readability is
-    /// not ported. `nil` is the case where the entry content is used as it came from the document.
+    /// refresh, and nothing else is scraped. A failure leaves the content the feed carried, and so does
+    /// an empty answer, which comes from rules that select nothing or from a page the parser refuses:
+    /// readability otherwise answers at least `<div></div>`, so what it extracts replaces the entry
+    /// content. `nil` is the case where the entry content is used as it came from the document.
     private func scrapeStep(_ entries: EntryRepository, feedID: Int, hash: String, url: String,
         scrape: ScrapeSettings) async throws -> (baseURL: String, content: String)? {
         guard scrape.crawler else { return nil }

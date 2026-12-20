@@ -37,7 +37,7 @@ public struct IntegrationDispatcher: Sendable {
         self.sends = IntegrationSends()
     }
 
-    /// Starts the push for the hashes one refresh inserted, tracked by ``IntegrationSends`` so that
+    /// Starts the push for the hashes one refresh inserted, tracked by `IntegrationSends` so that
     /// ``shutdown()`` can drop a later start and cut short a running send. The start itself does not wait
     /// for the send, which is what the callers rely on; the send is
     /// ``pushEntries(userID:feedID:entryHashes:)``.
@@ -52,7 +52,7 @@ public struct IntegrationDispatcher: Sendable {
         }
     }
 
-    /// Starts the send for the prepared save-entry events, tracked by ``IntegrationSends`` the same way
+    /// Starts the send for the prepared save-entry events, tracked by `IntegrationSends` the same way
     /// ``startPush(userID:feedID:entryHashes:)`` is. An empty list does nothing; the start itself does not
     /// wait for the send, which is what the callers rely on, so the caller answers before the send
     /// finishes, as the reference's `go` lets its handler do.

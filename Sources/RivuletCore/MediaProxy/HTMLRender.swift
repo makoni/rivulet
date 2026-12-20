@@ -28,7 +28,7 @@ enum HTMLRender {
     ]
 
     /// The elements whose leading newline is doubled.
-    private static let newlineElements: Set<String> = ["pre", "listing", "textarea"]
+    static let newlineElements: Set<String> = ["pre", "listing", "textarea"]
 
     /// The children of `node`, one after the other: goquery's `Html()`.
     static func innerHTML(of node: HTMLNode) -> String {

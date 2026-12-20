@@ -38,6 +38,8 @@ final class StubFeedServer: Sendable {
 
     /// A request the server received.
     struct Received {
+        /// The stub delays its response only after receiving the request.
+        let arrivedAt = ContinuousClock.now
         /// Request target as it arrived, which for these tests is the path the behavior table is
         /// keyed by.
         let target: String

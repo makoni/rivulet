@@ -7,9 +7,10 @@ import Foundation
 ///
 /// The table is `predefinedRules` from `internal/reader/scraper/rules.go`, entry for entry, with the
 /// selector strings as the reference writes them. `Scraper` applies what this answers; a domain the
-/// table does not hold answers an empty rule set, which is where the reference runs readability — the
-/// half of the scraper this port does not have, so an empty answer here means the caller keeps the
-/// content the feed carried. See `docs/parity.md`.
+/// table does not hold answers an empty rule set, which is where `Scraper` runs readability, and
+/// readability answers at least `<div></div>` — an empty answer comes from rules that select nothing
+/// or from a page the parser refuses, and then the caller keeps the content the feed carried. See `docs/parity.md` for
+/// the minification the reference applies to the extracted content, which this port does not.
 public enum ScraperRules {
     /// The reference table, verbatim.
     static let predefinedRules: [String: String] = [
