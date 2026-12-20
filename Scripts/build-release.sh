@@ -19,7 +19,6 @@ set -euo pipefail
 SDK="${RIVULET_SWIFT_SDK:-swift-6.4.4-RELEASE_static-linux-0.1.0}"
 TRIPLE="${RIVULET_STATIC_TRIPLE:-x86_64-swift-linux-musl}"
 OUT="${RIVULET_BUILD_DIR:-.build/static}"
-SDKS_PATH="${RIVULET_SWIFT_SDKS_PATH:-$HOME/.config/swiftpm/swift-sdks}"
 SKIP_BUILD="${RIVULET_SKIP_BUILD:-0}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -31,19 +30,9 @@ if ! command -v swift >/dev/null 2>&1; then
     fail "the run needs the Swift toolchain on PATH"
 fi
 
-# Check: the SDK is installed.
-if ! swift sdk list | grep -qx "$SDK"; then
-    fail "the run names an SDK that is not installed (${SDK})"
-fi
-
-# Check: the triple is one the installed bundle declares for its static target (the SDK names it
-# `x86_64-swift-linux-musl`, not `x86_64-unknown-linux-musl`).
-sdk_json="$SDKS_PATH/$SDK.artifactbundle/$SDK/swift-linux-musl/swift-sdk.json"
-if [ ! -f "$sdk_json" ]; then
-    fail "the installed bundle names no swift-sdk.json for ${SDK}"
-fi
-if ! grep -q "\"$TRIPLE\"" "$sdk_json"; then
-    fail "the SDK declares no static target for the triple the run names (${TRIPLE})"
+# Let SwiftPM locate the SDK and validate the target using the same environment as the build.
+if ! swift sdk configure --show-configuration "$SDK" "$TRIPLE" >/dev/null; then
+    fail "SwiftPM could not resolve ${SDK} for ${TRIPLE}"
 fi
 
 if [ "$SKIP_BUILD" != "1" ]; then
