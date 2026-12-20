@@ -16,9 +16,8 @@ import Vapor
 /// a plaintext longer than 72 bytes as an error when it creates a hash, while its comparison reads
 /// at most the first 72 key bytes, so a longer plaintext that shares those bytes answers as a
 /// match. Vapor's C implementation truncates the plaintext the same way, so `verify` needs no
-/// guard: it answers as the reference does. This is a one-shot path — one hash per command run, or
-/// one comparison per authenticated request — so it runs on the caller's task rather than as a
-/// loop.
+/// guard: it answers as the reference does. HTTP handlers schedule this synchronous work on
+/// Vapor's thread pool through `RequestPasswordVerifier`.
 public struct BcryptHasher: Sendable {
     /// `bcrypt.DefaultCost`, the cost the reference writes.
     public static let referenceCost = 10

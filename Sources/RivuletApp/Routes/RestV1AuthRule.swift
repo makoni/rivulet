@@ -23,15 +23,14 @@ enum RestV1AuthRule: String, CaseIterable, Sendable {
     /// The key read answered nothing for the value the token half read.
     case noApiKeyRow
 
-    /// A read that fails, which the middleware answers with the JSON 500 shape. No input this suite
-    /// can build triggers it, so the pins name it as not falsifiable.
+    /// The API key lookup failed. Miniflux and Rivulet both return HTTP 500.
     case apiKeyReadFailed
 
-    /// The same answer for the account read.
+    /// Rivulet reads the account and password hash together. A failed lookup returns HTTP 500.
+    /// Miniflux returns 401 on a failed password read and 500 on a failed account read.
     case userReadFailed
 
-    /// Which answer the reference's builder writes for this rule: the guard rules answer the 401
-    /// shape, and the two rules a failing read reports answer the 500 shape.
+    /// Storage failures return HTTP 500. Invalid credentials return HTTP 401.
     var answersServerError: Bool {
         switch self {
         case .apiKeyReadFailed, .userReadFailed: return true
