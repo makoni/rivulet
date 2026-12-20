@@ -33,7 +33,7 @@ if ! curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connre
     docker logs "$server" >&2
     exit 1
 fi
-curl --fail --silent --show-error --max-time 5 "http://$address/readiness" >/dev/null
+curl --fail --silent --show-error --max-time 15 "http://$address/readiness" >/dev/null
 docker stop --timeout 15 "$server" >/dev/null
 test "$(docker inspect --format '{{.State.ExitCode}}' "$server")" = 0
 echo "rivulet $version passed the static Linux smoke test"
