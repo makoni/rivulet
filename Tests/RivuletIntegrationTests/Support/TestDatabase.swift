@@ -47,7 +47,7 @@ final class TestDatabase {
         } else {
             app.databases.use(.sqlite(.file(path)), as: .sqlite)
         }
-        app.migrations.add(SchemaV1())
+        app.migrations.add(SchemaMigrations.all)
 
         return TestDatabase(directory: directory, path: path, app: app)
     }

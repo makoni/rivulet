@@ -49,6 +49,27 @@ import Testing
         TestLogging.bootstrapOnce()
     }
 
+    private struct UnavailableVerifier: DatabaseVerifier {
+        struct Unavailable: Error {}
+
+        func problems(at path: String) async throws -> [String] {
+            throw Unavailable()
+        }
+    }
+
+    @Test func thrownVerifierErrorFailsCleanlyAndKeepsTheSnapshot() async throws {
+        try await withMigratedStorage { database, storage in
+            let destination = database.directory.appendingPathComponent("snapshot.db").path
+            let original = try await content(of: storage)
+            let result = try await runCommand(databasePath: database.path,
+                arguments: ["backup", "--verify", destination], verifier: UnavailableVerifier())
+            #expect(result.failed)
+            #expect(!result.output.contains("Backup verified"))
+            let snapshot = try await content(at: destination, on: database, as: "snapshot")
+            #expect(snapshot == original)
+        }
+    }
+
     // MARK: - Pins
 
     @Test func theVerifyFlagCallsTheCheckNothingForTheRunThatWasNotGivenIt() async throws {

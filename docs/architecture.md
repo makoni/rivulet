@@ -91,8 +91,15 @@ pagination and optional FTS5 search) through `EntryRepository`, which also owns 
 category-scoped mark-as-read. Unread counts are derived from `status` through the same filters;
 there is no counter table.
 
-Until the first release the schema is edited in place (`SchemaV1`); versioned migrations start
-with the first release.
+`SchemaMigrations.all` lists migrations in order. The names in Fluent's `_fluent_migrations`
+must match the start of that list. Batch numbers start at one and advance once per upgrade.
+Early CLI builds recorded several layouts as `SchemaV1`. `SchemaV2` adds only missing tables
+and settings from that period, preserving existing values. New databases start with the
+final V1 layout and record both names in one batch.
+
+`SQLiteStorage.migrate()` checks a current database without taking the write lock. When work
+is pending it takes `BEGIN IMMEDIATE`, checks again in case another process upgraded first,
+and runs Fluent's migrator on that connection. The schema and log commit or roll back together.
 
 ## CLI
 
@@ -105,8 +112,8 @@ non-zero exit status — everything else lives in `RivuletApp`.
   working) and waits for the shutdown signal, like `Application.execute()` does. Unsupported
   arguments are rejected before the database is touched, and a damaged database is refused
   instead of served. The default server address comes from `LISTEN_ADDR`.
-- `migrate` — creates or updates the SQLite schema; it always migrates (`RUN_MIGRATIONS` only
-  gates what `serve` does on start).
+- `migrate` — applies pending SQLite migrations even when `RUN_MIGRATIONS=false`. The flag
+  controls automatic migration before other database commands.
 - `version` — prints the version.
 - `refresh` — one pass over the due batch, then exit: the batch is read with the values the
   configuration gives the builder, each job runs once through the worker's path, a job that fails is

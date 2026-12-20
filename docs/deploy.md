@@ -94,7 +94,6 @@ curl -fsS http://127.0.0.1:8080/healthcheck
 ## Backups
 
 ```sh
-rivulet backup /var/backups/rivulet.db
 rivulet backup --verify /var/backups/rivulet.db
 rivulet vacuum
 ```
@@ -108,8 +107,9 @@ file unless `--force` is given. `--verify` opens the copy and runs an integrity 
 
 There is no restore command; restoring is a file swap.
 
-1. Stop `serve`.
-2. Copy the backup to the path `DATABASE_URL` names.
+1. Stop all processes using the database.
+2. Follow the [restore procedure](backup-restore.md#restoring) to move the database and its
+   WAL and shared-memory files aside together, then put the backup in place.
 3. Run `rivulet migrate` (it does nothing when the schema is current).
 4. Check the counts with `rivulet status --json` against what you expect.
 
@@ -127,8 +127,17 @@ next check is now in the past are fetched at the next pass. Keep the clock synch
 
 ## Upgrade
 
-Replace the binary, then run `rivulet migrate`. Until the first release the schema is still edited
-in place, so take a backup before upgrading and treat the database and the binary as one unit.
+1. Stop the service and take a verified backup with the old binary. Use a fresh path, for example
+   `RUN_MIGRATIONS=false rivulet backup --verify /var/backups/before-upgrade.db`.
+2. Replace the binary and run `rivulet migrate` against the same `DATABASE_URL`. It prints the
+   versions applied or reports that the schema is current. If a migration fails, the batch rolls
+   back. Fix the reported problem and run the command again.
+3. Check `rivulet status --json` and restart the service.
+
+By default, database commands including `serve` and `backup` apply pending migrations automatically.
+`RUN_MIGRATIONS=false` skips this step. Explicit `rivulet migrate` always checks the schema.
+If the migration history is incompatible, check the database path and binary version. To downgrade,
+restore the pre-upgrade backup with the matching binary. Changes made after the backup will be lost.
 
 ## Optional: continuous replication
 

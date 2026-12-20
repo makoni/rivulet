@@ -7,26 +7,35 @@
 
     ```sh
     rivulet migrate
-    rivulet backup /var/backups/rivulet.db
     rivulet backup --verify /var/backups/rivulet.db
-    rivulet backup --force /var/backups/rivulet.db
     rivulet vacuum
     rivulet serve
     ```
 
     `backup` writes a consistent snapshot with SQLite's `VACUUM INTO`. It first checks there is
     room for about twice the database plus its write-ahead log, and refuses to overwrite an existing
-    file unless `--force` is given. `--verify` opens the copy and runs an integrity check on it.
+    file unless you run `rivulet backup --force` with that path. Choose a destination separate
+    from the database and its journal files. Use a fresh path to keep your previous backup if
+    the write fails. `--verify` opens the copy and runs an integrity check on it.
     `vacuum` rebuilds the live database to release free pages.
 
-    There is no restore command; restoring is a file swap. Stop `serve`, copy the backup to the
-    `DATABASE_URL` path, run `rivulet migrate`, and check the counts with `rivulet status --json`.
+    To restore, stop all processes using the database. Move the existing database and its
+    `-wal` and `-shm` files together to a safe location. Copy the backup to the `DATABASE_URL`
+    path, run `rivulet migrate`, then check the counts with `rivulet status --json`.
 
     SQLite runs in WAL mode with `synchronous=NORMAL`: a power loss can lose the refresh round that
     was running, but not earlier ones. The log is checkpointed when `serve` stops.
 
     Schedules are stored as Unix seconds, so a large clock step moves every feed's next check; keep
-    the clock synchronised gradually. To upgrade, replace the binary and run `rivulet migrate`; until
-    the first release the schema can still change in place, so take a backup first.
+    the clock synchronised gradually.
+
+    To upgrade, stop the service and take a verified backup with the old binary. Replace the binary,
+    run `rivulet migrate`, check `rivulet status --json`, then restart. If a migration fails, the
+    whole batch rolls back. You can retry after fixing the problem. To return to the older binary,
+    restore its backup.
+
+    Database commands apply pending migrations automatically unless you set `RUN_MIGRATIONS=false`.
+    You can always run `rivulet migrate` explicitly. It lists the versions applied or reports that
+    the database is up to date.
   }
 }

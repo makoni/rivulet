@@ -12,13 +12,12 @@ exposes the same helper as `rivulet backup <destination>`, which is the path as 
 it: a relative value is the process's working directory, the port does not create a missing parent
 directory, and a destination that already holds something is refused rather than overwritten.
 
-`--force` is the flag that lets the run replace what the destination holds. Without it the
-destination is left as it was; with it the run removes what is there and writes the snapshot at the
-run in its place. The flag does not change the room check, and a run that cannot hold the copy
-removes nothing, so the destination of a refused run is still there to read. The flag is the port's
-own: the reference has no backup command to have a flag for. What the run replaces is the file the
-path names, read as the filesystem reads it; a path that is a directory is reported rather than
-deleted.
+The destination must be separate from the live database and its SQLite journal and shared-memory
+files, including other names for those files. `--force` allows replacement of a regular file.
+The space check and any automatic migration
+run first, so a failed upgrade leaves the previous backup intact. Once those steps succeed, the
+command removes the old destination before writing the new snapshot. Use a fresh path to keep
+the previous copy if the write itself fails. A directory at the destination is never removed.
 
 Rules SQLite enforces for the destination:
 
@@ -53,25 +52,22 @@ rivulet backup "/var/backups/rivulet-$(date +%F).db"
 rivulet backup --force "/var/backups/rivulet-$(date +%F).db"
 ```
 
-A backup is a plain SQLite file. Verify it by opening it and running `PRAGMA quick_check`
-(`SQLiteStorage.quickCheck()` does that and maps problems to
-`StorageError.databaseCorrupt(details:)`), or by restoring it on a scratch copy. The `--verify`
-flag does the same check inside the run: it opens the file the run wrote at the path it was given,
-reports what the check observed as the failure, and leaves the copy as it was written — the run
-below restores another backup rather than repairing a file, so a run that reports a failing check
-removes nothing.
+A backup is a plain SQLite file. Verify it with `PRAGMA quick_check` or restore it to a
+scratch directory. With `--verify`, Rivulet closes the source, then checks the snapshot
+on a separate connection. If the check cannot run or finds damage, the command reports
+failure and leaves the snapshot in place. Use a known-good backup for recovery.
 
 ## Restoring
 
-1. Stop the service (`systemctl stop rivulet`) so no process holds the database or its WAL.
-2. Keep the current file: rename `rivulet.db` to `rivulet.db.broken`; do not delete it until the
-   restore is verified.
-3. Copy the backup over `DATABASE_URL` and **remove the stale `rivulet.db-wal` and
-   `rivulet.db-shm` files** next to it. A `-wal` file belonging to another database would be
-   replayed into the restored one and corrupt it.
+1. Stop the service (`systemctl stop rivulet`) and any commands using the database.
+2. Move the database and any matching `-wal` and `-shm` files to a separate directory together.
+   Keep them until the restore is verified. A stale WAL can damage a restored database.
+3. Copy the backup to the path named by `DATABASE_URL`.
 4. Check ownership and permissions: the service user must be able to write the file and its
    directory.
-5. Start the service. Startup runs `PRAGMA quick_check` and refuses to serve a database that
+5. When restoring an older backup, run `rivulet migrate` with the target binary. This step
+   also works when automatic migrations are disabled.
+6. Start the service. Startup runs `PRAGMA quick_check` and refuses to serve a database that
    fails the check, cannot be read at all, or cannot be checked at all — a lock held by another
    connection or a full disk reports through the same error. The reported details show what
    SQLite saw, so page damage and an unreadable file are told apart. Restore another backup

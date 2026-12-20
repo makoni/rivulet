@@ -1,13 +1,10 @@
 import ConsoleKit
-import Fluent
 import RivuletCore
-import Vapor
 
 extension RivuletCLI {
     /// `rivulet migrate` — creates or updates the database schema.
     ///
-    /// Always migrates, even when `RUN_MIGRATIONS=false`: that flag only controls whether
-    /// `serve` migrates on start, while this command is an explicit request.
+    /// Always migrates, even when `RUN_MIGRATIONS=false`: that flag only controls automatic upgrades.
     struct Migrate: AsyncCommand {
         struct Signature: CommandSignature {
             init() {}
@@ -24,7 +21,7 @@ extension RivuletCLI {
             let rivulet = try await ApplicationFactory.make(config: config)
             do {
                 try await rivulet.storage.prepare()
-                try await Self.runMigrations(on: rivulet.application, console: context.console)
+                try await Self.runMigrations(on: rivulet.storage, console: context.console)
             } catch {
                 try? await rivulet.shutdown()
                 throw error
@@ -32,16 +29,14 @@ extension RivuletCLI {
             try await rivulet.shutdown()
         }
 
-        private static func runMigrations(on application: Application, console: any Console) async throws {
-            try await application.migrator.setupIfNeeded().get()
-            let pending = try await application.migrator.previewPrepareBatch().get()
-            guard !pending.isEmpty else {
+        private static func runMigrations(on storage: SQLiteStorage, console: any Console) async throws {
+            let applied = try await storage.migrate()
+            guard !applied.isEmpty else {
                 console.print("The database schema is up to date.")
                 return
             }
-            try await application.migrator.prepareBatch().get()
-            let names = pending.map { $0.0.name }.joined(separator: ", ")
-            console.print("Applied \(pending.count) migration(s): \(names).")
+            let names = applied.joined(separator: ", ")
+            console.print("Applied \(applied.count) migration(s): \(names).")
         }
     }
 }

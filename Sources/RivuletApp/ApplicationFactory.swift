@@ -5,6 +5,22 @@ import Vapor
 
 /// Builds the Vapor application around a ``Config``.
 public enum ApplicationFactory {
+    /// Opens the database for a one-shot command. A failed migration must also shut down
+    /// Vapor, since the caller only takes ownership once preparation succeeds.
+    static func makePrepared(config: Config) async throws -> RivuletApplication {
+        let rivulet = try await make(config: config)
+        do {
+            try await rivulet.storage.prepare()
+            if config.runMigrations {
+                try await rivulet.storage.migrate()
+            }
+            return rivulet
+        } catch {
+            try? await rivulet.shutdown()
+            throw error
+        }
+    }
+
     /// Builds an application: the server address from `LISTEN_ADDR`, the SQLite database, the schema
     /// migrations and the HTTP routes.
     ///
@@ -30,7 +46,7 @@ public enum ApplicationFactory {
         application.http.server.configuration.port = config.listenAddress.port
 
         application.databases.use(.sqlite(.file(config.databasePath)), as: .sqlite)
-        application.migrations.add(SchemaV1())
+        application.migrations.add(SchemaMigrations.all)
 
         let storage = SQLiteStorage(database: application.db(.sqlite), path: config.databasePath)
         // The readiness probes run the storage's own ping, as the reference's probe runs `store.Ping()`.

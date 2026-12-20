@@ -30,11 +30,7 @@ extension RivuletCLI {
             let config = try Config.load(environment: environment)
             LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
 
-            let rivulet = try await ApplicationFactory.make(config: config)
-            try await rivulet.storage.prepare()
-            if config.runMigrations {
-                try await rivulet.application.autoMigrate()
-            }
+            let rivulet = try await ApplicationFactory.makePrepared(config: config)
 
             // A pass that fails leaves through the gate, so the app the command opened is shut down
             // before the error does.

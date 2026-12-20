@@ -81,12 +81,12 @@ import RivuletCore
     @Test func migrateCreatesTheSchema() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
-        // `RUN_MIGRATIONS` only gates what `serve` does: `migrate` always migrates.
+        // `RUN_MIGRATIONS` only gates automatic upgrades: `migrate` always migrates.
         let environment = ["DATABASE_URL": directory.path("rivulet.db"), "RUN_MIGRATIONS": "false"]
 
         let first = TestConsole()
         try await RivuletCLI.run(console: first, environment: environment, arguments: ["rivulet", "migrate"])
-        #expect(first.output.contains("Applied 1 migration(s): SchemaV1."), "\(first.output)")
+        #expect(first.output.contains("Applied 2 migration(s): SchemaV1, SchemaV2."), "\(first.output)")
 
         // A second run is a no-op and says so.
         let second = TestConsole()
@@ -105,7 +105,7 @@ import RivuletCore
 
             let countRow = try await sql.raw("SELECT COUNT(*) AS count FROM _fluent_migrations").first()
             let count = try countRow?.decode(column: "count", as: Int.self)
-            #expect(count == 1)
+            #expect(count == 2)
         } catch {
             try? await rivulet.shutdown()
             throw error

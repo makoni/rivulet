@@ -32,22 +32,7 @@ public struct SchemaV1: AsyncMigration {
 
     // MARK: - Statements
 
-    static let statements: [String] = [
-        """
-        CREATE TABLE users (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            username TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL,
-            is_admin INTEGER NOT NULL DEFAULT 0,
-            google_reader_username TEXT,
-            google_reader_password_hash TEXT,
-            fever_username TEXT,
-            fever_token TEXT UNIQUE,
-            created_at INTEGER NOT NULL,
-            updated_at INTEGER NOT NULL
-        )
-        """,
-        """
+    static let createIntegrations = """
         CREATE TABLE integrations (
             user_id INTEGER PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
             webhook_enabled INTEGER NOT NULL DEFAULT 0,
@@ -77,8 +62,9 @@ public struct SchemaV1: AsyncMigration {
             telegram_bot_disable_notification INTEGER NOT NULL DEFAULT 0,
             telegram_bot_disable_buttons INTEGER NOT NULL DEFAULT 0
         )
-        """,
         """
+
+    static let createAPIKeys = """
         CREATE TABLE api_keys (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
@@ -88,7 +74,25 @@ public struct SchemaV1: AsyncMigration {
             created_at INTEGER NOT NULL,
             UNIQUE (user_id, description)
         )
+        """
+
+    static let statements: [String] = [
+        """
+        CREATE TABLE users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            username TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            is_admin INTEGER NOT NULL DEFAULT 0,
+            google_reader_username TEXT,
+            google_reader_password_hash TEXT,
+            fever_username TEXT,
+            fever_token TEXT UNIQUE,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL
+        )
         """,
+        createIntegrations,
+        createAPIKeys,
         """
         CREATE TABLE categories (
             id INTEGER PRIMARY KEY AUTOINCREMENT,

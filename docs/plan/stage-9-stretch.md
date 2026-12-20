@@ -107,9 +107,10 @@ Each item is one issue. The order below is the suggested order of work.
   `ReadabilityRenderTests`), the 512-element limit that refuses a page nested past it, and the rules'
   selection written as goquery writes it (`RefreshScraperTests`). `docs/parity.md` records the parser
   differences left and the tie between two top candidates.
+- Issue 111 — versioned SQLite migrations. The first upgrade fills in missing tables and settings
+  on early databases. `VersionedMigrationTests` covers data preservation, rollback and retry.
 
 ## Release
 
-1. Issue 111 — versioned migrations, starting with the first release.
-2. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
-3. Issue 130 — the release checklist: the manual client, build and deployment checks.
+1. Issue 112 — the 0.1.0 release: tag, static binary as a release asset, `CHANGELOG.md`.
+2. Issue 130 — the release checklist: the manual client, build and deployment checks.
