@@ -71,7 +71,7 @@ import Testing
             server.setBehavior("/feed", .init(body: Data(fresh.utf8)))
             let first = try await pipeline.run(userID: userID, feedID: feedID)
             try #require(first.newEntryHashes.count == 1)
-            try #require(await server.waitForArrival(for: "/hook"))
+            try #require(await receivedBodies(from: server, path: "/hook", expecting: 1).count == 1)
             gate.continuation.finish()
             let outcomes = try await batch
             try #require(outcomes.count == 1)
@@ -161,6 +161,7 @@ import Testing
                 #expect(try await FeedRepository(connection).fetch(id: feedID)?.refreshRevision == 0)
                 try await sql.raw("DROP TRIGGER reject_stamp").run()
             }
+            #expect(await arrivalCount(from: server, path: "/hook") == 0)
             let retry = try await pipeline.run(userID: userID, feedID: feedID)
             #expect(retry.newEntryHashes.count == 2)
             let bodies = await receivedBodies(from: server, path: "/hook", expecting: 1)
@@ -171,7 +172,76 @@ import Testing
             let repeatRun = try await pipeline.run(userID: userID, feedID: feedID)
             #expect(repeatRun.newEntryHashes.isEmpty)
             #expect(repeatRun.updatedEntryHashes.count == 2)
-            #expect(server.received(for: "/hook").count == 1)
+            #expect(await arrivalCount(from: server, path: "/hook") == 1)
+        }
+    }
+
+    @Test(arguments: ["INSERT ON icons", "UPDATE OF icon_id ON feeds"])
+    func sqliteRollbackDuringIconWriteLeavesTheBatchDue(statement: String) async throws {
+        try await withFeed { server, storage, other, userID, feedID, pipeline in
+            let xml = rss([("First", "https://example.test/a"), ("Second", "https://example.test/b")])
+            server.setBehavior("/feed", .init(headers: ["ETag": "\"new\""], body: Data(xml.utf8)))
+            server.setBehavior("/favicon.ico", .init(headers: ["Content-Type": "image/png"],
+                body: Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])))
+            try await storage.withConnection {
+                try await sqlDatabase($0).raw("""
+                    CREATE TRIGGER reject_icon BEFORE \(unsafeRaw: statement)
+                    BEGIN SELECT RAISE(ROLLBACK, 'icon failure'); END
+                    """).run()
+            }
+            do {
+                _ = try await pipeline.run(userID: userID, feedID: feedID)
+                Issue.record("The icon write should have aborted the transaction")
+            } catch {
+                #expect(String(describing: error).contains("icon failure"))
+            }
+            try await other.withConnection { connection in
+                let sql = try sqlDatabase(connection)
+                #expect(try await sql.raw("SELECT id FROM entries").all().isEmpty)
+                #expect(try await sql.raw("SELECT id FROM icons").all().isEmpty)
+                let feed = try await FeedRepository(connection).fetch(id: feedID)
+                #expect(feed?.refreshRevision == 0)
+                #expect(feed?.nextCheckAt == 1)
+                #expect(feed?.etag == "")
+                try await sql.raw("DROP TRIGGER reject_icon").run()
+            }
+            #expect(await arrivalCount(from: server, path: "/hook") == 0)
+            let retry = try await pipeline.run(userID: userID, feedID: feedID)
+            #expect(retry.newEntryHashes.count == 2)
+            let updated = try await other.withConnection { try await FeedRepository($0).fetch(id: feedID) }
+            #expect(updated?.iconID != nil)
+            #expect(updated?.etag == "\"new\"")
+            #expect(updated?.refreshRevision == 1)
+        }
+    }
+
+    @Test func cleanupDuringARefreshPreventsReinsertion() async throws {
+        try await withFeed { server, _, other, userID, feedID, pipeline in
+            let xml = Data(rss([("Story", "https://example.test/old")]).utf8)
+            server.setBehavior("/feed", .init(body: xml))
+            let first = try await pipeline.run(userID: userID, feedID: feedID)
+            try #require(first.newEntryHashes.count == 1)
+            try #require(await receivedBodies(from: server, path: "/hook", expecting: 1).count == 1)
+            try await other.withConnection {
+                try await sqlDatabase($0).raw("UPDATE entries SET created_at = 1, status = 'read'").run()
+            }
+            let gate = AsyncStream<Void>.makeStream()
+            server.setBehavior("/feed", .init(status: 302, headers: ["Location": "/held"]))
+            server.setBehavior("/held", .init(body: xml, bodyGate: gate.stream))
+            async let refresh = pipeline.run(userID: userID, feedID: feedID)
+            defer { gate.continuation.finish() }
+            try #require(await server.waitForArrival(for: "/held"))
+            let counts = try await Retention().run(on: other, now: clock.now())
+            #expect(counts.read == 1)
+            gate.continuation.finish()
+            let outcome = try await refresh
+            #expect(outcome.newEntryHashes.isEmpty)
+            #expect(outcome.updatedEntryHashes.isEmpty)
+            try await other.withConnection { connection async throws in
+                #expect(try await tombstoneCount(connection) == 1)
+                #expect(try await sqlDatabase(connection).raw("SELECT id FROM entries").all().isEmpty)
+            }
+            #expect(await arrivalCount(from: server, path: "/hook") == 1)
         }
     }
 

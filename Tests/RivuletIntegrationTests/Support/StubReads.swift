@@ -13,7 +13,7 @@ func receivedBodies(from server: StubFeedServer, path: String, expecting: Int,
     let deadline = ContinuousClock.now + window
     while ContinuousClock.now < deadline {
         let bodies = server.received(for: path).map(\.body)
-        if bodies.count == expecting && bodies.contains(where: { !$0.isEmpty }) {
+        if bodies.count == expecting && bodies.allSatisfy({ !$0.isEmpty }) {
             return bodies.map { String(decoding: $0, as: UTF8.self) }
         }
         try? await Task.sleep(for: .milliseconds(20))

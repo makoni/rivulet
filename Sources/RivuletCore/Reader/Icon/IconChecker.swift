@@ -11,11 +11,11 @@ enum IconChecker {
         return try? await finder.find()
     }
 
-    static func store(_ candidate: IconCandidate, feedID: Int, icons: IconRepository) async {
-        guard let icon = try? await icons.insert(hash: candidate.hash,
-            mimeType: candidate.mimeType, content: candidate.content),
-            let iconID = icon.id else { return }
-
-        try? await icons.link(feedID: feedID, iconID: iconID)
+    // A database failure can roll back the enclosing transaction. Propagate it before
+    // any subsequent statement can stamp the feed in autocommit mode.
+    static func store(_ candidate: IconCandidate, feedID: Int, icons: IconRepository) async throws {
+        let icon = try await icons.insert(hash: candidate.hash, mimeType: candidate.mimeType,
+            content: candidate.content)
+        try await icons.link(feedID: feedID, iconID: icon.requireID())
     }
 }

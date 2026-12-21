@@ -20,17 +20,8 @@ import Testing
 /// which a patch that writes anyway fails; and the request carries the feed's user agent, which
 /// a patch that hands the builder nothing fails.
 ///
-/// What they cannot fail on: the reference logs each failure and this port has no logging
-/// layer, so a swallowed failure reads only as "the call completes and nothing was written";
-/// the branch that reads the search answering nothing, because no patch can store a nil answer —
-/// a patch that makes the search answer for a rejected image changes the resize rule, which is a
-/// different pin; the dedupe, the content-type
-/// normalization, the single transaction and the join table are the storage suite's rules,
-/// which these pins read only as the values the checker passes on; the request headers are the
-/// fetch suite's rules, so the pin here names only that the checker hands the feed's value on,
-/// not the fallback to the default; the guard read cannot show that a read which fails answers the
-/// same as a read that finds nothing; and the cookie, timeout, proxy, TLS and HTTP2 half of the
-/// builder the reference's checker uses is documented as deferred in `docs/reference-notes.md`.
+/// A failed search is best effort. `ConcurrentRefreshTests` covers a database failure
+/// during storage or linking inside the refresh transaction.
 @Suite struct IconCheckerTests {
     @Test func theFoundIconIsStoredAndTheFeedPointsAtIt() async throws {
         let bytes = Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
@@ -199,7 +190,7 @@ import Testing
                         let hasIcon = try await icons.hasIcon(feedID: feedID)
                         if let candidate = await IconChecker.candidate(finder, hasIcon: hasIcon,
                             forceRefresh: forceRefresh) {
-                            await IconChecker.store(candidate, feedID: feedID, icons: icons)
+                            try await IconChecker.store(candidate, feedID: feedID, icons: icons)
                         }
                         try await body(connection, feedID, server)
                     }

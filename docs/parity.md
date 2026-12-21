@@ -818,8 +818,9 @@ recorded in `docs/reference-notes.md`.
 from the feed snapshot and checks the current mapping again before linking a non-forced
 candidate. Discovery runs outside the transaction. The icon and mapping are stored with
 the entry batch. Only the mapping is stored on the feed.
-- The reference logs each checker failure and continues. The port skips failed icon checks silently. The pins can read only that the call completes and
-nothing was written.
+- The reference logs each checker failure and continues. Rivulet skips a failed icon
+download. A database error storing or linking the icon aborts the batch because SQLite
+may already have rolled it back. This keeps the schedule and validators retryable.
 - The checker hands the builder the user agent as the value the feed row carries, which is the
 `WithUserAgent` precedence the port's builder already implements. The reference reads the value from
 the feed model and the port takes it as an argument, so the pin can fail only on the checker handing

@@ -203,7 +203,7 @@ public struct RefreshPipeline: Sendable {
                 updateExisting: ownsRevision && (forceRefresh || !feed.settings.crawler))
             if ownsRevision {
                 if let icon = update.icon, forceRefresh || current.iconID == nil {
-                    await IconChecker.store(icon, feedID: feed.feedID, icons: IconRepository(connection))
+                    try await IconChecker.store(icon, feedID: feed.feedID, icons: IconRepository(connection))
                 }
                 try await feeds.recordFetch(feedID: feed.feedID, etag: update.etag,
                     lastModified: update.lastModified, nextCheckAt: prepared.nextCheckAt,
