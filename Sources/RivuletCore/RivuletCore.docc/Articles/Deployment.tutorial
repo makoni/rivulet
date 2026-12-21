@@ -37,6 +37,7 @@
     rivulet serve
     ```
 
+    Set `DATABASE_URL` to a filesystem path. SQLite `file:` URIs are unsupported.
     `backup` writes a consistent snapshot with SQLite's `VACUUM INTO`. It first checks there is
     room for twice the combined size of the database and its write-ahead log. Choose a new
     file in a private directory, separate from the database and its journal files.

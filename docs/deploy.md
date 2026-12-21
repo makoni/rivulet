@@ -10,7 +10,8 @@ the file `DATABASE_URL` names.
 
 ## Configuration
 
-Only `DATABASE_URL` is required; everything else has a default. The README lists every variable.
+Only `DATABASE_URL` is required. Set it to a filesystem path such as
+`/var/lib/rivulet/rivulet.db`. SQLite `file:` URIs are unsupported. The README lists every variable.
 A variable Rivulet does not read is silently ignored, so check the spelling.
 
 ```sh

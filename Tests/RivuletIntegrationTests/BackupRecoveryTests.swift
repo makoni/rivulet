@@ -79,6 +79,20 @@ import Testing
         #expect(try Data(contentsOf: target) == Data("previous".utf8))
     }
 
+    @Test func databaseURICannotBypassLiveJournalProtection() async throws {
+        try await withMigratedStorage { database, storage in
+            let source = database.directory.appendingPathComponent("source.db")
+            try await storage.backup(to: source.path)
+            let original = try Data(contentsOf: source)
+            let journal = source.path + "-journal"
+            let outcome = try await runCommand(databasePath: "file:" + source.path,
+                arguments: ["backup", "--force", journal])
+            #expect(outcome.failed)
+            #expect(!FileManager.default.fileExists(atPath: journal))
+            #expect(try Data(contentsOf: source) == original)
+        }
+    }
+
     @Test func verificationRejectsMissingAndEmptyFiles() async throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
@@ -93,6 +107,9 @@ import Testing
     @Test(arguments: ["index", "foreign key"])
     func verificationDetectsLogicalDamageEvenWhenQuickCheckPasses(damage: String) async throws {
         try await withMigratedStorage { database, storage in
+            let previous = database.directory.appendingPathComponent("previous.db")
+            try await storage.backup(to: previous.path)
+            let original = try Data(contentsOf: previous)
             try await storage.withConnection { connection in
                 let feed = try await seedFeed(connection)
                 _ = try await seedEntry(connection, userID: feed.userID, feedID: feed.feedID,
@@ -112,6 +129,11 @@ import Testing
             #expect(outcome.failed)
             #expect(!outcome.output.contains("Backup verified"))
             #expect(FileManager.default.fileExists(atPath: target.path))
+
+            let forced = try await runCommand(databasePath: database.path,
+                arguments: ["backup", "--force", "--verify", previous.path], verifier: SystemDatabaseVerifier())
+            #expect(forced.failed)
+            #expect(try Data(contentsOf: previous) == original)
         }
     }
 }
