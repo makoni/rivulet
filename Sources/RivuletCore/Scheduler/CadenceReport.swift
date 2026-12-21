@@ -3,10 +3,8 @@
 
 /// What one iteration of the cadence loop produced, so the caller reports it.
 ///
-/// The reference writes the failure to `slog` and goes on to the next firing; `RivuletCore` has no
-/// logging layer, so the loop answers with a value and the wording a caller prints from it is the
-/// caller's own. The reference never reports the outcome of a batch at all, so the outcomes are the
-/// port's shape, the same value `tick()` answers with.
+/// The server logs failures and releases the report before the next interval.
+/// A caller driving a finite sequence can also collect the reports from ``CadenceLoop/run()``.
 public struct CadenceReport: Sendable {
     /// The outcomes the tick produced; empty when the batch answered nothing or when the read
     /// failed.

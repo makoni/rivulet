@@ -86,7 +86,8 @@ extension RivuletCLI {
             let signalSource = ServerSignalSource(rivulet.application)
             let wiring = ServeWiring(config: config, storage: rivulet.storage,
                 cadence: SystemCadence(signalSource: signalSource),
-                runner: pipeline, hook: ApplicationShutdownHook(rivulet: rivulet))
+                runner: pipeline, hook: ApplicationShutdownHook(rivulet: rivulet),
+                logger: rivulet.application.logger)
 
             try await serveCommand.run(using: &serverContext)
             try await wiring.run()

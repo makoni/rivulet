@@ -16,14 +16,9 @@
   code; the suite names them in its header.
 - The wiring runs the cadence loop to its end and the shutdown hook once after it, which is the
   reference's position for the teardown; this is what the process checks read as "no lost refresh
-  batch". The signal seam answers through the first path to reach the decision, and the handler is put
-  in place before the server command runs, so a signal arriving while the server starts answers the
-  wait instead of ending the child on the default disposition. `SIGHUP` is not ported.
-- One finding stays open, and `Sources/RivuletApp/ServerSignalSource.swift` names it: the handler
-  answers through a lock and a continuation, which is not async-signal-safe, so a signal delivered on a
-  thread that already holds the source's lock can block there. Nothing the pins read changes; if the
-  handler moves to a dispatch source, as the server command uses, the answer leaves the signal context
-  and the finding closes.
+  batch". Dispatch sources observe SIGINT and SIGTERM before the server starts. Their
+  callbacks run on a queue where it is safe to resume a waiting task. SIGHUP is not ported.
+- The server logs failures and releases each batch report before the next wait.
 
 ## Exit criteria
 

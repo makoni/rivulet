@@ -30,8 +30,7 @@ import Testing
 /// instant, so the pins name one row as the pick by stamping it earlier; the names the pins read
 /// the calls by, which the test writes; the real signal source the wiring uses in the binary, which
 /// no in-process test reaches, so the pins read the wiring through the seam and the process suite
-/// reads the signal path as the event the child exits on; what the wiring does with the reports the
-/// loop answers with, which has no layer here, the reference writing them to `slog`; and the other
+/// reads the signal path as the event the child exits on; and the other
 /// batch values the environment names — the error limit and the per-host limit — which reach the
 /// builder as `SchedulerBatchTests` pin, so what the wiring adds is only that the values come from
 /// the environment, read through the one value the pins can make fail.
@@ -167,6 +166,41 @@ import Testing
     }
 
     // MARK: - Setup
+
+    @Test func serveReleasesFailedJobsBeforeTheNextWait() async throws {
+        try await withMigratedStorage { _, storage in
+            let graph = try await seedGraph(storage, username: "alice")
+            _ = try await seedRow(storage, userID: graph.userID, categoryID: graph.categoryID,
+                url: "https://example.test/", nextCheckAt: 1)
+            let probe = FailureProbe()
+            let log = RecordingLogHandler()
+            let config = try Config.load(environment: ["DATABASE_URL": storage.path])
+            let wiring = ServeWiring(config: config, storage: storage, cadence: probe,
+                runner: probe, hook: RecordingHook(recorder: Recorder()), logger: log.logger())
+            try await wiring.run()
+            #expect(await probe.ran)
+            #expect(log.lines().map(\.message) == ["Scheduled refresh failed"])
+            #expect(log.lines().first?.metadata["error_type"] == "Failure")
+        }
+    }
+
+    private actor FailureProbe: Cadence, JobRunner {
+        final class Failure: Error {}
+        private weak var lastFailure: Failure?
+        private(set) var ran = false
+
+        func run(job: RefreshJob) async throws {
+            let error = Failure()
+            ran = true
+            lastFailure = error
+            throw error
+        }
+
+        func wait(for interval: Duration) async -> Bool {
+            #expect(lastFailure == nil, "serve must release the previous tick's report")
+            return !ran
+        }
+    }
 
     private enum Event: Equatable, Sendable {
         case wait(Int)

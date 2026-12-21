@@ -5,15 +5,14 @@ import Foundation
 
 /// The jobs the tick hands out, read through a queue instead of a Go channel.
 private actor JobQueue: Sendable {
-    private var pending: [RefreshJob]
+    private var pending: ArraySlice<RefreshJob>
 
     init(_ jobs: [RefreshJob]) {
-        pending = jobs
+        pending = jobs[...]
     }
 
     func next() -> RefreshJob? {
-        guard !pending.isEmpty else { return nil }
-        return pending.removeFirst()
+        pending.popFirst()
     }
 }
 

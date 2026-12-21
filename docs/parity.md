@@ -511,9 +511,8 @@ channel, here the worker keeps pulling from the queue. Each job runs exactly onc
 **What differs.**
 
 - The reference logs that a worker received a job and reports a status to the metrics collector
-(`internal/worker/worker.go`); it never reports the outcome of the run. RivuletCore has neither
-layer, so `tick()` answers with one outcome per job, and the pins compare the typed error case, not
-the wording.
+(`internal/worker/worker.go`). Rivulet returns one outcome per job and logs failed
+scheduled jobs with the feed ID and error type.
 - The reference pushes the batch to the channel and does not await it, so a slow batch can overlap
 the next tick there; here `tick()` runs the whole batch before it returns. The loop that makes the
 two shapes meet lands with `rivulet serve`.
@@ -562,10 +561,9 @@ after the first interval and each later read after a firing. The port's loop is 
 per interval, made against the instant the injected clock gives at that read — the reference's due
 rule compares against SQL `now()` at query time, the divergence the scheduler section above records
 — and the interval handed to the seam is the interval the loop was built with, which the wiring
-gives from `pollingFrequency`. A read that fails is reported and the loop goes on, which is the
-reference's `slog.Error` followed by the next firing; here the report carries the failure, because
-`RivuletCore` has no logging layer. The pins are `CadenceLoopTests`, which read the calls the loop
-makes through the seam.
+gives from `pollingFrequency`. The server logs batch read, job and cleanup failures
+before the next wait. `CadenceLoopTests` and `ServeWiringTests` exercise the loop and
+verify that the server releases errors between ticks.
 
 **What differs.**
 
@@ -612,20 +610,14 @@ environment names — the interval and the batch size the pins read are the ones
 rather than the defaults, pinned by `ServeWiringTests` through test seams that record each call
 without waiting.
 
-The shape of the decision matches the reference's `select`: it takes the case that is ready and does
-not wait for the other, so in the port the first path to reach the decision answers it and the
-answer ends the other one. The signal path answers from the signal as it stands at the instant it
-answers, which is the reference's channel read at the firing; the other path answers from the
-interval, which is the reference's ticker case. The decision is worded as whether the loop runs
-again because the reference's ticker goroutine has no stop rule at all, as the section above
-records. SIGHUP, which the reference feeds to a certificate reload, is not ported.
+Two child tasks race the timer and the shutdown signal. The losing task is cancelled
+and joined before the next wait. A cancelled wait cannot start another batch.
+Dispatch sources observe SIGINT and SIGTERM from before server startup. Vapor's stop
+event also ends the wait. SIGHUP certificate reload is outside the port.
 
-No in-process test reaches the real signal source: the process suite reads the signal path as the
-event the child exits on, and the exit code it reads is 0, which is the reference's clean-stop exit
-(`internal/cli/daemon.go` at commit `c4d54f87` returns and `main.go` exits 1 only on an error). The
-handler is put in place before the server command runs, so a signal arriving while the server starts
-answers the wait rather than ending the process on the default disposition — which is what
-`signal.Notify` does there, since the process stops on the channel rather than on the signal.
+A stop during a scheduled batch lets it finish, including a due cleanup, before the
+shutdown hook runs. `ServeProcessTests` holds a real feed response across SIGTERM
+and checks the entry, exit status and WAL after the process exits.
 
 ## CLI refresh pass (stage 4)
 
@@ -645,9 +637,8 @@ zero because for them zero is off, and `POLLING_FREQUENCY` is the reference's mi
 
 **What differs.**
 
-- The reference logs the batch, the pool start, each job and the duration through `slog`;
-`RivuletCore` has no logging layer, so those lines have nowhere to go here and the pass prints what
-it ran to the console, with the wording of that report being the port's own. The reference reports
+- The reference logs the batch, the pool start, each job and the duration through `slog`.
+The CLI prints individual failures and a summary. The reference reports
 the size of the whole batch, counting a job it could not refresh, so for a batch with a failure its
 number and this report's count of what ran without a failure differ.
 - A batch read that fails is logged and the function returns there, which leaves the process exit
