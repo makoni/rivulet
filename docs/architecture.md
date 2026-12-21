@@ -215,6 +215,10 @@ validated before the fallback (an empty value is an error, like upstream); boole
 
 - Swift 6 strict concurrency throughout; `async/await` end to end.
 - Vapor + SwiftNIO for the server; the same HTTP client stack for fetching feeds.
+- Each cached fetcher client uses one event loop from AsyncHTTPClient's shared group.
+  This keeps the upload delegate and a reused HTTP/1 channel on the same loop through
+  shutdown. Different clients can use different loops, and each pool can still open
+  concurrent connections within its usual limit.
 - SQLite access goes through a thin storage wrapper because the driver manages only
   `PRAGMA foreign_keys` per connection: the wrapper applies the required pragmas on every pooled
   connection checkout (`busy_timeout`, `synchronous=NORMAL`; `journal_mode=WAL` once per file)

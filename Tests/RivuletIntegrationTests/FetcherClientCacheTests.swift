@@ -167,6 +167,32 @@ import Testing
         }
     }
 
+    @Test func reusedPOSTConnectionCanShutDownAfterTheSecondResponse() async throws {
+        // A failed webhook followed by a successful ntfy POST to the same origin.
+        try await FetchTestSupport.withServer(behaviors: [
+            "/hook": .init(status: 500, body: Data("no".utf8)),
+            "/ntfy": .init(body: Data("ok".utf8)),
+        ]) { server in
+            try await FetchTestSupport.withFetcher(options: FetchTestSupport.options()) { fetcher in
+                let first = try await fetcher.fetch(FetchRequest(
+                    url: server.url("/hook"), headers: [:], method: .POST, body: Data("first".utf8)))
+                // With two loops the second upload can report an idle connection after
+                // shutdown has removed it. Check the invariant without timing the race.
+                let loopCounts = await fetcher.cachedClientLoopCounts
+                let second = try await fetcher.fetch(FetchRequest(
+                    url: server.url("/ntfy"), headers: [:], method: .POST, body: Data("second".utf8)))
+                try await fetcher.shutdown()
+
+                #expect(loopCounts == [1])
+                #expect(first.status == 500)
+                #expect(second.status == 200)
+                #expect(second.body == Data("ok".utf8))
+                let port = try #require(server.received(for: "/hook").first?.peerPort)
+                #expect(server.received(for: "/ntfy").map(\.peerPort) == [port])
+            }
+        }
+    }
+
     @Test func aSecondShutdownDoesNothingAndTheFetcherWorksAgain() async throws {
         // `shutdown()` takes the entries out of the cache before closing them, so the second call
         // finds nothing to close. Only the observable half is asserted here, and it is the failure
