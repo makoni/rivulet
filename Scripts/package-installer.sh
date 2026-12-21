@@ -22,17 +22,17 @@ install_release() {
         exit 1
     fi
     if [ "${1:-}" = --help ]; then
-        echo 'Usage: sh install.sh [--check] https://example.org[/prefix] [port]'
-        echo 'Run without arguments in a terminal to enter your public URL.'
+        echo 'Usage: sh install.sh [--check] [https://example.org[/prefix] [port]]'
+        echo 'Run without arguments to upgrade or enter a URL for a fresh installation.'
         return
     fi
-    if [ "$#" -eq 0 ]; then
+    if [ "$#" -eq 0 ] && [ ! -e /etc/systemd/system/rivulet.service ]; then
         printf 'Public HTTPS URL (for example https://example.org/rivulet): ' >&2
         IFS= read -r url < /dev/tty
         set -- "$url"
     fi
     case "${1:-}" in
-        --check) [ "$#" -eq 2 ] || [ "$#" -eq 3 ] || exit 2 ;;
+        --check) [ "$#" -le 3 ] || exit 2 ;;
         *) [ "$#" -le 2 ] || exit 2 ;;
     esac
     umask 077
@@ -41,18 +41,31 @@ install_release() {
     cd "$work"
     mkdir deploy
 HEADER
-    for file in install.sh rivulet-ctl rivulet.service nginx-rivulet.conf; do
+    for file in install.sh upgrade.sh rivulet-ctl rivulet.service nginx-rivulet.conf; do
         printf "    cat > 'deploy/%s' <<'RIVULET_FILE'\n" "$file"
         cat "$deploy/$file"
         echo RIVULET_FILE
     done
     printf '    asset=%s\n' "$asset"
-    printf "    echo '%s  %s' > \"\$asset.sha256\"\n" "${digest%% *}" "$asset"
+    printf '    digest=%s\n' "${digest%% *}"
     printf '    release=https://github.com/makoni/rivulet/releases/download/v%s\n' "$version"
     cat <<'FOOTER'
+    if [ "${1:-}" != --check ] && [ -f /etc/systemd/system/rivulet.service ] &&
+        [ -x /usr/local/bin/rivulet ] && [ -x /usr/local/sbin/rivulet-ctl ]; then
+        installed=$(sha256sum < /usr/local/bin/rivulet)
+        if [ "${installed%% *}" = "$digest" ]; then
+            if ! systemctl is-active --quiet rivulet.service; then
+                echo 'Rivulet is installed but inactive. Check systemctl status rivulet.service.' >&2
+                exit 1
+            fi
+            echo "Already installed: ${release##*/}"
+            return
+        fi
+    fi
+    echo "$digest  $asset" > "$asset.sha256"
     echo "Downloading $release/$asset" >&2
     curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 --output "$asset" "$release/$asset"
-    if [ "$1" = --check ]; then bash deploy/install.sh "$@"; return; fi
+    if [ "${1:-}" = --check ]; then bash deploy/install.sh "$@"; return; fi
     bash deploy/install.sh --check "$@"
     if [ "$(id -u)" = 0 ]; then
         bash deploy/install.sh "$@"

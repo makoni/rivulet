@@ -327,6 +327,12 @@ cannot be a pin: `LargeFeedTests` reads a single 250 ms bound on the corpus read
 measures 1–4 ms), and the memory budget is the corpus rows plus the body the fetcher can hold, the
 15 MiB cap the configuration reads by default. Measured numbers are in `docs/performance.md`.
 
+`InstallerUpgradeTests` exercises the shell upgrade transaction with temporary files, a
+simulated service and a test CLI. Before shipping installer changes, use disposable systemd
+VMs to check a real version change with a populated database, a repeat run, a downgrade
+refusal and failed migration and readiness paths. Verify the old version and account data
+after rollback. Keep test builds and VM configuration outside the repository.
+
 ## Build and manual checks
 
 These checks run outside `swift test`. The release workflow runs the static build and the

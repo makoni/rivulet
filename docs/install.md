@@ -18,7 +18,7 @@ use the [local files](#1-prepare-a-matching-set-of-files) below.
 curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
 ```
 
-Enter the public HTTPS URL in the terminal. The default local port is 8080. To pass both
+On first install, enter the public HTTPS URL in the terminal. The default local port is 8080. To pass both
 settings directly, use this form instead.
 
 ```sh
@@ -56,6 +56,7 @@ rivulet-linux-x86_64-musl
 rivulet-linux-x86_64-musl.sha256
 deploy/
     install.sh
+    upgrade.sh
     rivulet.service
     rivulet-ctl
     nginx-rivulet.conf
@@ -89,9 +90,9 @@ checks for corruption in transit. Obtain the installer and checksum from a trust
 
 ## 2. Check and install
 
-The installer uses Bash, coreutils, systemd, `useradd`, `runuser`, `ss` and `curl`.
+The installer uses Bash, coreutils, systemd, `useradd`, `runuser`, `ss`, `cmp`, `flock` and `curl`.
 On a minimal Debian or Ubuntu installation, install missing tools with
-`sudo apt-get install curl iproute2 passwd util-linux ca-certificates`.
+`sudo apt-get install curl iproute2 passwd util-linux diffutils ca-certificates`.
 
 ```sh
 deploy/install.sh --check https://example.org/rivulet 8080
@@ -100,7 +101,7 @@ curl -fsS --max-time 15 http://127.0.0.1:8080/readiness
 ```
 
 The first command checks the local package and prints the URL and listener without running
-the binary or changing the server. The second requires a fresh installation. It checks
+the binary or changing the server. On a fresh server the second command checks
 for existing files, accounts and listeners, verifies the staged binary, creates the service
 account and database, runs migrations and starts the service. It enables startup at boot
 after readiness returns `OK`. It leaves DNS, TLS, Nginx and the firewall alone.
@@ -184,7 +185,7 @@ choosing a URL. The browser landing page in this example only reports `OK`.
 
 ## Troubleshooting
 
-- **Port in use or existing installation.** The installer stops before replacing anything.
+- **Port in use or unrecognized installation.** The installer stops before replacing anything.
   Check `sudo ss -ltnp` and `sudo systemctl status rivulet.service`. Use the upgrade steps for an
   existing service.
 - **Startup failed.** Inspect `sudo journalctl -u rivulet.service -n 50`. A partial install
@@ -197,6 +198,43 @@ choosing a URL. The browser landing page in this example only reports `OK`.
   errors and the next scheduled check. `sudo rivulet-ctl refresh` fetches only feeds due now.
 
 ## Upgrade
+
+For a running service installed with this guide, repeat the installation command. Use a
+maintenance window. Stop any other CLI jobs or database writers before you begin.
+
+```sh
+curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
+```
+
+The installer recognizes the service without prompting for a URL. Reusing your original
+arguments also works. Existing settings take precedence, including the URL, port and media key.
+The installer leaves the service unit, CLI helper, accounts and Nginx configuration intact.
+
+- **Same release.** If the installed executable already matches the release checksum,
+  the script skips the binary download and restart. A different build reporting the same
+  version also leaves the service running.
+- **Newer release.** The installer checks the package and versions before stopping the
+  service. The old binary writes and verifies a snapshot under `/var/backups/rivulet/`.
+  The new binary migrates a private copy of the database. Once that succeeds, the installer
+  replaces the executable and database, starts the service and waits for local readiness.
+  Allow space for the backup, the database copy, migration work and both binaries.
+- **Failure.** A backup or migration error restarts the old service. If startup or readiness
+  fails after replacement, the installer restores the original executable and database
+  before restarting. It reports a failure even when recovery succeeds. Keep the snapshot
+  until you have verified your clients and saved a copy off the server.
+
+To check a downloaded release without installing it, run `sh install.sh --check`. With the
+[local package](#1-prepare-a-matching-set-of-files), run `sudo deploy/install.sh` from the
+new package directory to upgrade. Check the result with `sudo rivulet-ctl version` and
+`sudo rivulet-ctl status --json`.
+
+Automatic upgrades require the standard database path, a loopback listener,
+`RUN_MIGRATIONS=false`, and the original systemd unit and helper with no unit overrides.
+Older versions and unrecognized layouts require a manual procedure. If power is lost or
+automatic recovery fails, stop the service, preserve the staging directories and follow
+the [restore guide](backup-restore.md#restoring) with the matching binary and verified backup.
+
+### Manual upgrade
 
 Use a new directory for the next version. Check the package first. Run the commands one at a
 time and stop on any error. Keep the old binary, the verified snapshot and a private copy of

@@ -56,6 +56,30 @@ import Testing
         #expect(requests == ["requested https://github.com/makoni/rivulet/releases/download/v1.2.3/rivulet-linux-x86_64-musl"])
     }
 
+    @Test func verifiesAnUpgradePackageWithoutPromptingForNewSettings() throws {
+        let (status, output) = try run("cat install.sh | sh -s -- --check")
+        #expect(status == 0, "\(output)")
+        #expect(output.contains("Package verified"))
+        #expect(!output.contains("BASE_URL="))
+    }
+
+    @Test func identicalBinaryNeedsAnActiveServiceAndNoDownload() throws {
+        let (status, output) = try run(#"""
+            printf '#!/bin/sh\ntest -f "$WORK/active"\n' > systemctl
+            chmod +x systemctl rivulet-linux-x86_64-musl
+            touch unit
+            sed -e "s|/etc/systemd/system/rivulet.service|$WORK/unit|g" \
+                -e "s|/usr/local/bin/rivulet|$WORK/rivulet-linux-x86_64-musl|g" \
+                -e "s|/usr/local/sbin/rivulet-ctl|$WORK/systemctl|g" install.sh > local.sh
+            if sh local.sh; then exit 1; fi
+            touch active
+            sh local.sh
+            test ! -e request
+            """#)
+        #expect(status == 0, "\(output)")
+        #expect(output.contains("Already installed: v1.2.3"))
+    }
+
     @Test func downloadErrorsAndMismatchedBytesStopInstallation() throws {
         let (bad, message) = try run(check, download: "different")
         #expect(bad != 0)

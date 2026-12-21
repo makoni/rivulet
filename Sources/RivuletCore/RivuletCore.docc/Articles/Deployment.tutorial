@@ -24,8 +24,10 @@
 
     For this service, run maintenance commands through `sudo rivulet-ctl` to use the same
     account and configuration. Save a private copy of `/etc/rivulet/rivulet.env` alongside
-    your database backups. The installer disables automatic migrations. Run
-    `sudo rivulet-ctl migrate` explicitly when upgrading.
+    your database backups. Repeat the installation command to upgrade a running systemd service
+    during a maintenance window. It keeps your settings, verifies a backup and migrates a copy
+    of the database. If the new service fails its readiness check, the installer restores the
+    previous executable and database. The same version needs no restart.
 
     For a manual installation, set `DATABASE_URL` and use the binary directly.
 
@@ -53,7 +55,7 @@
     Schedules are stored as Unix seconds, so a large clock step moves every feed's next check; keep
     the clock synchronised gradually.
 
-    To upgrade, stop the service and take a verified backup with the old binary. Replace the binary,
+    To upgrade a manual installation, stop the service and take a verified backup with the old binary. Replace the binary,
     run `rivulet migrate`, check `rivulet status --json`, then restart. If a migration fails, the
     whole batch rolls back. You can retry after fixing the problem. To return to the older binary,
     restore its backup.
