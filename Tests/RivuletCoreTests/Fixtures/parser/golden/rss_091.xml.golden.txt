@@ -1,0 +1,13 @@
+# Miniflux v2.3.3 (c4d54f87), parser.ParseFeed with Go 1.26.0 and TZ=UTC.
+format = rss
+version = (empty)
+feed.title = Café & Recipes
+feed.feedURL = https://example.org/feeds/index
+feed.siteURL = https://example.org/kitchen/
+entries = 1
+entry.1.title = Rye bread
+entry.1.url = https://example.org/kitchen/bread.html
+entry.1.content = <p>Rye <em>bread</em></p>
+entry.1.author = (empty)
+entry.1.date = 1700000000 3600
+entry.1.hash = fa9f97ee389f77f5c2597fd5c42688e38739f9fe0f040f13d8d2890152c1e8c9

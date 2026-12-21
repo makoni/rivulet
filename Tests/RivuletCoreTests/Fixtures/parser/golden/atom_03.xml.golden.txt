@@ -1,0 +1,13 @@
+# Miniflux v2.3.3 (c4d54f87), parser.ParseFeed with Go 1.26.0 and TZ=UTC.
+format = atom
+version = 0.3
+feed.title = Journal
+feed.feedURL = https://example.org/news/atom
+feed.siteURL = https://example.org/news/
+entries = 1
+entry.1.title = Un été
+entry.1.url = https://example.org/news/posts/one
+entry.1.content = <p>Un <b>été</b></p>
+entry.1.author = Marie
+entry.1.date = 1700000000 19800
+entry.1.hash = 4d74df0f203776b1864c4062a800ca5b6e68a5bab75be6b32cf34c46140ca5eb

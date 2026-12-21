@@ -25,9 +25,8 @@
 
 ## Exit criteria
 
-- [x] Every format the spike names has its adapter. The corpus holds fixtures for RSS, Atom 1.0 and
-  RDF; JSON Feed, Atom 0.3 and RSS 0.91 and 0.92 have no fixture of their own, which the plan's risk
-  list names. The XML tolerance table and the typed parser errors are pinned by
+- [x] Fixtures cover RSS 0.91, 0.92 and 2.0, RDF, Atom 0.3 and 1.0, and JSON Feed.
+  The XML tolerance table and the typed parser errors are pinned by
   fixture corpora (`XMLToleranceTests`, `ParserErrorTests`).
 - [x] The sanitizer corpus is read end to end against the reference's own output.
 

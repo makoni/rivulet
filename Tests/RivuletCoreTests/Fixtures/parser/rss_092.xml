@@ -1,0 +1,12 @@
+<rss version="0.92">
+  <channel>
+    <title>Radio</title>
+    <link>https://example.org/audio/</link>
+    <item>
+      <title>Episode 1</title>
+      <description>Listen &amp; learn</description>
+      <enclosure url="https://example.org/media/show.mp3" length="1234" type="audio/mpeg"/>
+      <pubDate>Fri, 01 Jan 2021 00:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

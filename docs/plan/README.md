@@ -70,10 +70,8 @@ scheduler, API).
 
 ## Known risks
 
-- Feed parser fidelity: the adapters cover RSS 2.0 with 0.91 and 0.92 through the same root name, RDF,
-  Atom 1.0 and 0.3, and JSON Feed, but the corpus holds fixtures for RSS, Atom 1.0 and RDF only, so the
-  older formats are pinned by the adapter rules rather than by a fixture of their own. Deviations are
-  recorded in `docs/parity.md`.
+- Parser compatibility is checked against format fixtures. The limits on tree depth and
+  other differences are recorded in `docs/parity.md`.
 - FTS5 ranking differs from PostgreSQL `tsvector`; the tests are rank sanity tests, not exact-score
   tests.
 - Upstream Fever has no tests, so the reference code is the spec; the contract matrix is derived from
