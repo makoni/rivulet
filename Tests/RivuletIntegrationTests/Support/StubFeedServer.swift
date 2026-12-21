@@ -38,6 +38,8 @@ final class StubFeedServer: Sendable {
 
     /// A request the server received.
     struct Received {
+        /// The peer port distinguishes successive connections to the same stub.
+        let peerPort: Int?
         /// The stub delays its response only after receiving the request.
         let arrivedAt = ContinuousClock.now
         /// Request target as it arrived, which for these tests is the path the behavior table is
@@ -236,8 +238,10 @@ final class StubFeedServer: Sendable {
                 for (name, value) in request.headers {
                     headers[name] = value
                 }
+                let peerPort = context.channel.remoteAddress?.port
                 received.withLockedValue { $0[path, default: []].append(
-                    Received(target: path, method: String(describing: request.method), body: Data(), headers: headers)
+                    Received(peerPort: peerPort, target: path, method: String(describing: request.method),
+                        body: Data(), headers: headers)
                 ) }
                 arrivals.record(path)
             case .body(let buffer):

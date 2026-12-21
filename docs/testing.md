@@ -179,6 +179,16 @@ resolver to check that a direct hop performs only one lookup.
 The fetcher's client cache is pinned by `FetcherClientCacheTests`; its header states which cache
 effects are observable from outside and which are documented rather than tested.
 
+`reusedPOSTConnectionCanShutDownAfterTheSecondResponse` checks that two POSTs use one
+HTTP/1.1 connection and that the pool has one event loop. This makes the regression check
+independent of scheduling. To investigate #173 with AsyncHTTPClient 1.37.1, run the integration
+suite in a debugger that can pause one thread at a time. In the webhook failure followed by
+the ntfy POST, pause the second upload at `RequestBag.finishRequestBodyStream` so the peer
+can reply, then pause the delegate just after it completes the response promise. Let shutdown
+proceed before resuming it. With separate loops the late idle callback can hit
+`HTTP1Connections.releaseConnection` after the pool has removed the connection. Check the
+runner's exit and diagnostics even when the individual test reports success.
+
 App-level tests build the real Vapor app with a temp database and speak real HTTP over a socket: the
 `/healthz` tests start the server on an ephemeral port (never the configured one) and use Vapor's
 client. The same socket-level approach backs the client-API journey tests.
