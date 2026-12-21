@@ -120,9 +120,13 @@ public actor IntegrationHTTPClient {
         ))
     }
 
-    /// Closes the client's fetcher. Call it when no `send` is in flight, as ``Fetcher/shutdown()``
-    /// requires.
+    /// Cancels pending sends and closes the cached HTTP clients. Later sends may start again.
     public func shutdown() async throws {
         try await fetcher.shutdown()
+    }
+
+    /// Prevents new sends during application teardown.
+    package func close() async throws {
+        try await fetcher.close()
     }
 }

@@ -2,30 +2,8 @@ import Foundation
 import Testing
 @testable import RivuletCore
 
-/// The client cache. A client is never pruned while a request is using it — only `shutdown()`
-/// closes everything — because closing one cancels the request it is serving, which is the failure
-/// the first test pins. The second pins what `shutdown()` leaves observable: a second call has
-/// nothing to close, and the next fetch builds a client again. The third pins that cancelling the
-/// task a fetch runs in cancels its request, which a read that ignored the cancellation fails on
-/// because the stub holds the body for three seconds; it cannot show that the connection itself was
-/// closed rather than the future abandoned, only that the fetch ended and the cached client still
-/// serves the next request.
-///
-/// The two pins the security checklist adds read the trim: the cache staying at the cap after a
-/// checkout that goes over it, and the entry it closes being the one whose expiry comes first, each
-/// checked by patching the rule and reverting: the trim
-/// guard never firing, which answered the count as nine entries and left the first host in the
-/// cache, and the expiry read in the other direction, which closed the newest entry and flipped the
-/// second pin alone. Both read the cache through an internal accessor, because closing a client
-/// changes nothing a fetch can answer: the next request for that host builds a client again and
-/// gets the same response. What these pins cannot show: that the entry the accessor no longer lists
-/// was actually closed rather than dropped; the order between the expired sweep and the trim, which
-/// no input separates because every entry here is idle and not expired at the read; and a tie
-/// between entries expiring at the same instant, which the code resolves as the first one found and
-/// which no test can fix without a clock seam the plan does not have; the count is read against the
-/// cap value the code holds, so a patch of the cap itself cannot fail it; and on this input every
-/// entry is idle and created in order, so the earliest expiry is also the first created, which an
-/// LRU would answer the same way — the pin names the expiry order the code reads, not a use order.
+/// Socket behavior and eviction order for the fetcher's pool. The earliest expiry wins
+/// regardless of recent use. The order among entries with identical expiry is unspecified.
 @Suite struct FetcherClientCacheTests {
     /// Answers every name with the loopback address, so one stub can serve several host names.
     private struct LoopbackResolver: AddressResolver {

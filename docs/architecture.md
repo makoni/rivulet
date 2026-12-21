@@ -219,6 +219,14 @@ validated before the fallback (an empty value is an error, like upstream); boole
   This keeps the upload delegate and a reused HTTP/1 channel on the same loop through
   shutdown. Different clients can use different loops, and each pool can still open
   concurrent connections within its usual limit.
+- Feed refresh, discovery, icons and scraping share the feed fetcher. The media proxy and
+  notification providers have separate fetchers with their own settings. Each keeps up to eight
+  idle clients, keyed by host and proxy. Clients expire after 60 seconds. A request can finish
+  on an expired client while later requests use its replacement.
+- A single deadline includes DNS, redirects and body reads. Blocking system lookups run on the
+  NIO thread pool. Cancellation or expiry stops waiting and discards any late DNS answer.
+  Each fetcher drains pending requests before closing its clients. Standalone fetchers can
+  restart after shutdown. Application teardown closes all three pools permanently.
 - SQLite access goes through a thin storage wrapper because the driver manages only
   `PRAGMA foreign_keys` per connection: the wrapper applies the required pragmas on every pooled
   connection checkout (`busy_timeout`, `synchronous=NORMAL`; `journal_mode=WAL` once per file)
