@@ -23,9 +23,19 @@ Stage states as `docs/plan/README.md`'s table states them:
 
 ## Install on Linux
 
-[Install Rivulet on a fresh server](docs/install.md) using a local static binary and the
-optional systemd installer. The guide covers account setup, HTTPS under an existing site,
-client URLs, backups and upgrades. For manual setup or Docker, see [deployment](docs/deploy.md).
+On a fresh Debian or Ubuntu x86-64 server with systemd, install the latest published release
+from a terminal. This command becomes available with the first release.
+
+```sh
+curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
+```
+
+Enter your public HTTPS URL when prompted. The installer checks the binary before requesting
+sudo and starts the service on loopback. Next, run `sudo rivulet-ctl create-admin` and
+[configure HTTPS and your reader](docs/install.md#4-serve-the-api-over-https).
+
+You can also [inspect the script or install from local files](docs/install.md), or follow the
+[manual and Docker instructions](docs/deploy.md).
 
 ## What it does
 

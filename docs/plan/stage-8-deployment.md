@@ -7,6 +7,8 @@ server are in the release checklist (issue 130). **Effort:** S–M. **Depends on
 ## What this stage delivered
 
 - `Scripts/build-release.sh` builds and checks the static musl executable and writes its checksum.
+  `Scripts/package-installer.sh` bundles the deployment files, pinned download URL and binary
+  digest into the Linux x86-64 release installer.
   The release workflow installs the matching Swift Static Linux SDK, runs that script and
   checks the packaged binary in a scratch container. Only tag pushes publish release assets.
 - The runbook `docs/deploy.md`, the backup guide `docs/backup-restore.md`, and the deployment examples

@@ -10,6 +10,9 @@ the file `DATABASE_URL` names.
 
 ## Install on Linux x86-64
 
+For a fresh systemd service, use the [one-command release installer](install.md#quick-install-from-a-release).
+The steps below install only the executable.
+
 From the same [GitHub release](https://github.com/makoni/rivulet/releases), download
 `rivulet-linux-x86_64-musl` and `rivulet-linux-x86_64-musl.sha256` into an empty directory.
 Run the following commands there. Installing in `/usr/local/bin` requires write access to it.

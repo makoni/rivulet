@@ -5,13 +5,12 @@
     `serve` listens on `LISTEN_ADDR` and shuts down cleanly on SIGTERM, so it can run as a systemd
     service or in a container.
 
-    On a fresh Debian or Ubuntu x86-64 host with systemd, put the static binary
-    `rivulet-linux-x86_64-musl`, its `.sha256` file and the matching `deploy/` directory together.
-    Replace the example address with your public HTTPS URL. Run these commands in a terminal.
+    On a fresh Debian or Ubuntu x86-64 host with systemd, run the published installer in
+    a terminal. Enter your public HTTPS URL when prompted. The script downloads its own
+    release version and verifies the binary before requesting sudo.
 
     ```sh
-    deploy/install.sh --check https://example.org/rivulet 8080
-    sudo deploy/install.sh https://example.org/rivulet 8080
+    curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
     sudo rivulet-ctl create-admin
     sudo rivulet-ctl integration-credentials
     curl -fsS --max-time 15 http://127.0.0.1:8080/readiness

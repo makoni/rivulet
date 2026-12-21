@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Build and check the static musl binary with the Swift Static Linux SDK.
-# Stage the checked executable and its SHA-256 checksum in the build directory's assets folder.
+# Stage the checked executable, installer and SHA-256 checksum in the build directory's assets folder.
 #
 # Checks: the SDK is installed and declares the triple; the artifact is a statically linked
 # executable; `rivulet version` prints the version the source declares; `migrate` and
@@ -88,3 +88,6 @@ install -m 0755 "$BIN" "$OUT/assets/$asset"
     sha256sum "$asset" > "$asset.sha256"
     sha256sum --check "$asset.sha256"
 )
+if [[ $asset == rivulet-linux-x86_64-musl ]]; then
+    Scripts/package-installer.sh "$declared" "$OUT/assets"
+fi
