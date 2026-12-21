@@ -467,8 +467,9 @@ settings changed, the old response is discarded. These SQLite rules are local to
 - The reference reads `time.Now()` inside `CheckedNow` and `ScheduleNextCheck`. The port reads the
 clock through an injected seam, which `docs/plan/stage-4-ingestion.md` asks for; the rule applied to
 the value is the same, and the seam is what lets a test pin the stamp.
-- The recorded message is a locale string upstream. Rivulet has no locale layer, so the column
-carries the typed error's description, and the pins compare the error case, not the wording.
+- Miniflux localizes the recorded message. Rivulet keeps the typed error for callers and
+  reports a short description for XML and JSON failures in the CLI and database. The
+  description omits input values such as malformed names and numeric literals.
 - The reference gates the entry-update branch on `crawler` and `ignore_entry_updates`. Rivulet stores
 `crawler` on the feed row and reads it, and has no `ignore_entry_updates` column, so the gate is
 `forceRefresh || !crawler`: a known entry is refreshed on a forced refresh or for a feed that does not

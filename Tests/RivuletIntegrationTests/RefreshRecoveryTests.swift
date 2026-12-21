@@ -9,7 +9,7 @@ import Testing
 
     private func response(_ title: String, etag: String) -> StubFeedServer.Behavior {
         let body = """
-            <rss><channel><item><guid isPermaLink="false">same</guid>
+            <rss><channel><ttl>90</ttl><item><guid isPermaLink="false">same</guid>
             <title>\(title)</title><link>https://example.org/post</link></item></channel></rss>
             """
         return .init(headers: ["ETag": etag, "Last-Modified": modified], body: Data(body.utf8))
@@ -30,6 +30,7 @@ import Testing
         }
         try await withPipeline { server, storage, user, feed, pipeline in
             let first = try await pipeline.refresh(userID: user, feedID: feed)
+            #expect(first.nextCheckAt == now + 5400)
             let hash = try #require(first.newEntryHashes.first)
             let id = try await storage.withTransaction { connection in
                 let entries = EntryRepository(connection)
@@ -75,6 +76,12 @@ import Testing
             let sent = try #require(server.received(for: "/feed").dropFirst(previousRequests).first)
             #expect(sent.headers["If-None-Match"] == "initial")
             #expect(sent.headers["If-Modified-Since"] == modified)
+            let recovered = try await storage.withConnection { connection in
+                try await FeedRepository(connection).fetch(userID: user, id: feed)
+            }
+            #expect(recovered?.parsingErrorCount == 0)
+            #expect(recovered?.parsingErrorMessage == "")
+            #expect(recovered?.etag == "updated")
             server.setBehavior("/feed", .init(status: 304))
             let unchanged = try await pipeline.refresh(userID: user, feedID: feed)
             #expect(unchanged.conditionalHit)

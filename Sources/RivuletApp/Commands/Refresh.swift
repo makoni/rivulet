@@ -66,7 +66,7 @@ extension RivuletCLI {
                     // The reference warns per feed it cannot refresh and
                     // keeps reading the queue; the console line here is what
                     // a pin reads for that rule.
-                    context.console.print("Feed \(job.feedID): \(error)")
+                    context.console.print("Feed \(job.feedID): \(RefreshPipeline.failureMessage(error))")
                 }
             }
             context.console.print("Refreshed \(ran) feed(s), \(failed) failed.")

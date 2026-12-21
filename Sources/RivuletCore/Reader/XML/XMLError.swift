@@ -5,10 +5,7 @@
 
 import Foundation
 
-/// Failures of the tolerant XML reader.
-///
-/// With `Strict = false` most of what a strict XML reader rejects is tolerated instead, so only the
-/// failures the reference can still reach are modeled here; each one is pinned by a test.
+/// Failures of the tolerant XML reader, qualified root checks and local tree depth limit.
 enum XMLError: Error, Equatable, Sendable {
     /// The next element would exceed the tree depth limit.
     case maxDepthExceeded

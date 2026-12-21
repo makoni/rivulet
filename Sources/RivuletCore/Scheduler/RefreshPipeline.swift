@@ -194,7 +194,7 @@ public struct RefreshPipeline: Sendable {
         switch prepared.result {
         case .failure(let error):
             if ownsRevision {
-                try await feeds.recordParsingError(feedID: feed.feedID, message: String(describing: error),
+                try await feeds.recordParsingError(feedID: feed.feedID, message: Self.failureMessage(error),
                     nextCheckAt: prepared.nextCheckAt, checkedAt: feed.checkedAt)
             }
             return .failure(error)
@@ -212,6 +212,24 @@ public struct RefreshPipeline: Sendable {
             let next = ownsRevision ? prepared.nextCheckAt : (current.nextCheckAt ?? prepared.nextCheckAt)
             return .success(RefreshOutcome(conditionalHit: update.conditionalHit,
                 newEntryHashes: hashes.new, updatedEntryHashes: hashes.updated, nextCheckAt: next))
+        }
+    }
+
+    /// Describe parse failures without copying arbitrary XML names or JSON literals
+    /// into the database and command output. The caller still receives the typed error.
+    package static func failureMessage(_ error: any Error) -> String {
+        switch error {
+        case XMLError.maxDepthExceeded: "XML nesting limit exceeded"
+        case XMLError.unexpectedEOF: "Unexpected end of XML document"
+        case XMLError.unexpectedRoot(let expected):
+            "Expected XML root <\(expected.local)> in namespace \(expected.namespace)"
+        case XMLError.charset: "Unsupported XML encoding"
+        case is XMLError: "Malformed XML document"
+        case JSONError.maxDepthExceeded: "JSON nesting limit exceeded"
+        case JSONError.unexpectedEnd: "Unexpected end of JSON document"
+        case JSONError.unmarshalTypeError: "Invalid JSON Feed field type or number"
+        case is JSONError: "Malformed JSON document"
+        default: String(describing: error)
         }
     }
 
