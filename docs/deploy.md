@@ -91,7 +91,15 @@ The [systemd installer](install.md) installs `deploy/rivulet.service`. The unit 
 `/etc/rivulet/rivulet.env`. It restricts writes to the state directory and private temporary
 storage. Use `sudo rivulet-ctl` for maintenance commands with this installation.
 
-`serve` stops cleanly on SIGTERM (and SIGINT): it finishes, checkpoints the WAL and exits 0.
+Workers prepare entries in memory while downloading articles. On a small server
+with many crawler feeds, lower `WORKER_POOL_SIZE` to limit concurrent downloads.
+The response size limit applies to each request separately.
+
+On SIGTERM or SIGINT, `serve` finishes its current scheduled batch and any due cleanup.
+Allow time for slow feeds before forcing a stop. Shutdown cancels manual REST refreshes
+that are still fetching and waits for writes already in progress. It cancels pending
+notifications, attempts a WAL checkpoint and exits with status 0 on a clean stop.
+Notifications interrupted at shutdown are not replayed on restart.
 
 `deploy/compose.yml` with the `Dockerfile` is the container alternative: copy the static binary into
 the build context as `rivulet`, put the configuration in `.env` (see `.env.example`), and the compose

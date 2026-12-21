@@ -53,6 +53,7 @@ public struct FeedRepository {
         feed.pushoverEnabled = false
         feed.pushoverPriority = 0
         feed.appriseServiceURLs = ""
+        feed.refreshRevision = 0
         feed.fetchedAt = nil
         feed.createdAt = now
         feed.updatedAt = now
@@ -194,6 +195,7 @@ public struct FeedRepository {
         feed.lastModified = lastModified
         feed.nextCheckAt = nextCheckAt
         feed.siteURL = siteURL
+        feed.refreshRevision += 1
         feed.fetchedAt = checkedAt
         feed.parsingErrorCount = 0
         feed.parsingErrorMessage = ""
@@ -213,6 +215,7 @@ public struct FeedRepository {
         }
         feed.parsingErrorCount += 1
         feed.parsingErrorMessage = message
+        feed.refreshRevision += 1
         feed.fetchedAt = checkedAt
         feed.nextCheckAt = nextCheckAt
         feed.updatedAt = checkedAt

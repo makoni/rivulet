@@ -8,6 +8,17 @@ import Testing
 /// Exercise the command against a populated SQLite file that predates versioning.
 /// All CLI builds before the first release used the same Fluent name, SchemaV1.
 @Suite struct VersionedMigrationTests {
+    @Test func v2UpgradeStartsExistingFeedsAtRevisionZero() async throws {
+        try await withV1(includeV2: true) { path, sql in
+            let run = try await runCommand(databasePath: path, arguments: ["migrate"])
+            try #require(!run.failed, "\(run.output)")
+            #expect(run.output.contains("Applied 1 migration(s): SchemaV3."))
+            #expect(try await history(sql) == ["SchemaV1:1", "SchemaV2:1", "SchemaV3:2"])
+            #expect(try await sql.raw("SELECT id FROM feeds WHERE refresh_revision = 0").all().count == 1)
+            try await assertEntry(sql)
+        }
+    }
+
     @Test func earlyDatabaseGainsMissingSettingsAndKeepsEntriesAndSearch() async throws {
         try await withV1 { path, sql in
             // The tables and columns added after 8a6fb10, the first CLI build.
@@ -24,8 +35,8 @@ import Testing
             let run = try await runCommand(databasePath: path, arguments: ["migrate"],
                 environment: ["RUN_MIGRATIONS": "false"])
             try #require(!run.failed, "\(run.output)")
-            #expect(run.output.contains("Applied 1 migration(s): SchemaV2."))
-            #expect(try await history(sql) == ["SchemaV1:1", "SchemaV2:2"])
+            #expect(run.output.contains("Applied 2 migration(s): SchemaV2, SchemaV3."))
+            #expect(try await history(sql) == ["SchemaV1:1", "SchemaV2:2", "SchemaV3:2"])
             let settings = try await sql.raw("""
                 SELECT feeds.id FROM feeds JOIN categories ON categories.id = feeds.category_id
                 WHERE hide_globally = 0 AND ignore_http_cache = 0 AND fetch_via_proxy = 0
@@ -45,7 +56,7 @@ import Testing
             #expect(hits.count == 1)
             let again = try await runCommand(databasePath: path, arguments: ["migrate"])
             #expect(!again.failed && again.output.contains("up to date"))
-            #expect(try await history(sql) == ["SchemaV1:1", "SchemaV2:2"])
+            #expect(try await history(sql) == ["SchemaV1:1", "SchemaV2:2", "SchemaV3:2"])
         }
     }
 
@@ -59,7 +70,7 @@ import Testing
             #expect(try await history(sql) == ["SchemaV1:1"])
             let on = try await runCommand(databasePath: path, arguments: ["status", "--json"])
             #expect(!on.failed)
-            #expect(try await history(sql) == ["SchemaV1:1", "SchemaV2:2"])
+            #expect(try await history(sql) == ["SchemaV1:1", "SchemaV2:2", "SchemaV3:2"])
             let rows = try await sql.raw("""
                 SELECT feeds.id FROM feeds JOIN integrations USING (user_id)
                 WHERE crawler = 1 AND ntfy_priority = 5 AND archive_read_days = 42
@@ -86,8 +97,8 @@ import Testing
             try await assertEntry(sql)
             try await sql.raw("DROP TRIGGER reject_version").run()
             let retry = try await runCommand(databasePath: path, arguments: ["migrate"])
-            #expect(!retry.failed && retry.output.contains("Applied 1 migration(s): SchemaV2."))
-            #expect(try await history(sql) == ["SchemaV1:1", "SchemaV2:2"])
+            #expect(!retry.failed && retry.output.contains("Applied 2 migration(s): SchemaV2, SchemaV3."))
+            #expect(try await history(sql) == ["SchemaV1:1", "SchemaV2:2", "SchemaV3:2"])
         }
     }
 
@@ -195,7 +206,7 @@ import Testing
         }
     }
 
-    private func withV1(_ body: (String, any SQLDatabase) async throws -> Void) async throws {
+    private func withV1(includeV2: Bool = false, _ body: (String, any SQLDatabase) async throws -> Void) async throws {
         let database = try await TestDatabase.make()
         do {
             let db = database.app.db(.sqlite)
@@ -203,12 +214,30 @@ import Testing
             try await storage.prepare()
             let migrations = Migrations()
             migrations.add(SchemaV1())
+            if includeV2 { migrations.add(SchemaV2()) }
             let migrator = Migrator(databaseFactory: { _ in db }, migrations: migrations, on: db.eventLoop)
             try await migrator.setupIfNeeded().get()
             try await migrator.prepareBatch().get()
-            _ = try await Seeding.seed(on: storage, feeds: 1, entries: 1)
+            // Populate the historical layout directly. Today's models also write V3 fields.
             let sql = try sqlDatabase(db)
-            try await sql.raw("UPDATE entries SET starred = 1, status = 'read'").run()
+            try await sql.raw("""
+                INSERT INTO users (id, username, password_hash, created_at, updated_at)
+                VALUES (1, 'seeded', 'unused', 1, 1)
+                """).run()
+            try await sql.raw("""
+                INSERT INTO categories (id, user_id, title, position, created_at, updated_at)
+                VALUES (1, 1, 'Seeded', 0, 1, 1)
+                """).run()
+            try await sql.raw("""
+                INSERT INTO feeds (id, user_id, category_id, url, created_at, updated_at)
+                VALUES (1, 1, 1, 'https://example.com/feed', 1, 1)
+                """).run()
+            try await sql.raw("""
+                INSERT INTO entries (user_id, feed_id, hash, title, url, content, content_text,
+                    status, starred, published_at, created_at, updated_at)
+                VALUES (1, 1, 'seed-1', 'Seeded', 'https://example.com/post', 'Seeded', 'Seeded',
+                    'read', 1, 1, 1, 1)
+                """).run()
             try await body(database.path, sql)
         } catch {
             await database.shutdown()
