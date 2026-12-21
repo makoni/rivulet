@@ -40,9 +40,9 @@ enum AccountCommand {
     /// tab, `U+0085`, `U+2028` and `U+2029`. A console read returns one line without its ending, so
     /// only a name or password that carries one of those characters at an end reads differently. The
     /// prompt wording is the port's own.
-    static func askCredentials(_ console: any Console) -> (username: String, password: String) {
-        let username = read(console, prompt: "Username: ", secure: false)
-        let password = read(console, prompt: "Password: ", secure: true)
+    static func askCredentials(_ console: any Console) throws -> (username: String, password: String) {
+        let username = try read(console, prompt: "Username: ", secure: false)
+        let password = try read(console, prompt: "Password: ", secure: true)
         return (username, password)
     }
 
@@ -100,10 +100,16 @@ enum AccountCommand {
         }
     }
 
-    /// Reads one line and trims it, as `askCredentials` does; the flag says which path the read
-    /// takes, and the command suites read that flag.
-    private static func read(_ console: any Console, prompt: String, secure: Bool) -> String {
+    /// ConsoleKit's plain Terminal input traps on EOF. Let the command unwind and close
+    /// its storage instead. Passwords still use the console's secure input path.
+    static func read(_ console: any Console, prompt: String, secure: Bool) throws -> String {
         console.print(prompt, newLine: false)
+        if !secure, console is Terminal {
+            guard let line = readLine() else {
+                throw CLIError("Unexpected end of input. Run this command in an interactive terminal.")
+            }
+            return line.trimmingCharacters(in: .whitespaces)
+        }
         return console.input(isSecure: secure).trimmingCharacters(in: .whitespaces)
     }
 }

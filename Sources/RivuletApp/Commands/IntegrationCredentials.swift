@@ -62,44 +62,27 @@ extension RivuletCLI {
             // command asks for anything.
             let provider = try Self.providerName(signature.provider)
 
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
             let console = context.console
-            if provider == nil {
-                let values = Values(account: read(console, prompt: "Account: ", secure: false),
-                    feverName: read(console, prompt: "Fever username: ", secure: false),
-                    feverPassword: read(console, prompt: "Fever password: ", secure: true),
-                    googleReaderName: read(console, prompt: "Google Reader username: ", secure: false),
-                    googleReaderPassword: read(console, prompt: "Google Reader password: ", secure: true))
-
-                do {
-                    try await rivulet.storage.withConnection { connection in
-                        try await store(values, users: UserRepository(connection), console: console)
+            try await AccountCommand.withStorage(environment: environment) { storage in
+                let account = try AccountCommand.read(console, prompt: "Account: ", secure: false)
+                if let provider {
+                    try await storage.withConnection { connection in
+                        try await storeProvider(provider, account, console: console,
+                            settings: IntegrationRepository(connection), users: UserRepository(connection))
                     }
-                } catch {
-                    try? await rivulet.shutdown()
-                    throw error
+                    return
                 }
 
-                try await rivulet.shutdown()
-                return
-            }
-
-            let account = read(console, prompt: "Account: ", secure: false)
-            do {
-                try await rivulet.storage.withConnection { connection in
-                    try await storeProvider(provider!, account, console: console,
-                        settings: IntegrationRepository(connection), users: UserRepository(connection))
+                let values = try Values(
+                    account: account,
+                    feverName: AccountCommand.read(console, prompt: "Fever username: ", secure: false),
+                    feverPassword: AccountCommand.read(console, prompt: "Fever password: ", secure: true),
+                    googleReaderName: AccountCommand.read(console, prompt: "Google Reader username: ", secure: false),
+                    googleReaderPassword: AccountCommand.read(console, prompt: "Google Reader password: ", secure: true))
+                try await storage.withConnection { connection in
+                    try await store(values, users: UserRepository(connection), console: console)
                 }
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
             }
-
-            try await rivulet.shutdown()
         }
 
         /// What one run read: the account name and the two credential pairs, each already trimmed.
@@ -161,7 +144,7 @@ extension RivuletCLI {
                 // The reference merges the form into the row before its rule reads it, so the url as
                 // read is stored first; its form submits no secret, so an already-generated one is kept
                 // as the row holds it.
-                resolved.webhookURL = promptText(console, "Webhook url: ", stored: resolved.webhookURL)
+                resolved.webhookURL = try promptText(console, "Webhook url: ", stored: resolved.webhookURL)
                 if enabled {
                     if resolved.webhookURL.isEmpty {
                         resolved.webhookEnabled = false
@@ -181,42 +164,42 @@ extension RivuletCLI {
             case "ntfy":
                 resolved.ntfyEnabled = try promptFlag(console, "Ntfy enabled (yes/no): ",
                     stored: resolved.ntfyEnabled)
-                resolved.ntfyURL = promptText(console, "Ntfy server url: ", stored: resolved.ntfyURL)
-                resolved.ntfyTopic = promptText(console, "Ntfy topic: ", stored: resolved.ntfyTopic)
-                resolved.ntfyAPIToken = promptText(console, "Ntfy api token: ", secure: true,
+                resolved.ntfyURL = try promptText(console, "Ntfy server url: ", stored: resolved.ntfyURL)
+                resolved.ntfyTopic = try promptText(console, "Ntfy topic: ", stored: resolved.ntfyTopic)
+                resolved.ntfyAPIToken = try promptText(console, "Ntfy api token: ", secure: true,
                     stored: resolved.ntfyAPIToken)
-                resolved.ntfyUsername = promptText(console, "Ntfy username: ",
+                resolved.ntfyUsername = try promptText(console, "Ntfy username: ",
                     stored: resolved.ntfyUsername)
-                resolved.ntfyPassword = promptText(console, "Ntfy password: ", secure: true,
+                resolved.ntfyPassword = try promptText(console, "Ntfy password: ", secure: true,
                     stored: resolved.ntfyPassword)
-                resolved.ntfyIconURL = promptText(console, "Ntfy icon url: ", stored: resolved.ntfyIconURL)
+                resolved.ntfyIconURL = try promptText(console, "Ntfy icon url: ", stored: resolved.ntfyIconURL)
                 resolved.ntfyInternalLinks = try promptFlag(console, "Ntfy internal links (yes/no): ",
                     stored: resolved.ntfyInternalLinks)
 
             case "apprise":
                 resolved.appriseEnabled = try promptFlag(console, "Apprise enabled (yes/no): ",
                     stored: resolved.appriseEnabled)
-                resolved.appriseURL = promptText(console, "Apprise api url: ", stored: resolved.appriseURL)
-                resolved.appriseServicesURL = promptText(console, "Apprise services urls: ",
+                resolved.appriseURL = try promptText(console, "Apprise api url: ", stored: resolved.appriseURL)
+                resolved.appriseServicesURL = try promptText(console, "Apprise services urls: ",
                     stored: resolved.appriseServicesURL)
 
             case "pushover":
                 resolved.pushoverEnabled = try promptFlag(console, "Pushover enabled (yes/no): ",
                     stored: resolved.pushoverEnabled)
-                resolved.pushoverUser = promptText(console, "Pushover user: ", stored: resolved.pushoverUser)
-                resolved.pushoverToken = promptText(console, "Pushover token: ", secure: true,
+                resolved.pushoverUser = try promptText(console, "Pushover user: ", stored: resolved.pushoverUser)
+                resolved.pushoverToken = try promptText(console, "Pushover token: ", secure: true,
                     stored: resolved.pushoverToken)
-                resolved.pushoverDevice = promptText(console, "Pushover device: ",
+                resolved.pushoverDevice = try promptText(console, "Pushover device: ",
                     stored: resolved.pushoverDevice)
-                resolved.pushoverPrefix = promptText(console, "Pushover prefix: ",
+                resolved.pushoverPrefix = try promptText(console, "Pushover prefix: ",
                     stored: resolved.pushoverPrefix)
 
             default:
                 resolved.telegramBotEnabled = try promptFlag(console, "Telegram bot enabled (yes/no): ",
                     stored: resolved.telegramBotEnabled)
-                resolved.telegramBotToken = promptText(console, "Telegram bot token: ", secure: true,
+                resolved.telegramBotToken = try promptText(console, "Telegram bot token: ", secure: true,
                     stored: resolved.telegramBotToken)
-                resolved.telegramBotChatID = promptText(console, "Telegram bot chat id: ",
+                resolved.telegramBotChatID = try promptText(console, "Telegram bot chat id: ",
                     stored: resolved.telegramBotChatID)
                 resolved.telegramBotTopicID = try promptTopicID(console, "Telegram bot topic id: ",
                     stored: resolved.telegramBotTopicID)
@@ -241,8 +224,8 @@ extension RivuletCLI {
         /// One text field as the command reads it: blank keeps what the row holds, the dash clears
         /// it, and anything else is the value read, trimmed as `askCredentials` trims.
         private func promptText(_ console: any Console, _ prompt: String, secure: Bool = false,
-            stored: String) -> String {
-            let value = read(console, prompt: prompt, secure: secure)
+            stored: String) throws -> String {
+            let value = try AccountCommand.read(console, prompt: prompt, secure: secure)
             if value.isEmpty { return stored }
             return value == "-" ? "" : value
         }
@@ -250,7 +233,7 @@ extension RivuletCLI {
         /// One flag as the command reads it: blank keeps what the row holds, and the words are the
         /// port's own, accepted in any case (the reference's checkbox posts `1` or nothing).
         private func promptFlag(_ console: any Console, _ prompt: String, stored: Bool) throws -> Bool {
-            let value = read(console, prompt: prompt, secure: false)
+            let value = try AccountCommand.read(console, prompt: prompt, secure: false)
             if value.isEmpty { return stored }
             switch value.lowercased() {
             case "yes", "y", "true", "1": return true
@@ -264,7 +247,7 @@ extension RivuletCLI {
         /// The nullable topic id as the command reads it: blank keeps what the row holds, the dash
         /// clears it to null, and anything else must read as an integer.
         private func promptTopicID(_ console: any Console, _ prompt: String, stored: Int?) throws -> Int? {
-            let value = read(console, prompt: prompt, secure: false)
+            let value = try AccountCommand.read(console, prompt: prompt, secure: false)
             if value.isEmpty { return stored }
             if value == "-" { return nil }
             guard let id = Int(value) else {
@@ -307,14 +290,6 @@ extension RivuletCLI {
         /// Whether a name reaches the storage layer at all, which is upstream's `!= ""` guard.
         private func hasName(_ name: String?) -> Bool {
             name.map { !$0.isEmpty } ?? false
-        }
-
-        /// Reads one line and trims it, as `askCredentials` does. The prompt wording is the port's
-        /// own; the flag says which path the read takes, and `IntegrationCredentialsTests` reads
-        /// that flag.
-        private func read(_ console: any Console, prompt: String, secure: Bool) -> String {
-            console.print(prompt, newLine: false)
-            return console.input(isSecure: secure).trimmingCharacters(in: .whitespaces)
         }
 
         /// The wording the port prints for a rule; the reference's locale strings are not ported.
