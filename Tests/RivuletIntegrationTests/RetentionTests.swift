@@ -37,9 +37,10 @@ import Testing
                 return (feed.userID, feed.feedID, old, young, oldUnread)
             }
 
-            try await storage.withConnection { connection in
-                #expect(try await searchCount(connection, term: "Expiring") == 1)
+            let matches = try await storage.withConnection { connection in
+                try await searchCount(connection, term: "Expiring")
             }
+            #expect(matches == 1)
             let counts = try await Retention().run(on: storage, now: now)
 
             #expect(counts.read == 1)
