@@ -65,7 +65,9 @@ rivulet serve
 ```
 
 `create-admin`, `create-user`, `reset-password` and `integration-credentials` prompt for passwords on
-the terminal, so run them in an interactive shell, not from a unit or a pipe. Clients log in with the pairs `integration-credentials`
+the terminal. Run them in an interactive shell. If a text prompt reaches the end of input,
+the command exits with status 1. Run it again with the terminal attached.
+Clients log in with the pairs `integration-credentials`
 stores (Google Reader and Fever); until it has run, Google Reader logins answer 401
 and Fever answers `auth: 0`. Clients that use the
 Miniflux REST API log in with the account password or a key from `rivulet create-api-key`.

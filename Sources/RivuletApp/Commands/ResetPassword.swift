@@ -30,7 +30,7 @@ extension RivuletCLI {
         func run(using context: CommandContext, signature: Signature) async throws {
             let console = context.console
             try await AccountCommand.withStorage(environment: environment) { storage in
-                let credentials = AccountCommand.askCredentials(console)
+                let credentials = try AccountCommand.askCredentials(console)
                 try await Self.reset(username: credentials.username, password: credentials.password,
                     storage: storage)
                 console.print("Password changed!")
