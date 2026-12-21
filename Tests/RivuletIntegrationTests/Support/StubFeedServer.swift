@@ -26,8 +26,14 @@ final class StubFeedServer: Sendable {
         /// timeout can use this to show the deadline covers body reading, not only the response
         /// head.
         var bodyDelay: Duration = .zero
+        /// Wait until the test finishes this stream before sending the body.
+        var bodyGate: AsyncStream<Void>?
         /// Close the connection without answering at all.
         var cutConnection = false
+        /// Close with TCP RST before replying.
+        var resetConnection = false
+        /// Close after writing fewer bytes than the advertised Content-Length.
+        var truncateBody = false
         /// Answer without `Content-Length`, which makes the transfer chunked.
         var chunked = false
         /// Response headers written as ordered pairs, so one name can appear twice: `headers` is a
@@ -262,6 +268,16 @@ final class StubFeedServer: Sendable {
         }
 
         private func answer(_ channel: Channel, _ behavior: Behavior) {
+            if behavior.resetConnection {
+                guard let socket = channel as? any SocketOptionProvider else {
+                    preconditionFailure("The TCP fixture needs socket options")
+                }
+                socket.setSoLinger(linger(l_onoff: 1, l_linger: 0)).whenComplete { result in
+                    if case .failure(let error) = result { preconditionFailure("SO_LINGER: \(error)") }
+                    channel.close(promise: nil)
+                }
+                return
+            }
             if behavior.cutConnection {
                 channel.close(promise: nil)
                 return
@@ -294,7 +310,8 @@ final class StubFeedServer: Sendable {
             let body = behavior.gzip ? GzipStream.compress(behavior.body) : behavior.body
             // Without a Content-Length the encoder answers with chunked transfer encoding.
             if !behavior.chunked {
-                head.headers.add(name: "Content-Length", value: String(body.count))
+                let length = behavior.truncateBody ? body.count + 1 : body.count
+                head.headers.add(name: "Content-Length", value: String(length))
             }
 
             var buffer = channel.allocator.buffer(capacity: body.count)
@@ -302,8 +319,24 @@ final class StubFeedServer: Sendable {
 
             channel.writeAndFlush(HTTPServerResponsePart.head(head), promise: nil)
 
+            if behavior.truncateBody {
+                channel.writeAndFlush(HTTPServerResponsePart.body(.byteBuffer(buffer))).whenComplete { _ in
+                    channel.close(promise: nil)
+                }
+                return
+            }
             if body.isEmpty {
                 channel.writeAndFlush(HTTPServerResponsePart.end(nil), promise: nil)
+                return
+            }
+
+            if let gate = behavior.bodyGate {
+                Task {
+                    for await _ in gate {}
+                    channel.eventLoop.execute {
+                        if channel.isActive { self.writeBody(channel, body) }
+                    }
+                }
                 return
             }
 

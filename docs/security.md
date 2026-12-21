@@ -102,9 +102,9 @@ accumulator is given, since no patch can change what the pipeline hands it, so t
 through the guard being absent; the fixture encoder, checked against `gunzip` by hand; memory, which
 no pin reads, so the budget is a documented number; the numbers of another machine, which the timed
 pin reads as a bound; and which entry the client cache's trim closes is not observable through a
-fetch — that pin reads the cache through an internal accessor, together with the cap staying at 8
-after a checkout that goes over it (`FetcherClientCacheTests`), and the clock
-tie between entries expiring at the same instant is not pinned either.
+fetch — that pin reads the cache through an internal accessor, together with the limit of eight idle
+clients after a burst (`FetcherClientCacheTests`, `FetcherLifetimeTests`). The order of eviction
+for clients expiring at the same instant is unspecified.
 
 ## Auth behavior
 

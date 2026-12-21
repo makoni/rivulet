@@ -15,37 +15,23 @@ import NIOHTTP1
 /// mechanism; and redirects are followed hop by hop so the check runs on every direct hop, as the
 /// reference's dialer does — which also skips it for the dial to an explicitly configured proxy.
 public actor Fetcher {
-    /// A client is reused for this long. Its configuration carries the pin, and the cache key is
-    /// `host|proxyURL`, so a pin is never used for another host or for a proxied request; an
-    /// expired entry is not reused, and the next prune closes it once no request is using it.
+    /// An expired pool is retired after its last borrower returns.
     static let clientTTL: Duration = .seconds(60)
 
-    /// The soft cap on idle clients: a checkout closes one idle entry while the cache holds this
-    /// many and never closes a client a request is using, so a burst of new hosts can leave the
-    /// cache a few entries over the cap until a later checkout trims it. The expired sweep runs on
-    /// every checkout whatever the count is.
+    /// Busy clients are never evicted. The idle limit applies as soon as a request finishes.
     static let maxCachedClients = 8
 
     /// The clock the TTL is measured on. A monotonic clock, so a step in the wall clock — an NTP
     /// adjustment — cannot make a client live for years or expire at once.
-    private static let clock = ContinuousClock()
+    private let cacheTime: @Sendable () -> ContinuousClock.Instant
 
     private let options: FetcherOptions
     private let resolver: any AddressResolver
-    /// Entries are keyed by an id rather than by `host|proxy`, because two clients for the same key
-    /// can exist while one of them is in use and expired: the new one is created, the old one stays
-    /// until its request finishes, and a key-keyed dictionary would overwrite it and lose the
-    /// count.
-    private var clients: [Int: PinnedClient] = [:]
-    private var nextClientID = 0
-
-    private struct PinnedClient {
-        let id: Int
-        let key: String
-        let client: HTTPClient
-        let expiresAt: ContinuousClock.Instant
-        var inFlight: Int
-    }
+    private var cache = FetcherClientCache()
+    private var requests: [Int: Task<FetchResponse, any Error>] = [:]
+    private var nextRequestID = 0
+    private var stopping: Task<Void, any Error>?
+    private var closed = false
 
     /// Creates a fetcher.
     ///
@@ -53,6 +39,12 @@ public actor Fetcher {
     ///   - options: Timeouts, size cap, redirect limit and the flags the request is built from.
     ///   - resolver: The address resolver seam; the system resolver applies when it is omitted.
     public init(options: FetcherOptions, resolver: any AddressResolver = SystemAddressResolver()) {
+        self.init(options: options, resolver: resolver, cacheTime: { ContinuousClock.now })
+    }
+
+    init(options: FetcherOptions, resolver: any AddressResolver,
+        cacheTime: @escaping @Sendable () -> ContinuousClock.Instant) {
+        self.cacheTime = cacheTime
         self.options = options
         self.resolver = resolver
     }
@@ -71,6 +63,27 @@ public actor Fetcher {
     /// without redirects is answered by the first response it got — the address check, the deadline
     /// and the body cap are the same for it, because it goes through the same `send`.
     public func fetch(_ request: FetchRequest) async throws -> FetchResponse {
+        try checkRunning()
+        let deadline = NIODeadline.now() + Self.amount(for: options.timeout)
+        let id = nextRequestID
+        nextRequestID += 1
+        let requestTask = Task { try await followRedirects(request, deadline: deadline) }
+        requests[id] = requestTask
+        defer { requests.removeValue(forKey: id) }
+        return try await withTaskCancellationHandler {
+            try await requestTask.value
+        } onCancel: {
+            requestTask.cancel()
+        }
+    }
+
+    private func checkRunning() throws {
+        if closed || stopping != nil || Task.isCancelled {
+            throw mapError(HTTPClientError.cancelled)
+        }
+    }
+
+    private func followRedirects(_ request: FetchRequest, deadline: NIODeadline) async throws -> FetchResponse {
         var hop = request
         var followed = 0
         // Go's headers copier reads the initial request's headers on every hop and makes the strip
@@ -78,10 +91,6 @@ public actor Fetcher {
         // decision is made it stands for the rest of the chain, so it is remembered here.
         let originalHost = request.url.host?.lowercased()
         var sensitiveHeadersDropped = false
-        // The reference computes one deadline for the whole call — connection, redirects and body
-        // reading together — so the hops share it rather than each starting a fresh timeout.
-        let deadline = NIODeadline.now() + Self.amount(for: options.timeout)
-
         while true {
             let response = try await send(hop, deadline: deadline)
 
@@ -140,6 +149,8 @@ public actor Fetcher {
     /// was built with, under the deadline the whole fetch shares. A proxied hop is answered by the
     /// proxy, which resolves the target itself, so nothing is checked or pinned for it.
     private func send(_ request: FetchRequest, deadline: NIODeadline) async throws -> FetchResponse {
+        try checkRunning()
+        guard NIODeadline.now() < deadline else { throw FetchError.timeout }
         guard let host = request.url.host else {
             throw FetchError.invalidURL(request.url.absoluteString)
         }
@@ -147,13 +158,32 @@ public actor Fetcher {
         // A proxied hop is answered by the proxy, which resolves the target itself, so there is
         // nothing to pin: upstream treats an explicitly configured proxy as a trusted hop and keeps
         // the private-network check for direct connections.
-        let pinned = request.proxyURL == nil ? try await resolveAndPin(host: host) : nil
-        let checkout = try await client(for: request, host: host, pinned: pinned)
-        // The entry stays marked in use until the body has been read or the send fails, so the
-        // pruner cannot close a client that is serving this request.
-        defer { release(checkout.id) }
-        let client = checkout.client
+        let pinned: NetworkAddress?
+        do {
+            pinned = request.proxyURL == nil ? try await resolveAndPin(host: host, deadline: deadline) : nil
+        } catch is CancellationError {
+            throw mapError(HTTPClientError.cancelled)
+        }
+        try checkRunning()
+        guard NIODeadline.now() < deadline else { throw FetchError.timeout }
+        let key = Self.cacheKey(host: host, proxyURL: request.proxyURL)
+        let entry = cache.checkout(key: key, now: cacheTime()) {
+            makeClient(host: host, pinned: pinned, proxyURL: request.proxyURL)
+        }
+        let response: FetchResponse
+        do {
+            response = try await execute(request, on: entry.client, deadline: deadline)
+        } catch {
+            // Preserve the request failure even if retiring an idle client also fails.
+            try? await closeClients(cache.release(entry, now: cacheTime()))
+            throw error
+        }
+        try await closeClients(cache.release(entry, now: cacheTime()))
+        return response
+    }
 
+    private func execute(_ request: FetchRequest, on client: HTTPClient,
+        deadline: NIODeadline) async throws -> FetchResponse {
         // Everything the client can fail with is mapped here, including what fails before a
         // connection: turning the URL into a client request refuses a scheme it will not serve.
         let response: HTTPClient.Response
@@ -206,35 +236,41 @@ public actor Fetcher {
         )
     }
 
-    /// Closes the cached clients.
-    ///
-    /// Call it when no `fetch` is in flight. Pruning and eviction leave a client that a request is
-    /// using alone, but `shutdown` closes every client regardless of use — it is the caller's way
-    /// to stop the fetcher, so knowing that nothing is running is the caller's part. Closing a
-    /// client a request is using fails that request — the client cancels the connection it is
-    /// holding, which arrives as `HTTPClientError.cancelled` and Rivulet reports it as
-    /// ``FetchError/network(_:)``; a request that reaches a client already shut down is refused
-    /// with the client's own wording.
-    ///
-    /// A second call does nothing, whether it follows the first or overlaps it: the entries are
-    /// taken out of the cache before any of them is closed. If one client fails to close, the rest
-    /// are still closed and the first failure is rethrown, so the cache is empty either way. A
-    /// client a fetch creates while the loop is running is not closed, which is what the contract
-    /// above rules out. After this the fetcher still works: the next fetch builds a client again.
+    /// Cancels active requests, waits for their clients to be returned and closes the pool.
+    /// Overlapping calls wait for the same shutdown. New requests can start again once it finishes.
     public func shutdown() async throws {
-        let closing = Array(clients.values)
-        clients.removeAll()
+        try await shutdownPooledClients()
+    }
+
+    /// Application teardown is final. Late route handlers must not reopen a closed pool.
+    package func close() async throws {
+        closed = true
+        try await shutdownPooledClients()
+    }
+
+    private func shutdownPooledClients() async throws {
+        if let stopping { return try await stopping.value }
+        let running = Array(requests.values)
+        for request in running { request.cancel() }
+        let stop = Task {
+            defer { stopping = nil }
+            for request in running { _ = await request.result }
+            try await closeClients(cache.drain())
+        }
+        stopping = stop
+        try await stop.value
+    }
+
+    private func closeClients(_ clients: [HTTPClient]) async throws {
         var failure: (any Error)?
-        for entry in closing {
+        for client in clients {
             do {
-                try await entry.client.shutdown()
+                try await client.shutdown()
             } catch {
                 failure = failure ?? error
             }
         }
-        if let failure {
-            throw failure
-        }
+        if let failure { throw failure }
     }
 
     /// Resolves `host`, or classifies it when it is already an address, refuses any non-public
@@ -247,7 +283,7 @@ public actor Fetcher {
     /// `host` here is what `URL.host` gives, which is the address without its brackets for an IPv6
     /// URL, and that is also the key AsyncHTTPClient looks up in `dnsOverride`, so the pin and the
     /// key agree.
-    func resolveAndPin(host: String) async throws -> NetworkAddress {
+    func resolveAndPin(host: String, deadline: NIODeadline = .distantFuture) async throws -> NetworkAddress {
         let policy = NetworkAddressPolicy(allowPrivateNetworks: options.allowPrivateNetworks)
 
         // An address host is classified directly: there is nothing to look up.
@@ -258,7 +294,7 @@ public actor Fetcher {
             return address
         }
 
-        let answers = try await resolver.resolve(host: host)
+        let answers = try await resolver.resolve(host: host, before: deadline)
         guard !answers.isEmpty else {
             throw FetchError.hostnameResolution(host)
         }
@@ -274,23 +310,7 @@ public actor Fetcher {
 
     // MARK: - Client
 
-    /// A client for one host and one proxy decision, reused for ``clientTTL``, with the cache entry
-    /// it came from. The caller releases the entry when the request is done; until then the entry
-    /// is in use and the pruner leaves it alone.
-    private func client(
-        for request: FetchRequest,
-        host: String,
-        pinned: NetworkAddress?
-    ) async throws -> (id: Int, client: HTTPClient) {
-        let key = Self.cacheKey(host: host, proxyURL: request.proxyURL)
-        try await pruneClients()
-
-        if var entry = clients.values.first(where: { $0.key == key && $0.expiresAt > Self.clock.now }) {
-            entry.inFlight += 1
-            clients[entry.id] = entry
-            return (entry.id, entry.client)
-        }
-
+    private func makeClient(host: String, pinned: NetworkAddress?, proxyURL: URL?) -> HTTPClient {
         var configuration = HTTPClient.Configuration()
         if let pinned {
             configuration.dnsOverride = [host: pinned.text]
@@ -308,36 +328,15 @@ public actor Fetcher {
         // fetch shares, passed to `execute` per hop, the way the reference's client timeout covers
         // the whole call including redirects.
         configuration.timeout = .init(connect: Self.amount(for: FetcherOptions.defaultConnectTimeout))
-        if let proxyURL = request.proxyURL {
+        if let proxyURL {
             configuration.proxy = Self.proxyTarget(from: proxyURL)
         }
 
         // AsyncHTTPClient 1.37.1 can release a reused HTTP/1 connection after shutdown
         // if the upload delegate runs on another loop (#173). Give each pool one shared
         // loop so the final write and idle notification stay on the channel's loop.
-        let client = HTTPClient(eventLoopGroup: HTTPClient.defaultEventLoopGroup.next(),
+        return HTTPClient(eventLoopGroup: HTTPClient.defaultEventLoopGroup.next(),
             configuration: configuration)
-        let id = nextClientID
-        nextClientID += 1
-        clients[id] = PinnedClient(
-            id: id,
-            key: key,
-            client: client,
-            expiresAt: Self.clock.now + Self.clientTTL,
-            inFlight: 1
-        )
-        return (id, client)
-    }
-
-    /// Marks the entry idle again. The pruner leaves it alone between the checkout and the release,
-    /// so it is still here unless the fetcher was shut down meanwhile, which is why a missing entry
-    /// is tolerated.
-    private func release(_ id: Int) {
-        guard var entry = clients[id] else {
-            return
-        }
-        entry.inFlight -= 1
-        clients[id] = entry
     }
 
     /// Clients are keyed by host and proxy, so a proxied request never reuses a direct client and
@@ -347,49 +346,10 @@ public actor Fetcher {
         "\(host)|\(proxyURL?.absoluteString ?? "direct")"
     }
 
-    /// The keys the cache holds, sorted. Internal rather than private so the trim can be pinned:
-    /// closing an entry is not something a fetch can answer, because the next request for that host
-    /// builds a client again and gets the same response, so the cache itself is the only place
-    /// where which entry the trim took is readable.
-    var cachedKeys: [String] { clients.values.map(\.key).sorted() }
-
-    /// Lets cache tests check loop affinity without exposing clients or relying on thread timing.
-    var cachedClientLoopCounts: [Int] {
-        clients.values.map { Array($0.client.eventLoopGroup.makeIterator()).count }
-    }
-
-    /// Closes the expired clients that are idle, then one more idle one when the cache is full: the
-    /// entry whose expiry comes first. This is an expiry-based cache, not an LRU — a client used
-    /// often is not kept longer — and when several entries expire at the same instant the first one
-    /// found is closed.
-    ///
-    /// A client in use is never closed: closing one cancels the request it is serving. So an
-    /// expired entry stays until its request finishes and the cache can hold a few entries above
-    /// ``maxCachedClients`` while that many requests overlap — the price of not failing a request
-    /// to stay under the cap.
-    ///
-    /// The ids are collected before anything is closed, because closing awaits: removing an entry
-    /// while the dictionary is being read would let a reentrant call act on a client that is
-    /// already closed.
-    private func pruneClients() async throws {
-        let now = Self.clock.now
-        let expired = clients.values.filter { $0.expiresAt <= now && $0.inFlight == 0 }.map(\.id)
-        for id in expired {
-            guard let entry = clients.removeValue(forKey: id) else {
-                continue
-            }
-            try await entry.client.shutdown()
-        }
-
-        guard clients.count >= Self.maxCachedClients,
-            let oldest = clients.values.filter({ $0.inFlight == 0 }).min(by: { $0.expiresAt < $1.expiresAt })
-        else {
-            return
-        }
-        if let entry = clients.removeValue(forKey: oldest.id) {
-            try await entry.client.shutdown()
-        }
-    }
+    // Observe pool state in tests without exposing the clients themselves.
+    var idleClientCount: Int { cache.idleCount }
+    var cachedKeys: [String] { cache.keys }
+    var cachedClientLoopCounts: [Int] { cache.loopCounts }
 
     /// The proxy target, with the ports upstream assumes when the URL gives none.
     ///

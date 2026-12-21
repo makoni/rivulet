@@ -41,8 +41,7 @@ extension RivuletCLI {
             let rivulet = try await ApplicationFactory.makePrepared(config: config)
 
             let clock = SystemClock()
-            let fetcher = Fetcher(options: config.fetcher)
-            let pipeline = RefreshPipeline(storage: rivulet.storage, fetcher: fetcher,
+            let pipeline = RefreshPipeline(storage: rivulet.storage, fetcher: rivulet.fetcher,
                 options: config.fetcher, nextCheck: config.nextCheck, clock: clock,
                 dispatcher: rivulet.dispatcher)
             let scheduler = Scheduler(storage: rivulet.storage, clock: clock,
@@ -52,7 +51,6 @@ extension RivuletCLI {
             do {
                 outcomes = try await scheduler.tick()
             } catch {
-                try? await fetcher.shutdown()
                 try? await rivulet.shutdown()
                 throw error
             }
@@ -73,7 +71,6 @@ extension RivuletCLI {
             }
             context.console.print("Refreshed \(ran) feed(s), \(failed) failed.")
 
-            try await fetcher.shutdown()
             try await rivulet.shutdown()
         }
     }

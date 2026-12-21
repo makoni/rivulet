@@ -41,15 +41,20 @@ public struct RivuletApplication: Sendable {
     /// never prevents the teardown itself.
     public func shutdown() async throws {
         await dispatcher.shutdown()
-        try await fetcher.shutdown()
-        try await mediaFetcher.shutdown()
-        try await integrationClient.shutdown()
+        // A route still unwinding during teardown must not reopen an outbound pool.
+        // Finish all cleanup even if one of the clients fails to close.
+        var failure: (any Error)?
+        for client in [fetcher, mediaFetcher] {
+            do { try await client.close() } catch { failure = failure ?? error }
+        }
+        do { try await integrationClient.close() } catch { failure = failure ?? error }
 
         do {
             try await storage.checkpoint()
         } catch {
             application.logger.warning("WAL checkpoint on shutdown failed: \(error)")
         }
-        try await application.asyncShutdown()
+        do { try await application.asyncShutdown() } catch { failure = failure ?? error }
+        if let failure { throw failure }
     }
 }

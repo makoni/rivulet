@@ -1067,9 +1067,10 @@ builds — `parsing_error_count DESC, title` — and the category title through 
     built with `WithoutRedirects` is not followed, so such a probe answers the redirect itself, and the
     reference builds each probe on a clone of the builder so the flag does not reach its other requests.
   - The timeout is one deadline shared by all hops, as the reference's `Client.Timeout` is computed
-    once and covers connection, redirects and body reading together; Rivulet sets no per-hop read
-    timeout. A redirect status with an empty `Location` is returned as the response, as Go's `do`
-    does.
+    once and covers DNS resolution, connection, redirects and body reading together. Rivulet
+    stops waiting for a system lookup at the deadline. A call already inside `getaddrinfo`
+    can finish on the thread pool, but its result is discarded. There is no per-hop read timeout.
+    A redirect status with an empty `Location` is returned as the response, as Go's `do` does.
   - A failure the client reports is mapped to the fetcher's categories. An error with no category is
     reported as a network failure with the client's wording, which is the same category the
     reference uses for it: `isNetworkError` is true for `*url.Error` — which `net/http`'s
