@@ -28,12 +28,12 @@
     {
       "api": "miniflux-rest",
       "prefix": "/v1",
-      "prefix_form": "the client builds the base as the url it is given, with the trailing slash the login form keeps, so the base is the whole prefix",
+      "prefix_form": "the login form normalizes the trailing slash and withMinifluxPath appends v1/ under the supplied base URL",
       "calls_read": "read here through the tolerance table",
-      "answered_here": "served here for the path this stage registers",
+      "answered_here": "24 registered REST routes and one expected 404",
       "run_answered_on": "the reference",
       "read_from": "minifluxclient/src/main/java/com/jocmp/minifluxclient/Miniflux.kt",
-      "note": "the app's own source declares this half as a second source; the rule that reads the halves reads it as the prefix the port registers one route on, and its calls are read as data through the tolerance row for the answer, because the run that left the record lines on this path answered on the reference",
+      "note": "GET /v1/categories/{categoryID} has no route. Rivulet returns 404 and Miniflux returns 405.",
       "chain_answer": "## REST v1 routes"
     }
   ],

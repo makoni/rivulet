@@ -79,7 +79,9 @@ import Vapor
                 try await insertKey(connection, userID: run.user.id, token: token)
                 try await sqlDatabase(connection).raw("UPDATE entries SET updated_at = 100").run()
             }
-            let id = try #require(run.entryIDs["Entry one"])
+            // Each writer must advance its own row's changed_at to appear in the next page.
+            let starredID = try #require(run.entryIDs["Entry one"])
+            let readID = try #require(run.entryIDs["Entry two"])
             let path = "/v1/entries?changed_after=100"
             let initial = try await page(run.app, run.base, path)
             #expect(initial.total == 0)
@@ -88,28 +90,31 @@ import Vapor
                 storedHash: run.user.storedHash)
             for _ in 0..<2 {
                 let edit = try await run.google.post("/reader/api/0/edit-tag", form: [
-                    "T": googleToken, "i": String(id), "a": "user/-/state/com.google/starred"])
+                    "T": googleToken, "i": String(starredID), "a": "user/-/state/com.google/starred"])
                 #expect(edit.status == .ok)
                 let mark = try await run.fever.postParts("mark=item&api_key=" + run.user.feverToken,
-                    [("id", String(id)), ("as", "read")])
+                    [("id", String(readID)), ("as", "read")])
                 #expect(mark.status == .ok)
             }
             let changes = try await page(run.app, run.base, path)
-            #expect(changes.total == 1)
-            #expect(changes.entries.map(\.id) == [id])
-            let item = try #require(changes.entries.first)
-            #expect(item.status == "read")
-            #expect(item.starred)
+            #expect(changes.total == 2)
+            #expect(Set(changes.entries.map(\.id)) == [starredID, readID])
+            let starred = try #require(changes.entries.first { $0.id == starredID })
+            #expect(starred.starred)
+            #expect(starred.status == "unread")
+            let read = try #require(changes.entries.first { $0.id == readID })
+            #expect(read.status == "read")
+            #expect(!read.starred)
 
             let reset = try await request(run.app, run.base, method: .PUT, path: "/v1/entries",
-                body: #"{"entry_ids":[\#(id)],"status":"unread","starred":false}"#)
+                body: #"{"entry_ids":[\#(starredID),\#(readID)],"status":"unread","starred":false}"#)
             #expect(reset.status == .noContent)
             let saved = try await run.fever.get("saved_item_ids&api_key=" + run.user.feverToken)
             #expect(run.fever.body(of: saved).contains(#""saved_item_ids":"""#))
             let unread = try await run.google.get("/reader/api/0/stream/items/ids?output=json"
                 + "&s=user/-/state/com.google/reading-list&xt=user/-/state/com.google/read",
                 header: "GoogleLogin auth=" + googleToken)
-            #expect(try run.google.body(of: unread).contains(#"{"id":"\#(id)"}"#))
+            #expect(try run.google.body(of: unread).contains(#"{"id":"\#(readID)"}"#))
         }
     }
 }
