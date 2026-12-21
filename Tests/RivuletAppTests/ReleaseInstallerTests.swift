@@ -15,7 +15,7 @@ import Testing
         let mock = """
             #!/bin/sh
             set -eu
-            printf '%s\\n' "$@" > "$WORK/request"
+            printf '%s\\n' "$@" >> "$WORK/request"
             while [ "$1" != --output ]; do shift; done
             printf '%s' "$DOWNLOAD" > "$2"
             if [ "$DOWNLOAD" = interrupted ]; then exit 18; fi
@@ -48,11 +48,12 @@ import Testing
     private let check = "cat install.sh | sh -s -- --check https://example.org/api/rivulet 18083"
 
     @Test func downloadsOnlyTheMatchingReleaseAndForwardsSettings() throws {
-        let (status, output) = try run(check + "\ncat request")
+        let (status, output) = try run(check + "\ngrep '^https://' request | sed 's/^/requested /'")
         #expect(status == 0, "\(output)")
         #expect(output.contains("BASE_URL=https://example.org/api/rivulet\n"))
         #expect(output.contains("LISTEN_ADDR=127.0.0.1:18083\n"))
-        #expect(output.contains("https://github.com/makoni/rivulet/releases/download/v1.2.3/rivulet-linux-x86_64-musl"))
+        let requests = output.split(separator: "\n").filter { $0.hasPrefix("requested ") }
+        #expect(requests == ["requested https://github.com/makoni/rivulet/releases/download/v1.2.3/rivulet-linux-x86_64-musl"])
     }
 
     @Test func downloadErrorsAndMismatchedBytesStopInstallation() throws {
@@ -66,6 +67,10 @@ import Testing
     @Test func truncatedInstallerNeverStartsADownload() throws {
         let (status, _) = try run("""
             sed '$d' install.sh | sh -s -- --check https://example.org
+            # A cut just before the arguments must not turn --check into an interactive install.
+            sed '$s/install_release.*/install_release/' install.sh > partial
+            if sh -n partial; then exit 1; fi
+            if sh -s -- --check https://example.org < partial; then exit 1; fi
             test ! -e request
             """)
         #expect(status == 0)

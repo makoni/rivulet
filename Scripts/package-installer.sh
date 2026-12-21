@@ -60,7 +60,7 @@ HEADER
         sudo bash deploy/install.sh "$@"
     fi
 }
-install_release "$@"
+{ install_release "$@"; }
 FOOTER
 } > "$work/install.sh"
 sh -n "$work/install.sh"
