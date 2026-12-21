@@ -32,7 +32,7 @@
 
     ```sh
     rivulet migrate
-    rivulet backup --verify /var/backups/rivulet.db
+    rivulet backup --verify "$HOME/rivulet-backup.db"
     rivulet vacuum
     rivulet serve
     ```

@@ -46,11 +46,11 @@ cannot know whether the copy fits, and a size it cannot read counts as nothing. 
 not checked, because it rebuilds the file it already holds rather than writing a copy beside it.
 
 ```sh
-# Put the target outside the data directory; the path is used as it is read.
-rivulet backup "/var/backups/rivulet-$(date +%F).db"
+# For manual installations, choose a writable directory outside the data directory.
+rivulet backup "/var/backups/rivulet/snapshot-$(date +%F).db"
 
 # Replacing the copy the same name holds is the flag, not the default.
-rivulet backup --force "/var/backups/rivulet-$(date +%F).db"
+rivulet backup --force "/var/backups/rivulet/snapshot-$(date +%F).db"
 ```
 
 A backup is a plain SQLite file. Verify it with `PRAGMA quick_check` or restore it to a

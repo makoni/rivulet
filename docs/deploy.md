@@ -111,8 +111,11 @@ curl -fsS http://127.0.0.1:8080/healthcheck
 
 ## Backups
 
+The installer creates `/var/backups/rivulet/`. For a manual installation choose an existing
+directory outside the live data directory that the database owner can write.
+
 ```sh
-rivulet backup --verify /var/backups/rivulet.db
+rivulet backup --verify /var/backups/rivulet/snapshot.db
 rivulet vacuum
 ```
 
@@ -146,7 +149,7 @@ next check is now in the past are fetched at the next pass. Keep the clock synch
 ## Upgrade
 
 1. Stop the service and take a verified backup with the old binary. Use a fresh path, for example
-   `RUN_MIGRATIONS=false rivulet backup --verify /var/backups/before-upgrade.db`.
+   `RUN_MIGRATIONS=false rivulet backup --verify /var/backups/rivulet/before-upgrade.db`.
 2. Replace the binary and run `rivulet migrate` against the same `DATABASE_URL`. It prints the
    versions applied or reports that the schema is current. If a migration fails, the batch rolls
    back. Fix the reported problem and run the command again.

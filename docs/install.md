@@ -28,15 +28,22 @@ deploy/
 
 For a development build, run the following on an x86-64 Linux build machine with Swift and
 the Static Linux SDK named in `Scripts/build-release.sh`. Use an empty staging directory.
-The example stages the build output and creates a checksum before transferring it.
+The example prefers a freshly packaged release asset. For builds that produce only
+the raw executable, it generates a checksum locally.
 Replace `admin@example.org` with your SSH login.
 
 ```sh
 Scripts/build-release.sh
 package=$(mktemp -d)
 cp -R deploy "$package/"
-cp .build/static/out/Products/Release-staticlinux-x86_64/rivulet "$package/rivulet-linux-x86_64-musl"
-(cd "$package" && sha256sum rivulet-linux-x86_64-musl > rivulet-linux-x86_64-musl.sha256)
+binary=.build/static/out/Products/Release-staticlinux-x86_64/rivulet
+asset=.build/static/assets/rivulet-linux-x86_64-musl
+if test "$asset" -nt "$binary" && test -f "$asset.sha256"; then
+    cp "$asset" "$asset.sha256" "$package/"
+else
+    cp "$binary" "$package/rivulet-linux-x86_64-musl"
+    (cd "$package" && sha256sum rivulet-linux-x86_64-musl > rivulet-linux-x86_64-musl.sha256)
+fi
 ssh admin@example.org 'mkdir -m 700 rivulet-install'
 scp -r "$package/deploy" "$package"/rivulet-linux-x86_64-musl* admin@example.org:rivulet-install/
 ```
@@ -97,16 +104,19 @@ sudo rivulet-ctl status --json
 
 ## 4. Serve the API over HTTPS
 
-Keep the listener on loopback. The [Nginx snippet](../deploy/nginx-rivulet.conf) assumes the
+Back up your site's configuration and any existing snippet first. Keep the listener on loopback. The [Nginx snippet](../deploy/nginx-rivulet.conf) assumes the
 prefix `/rivulet/` is free. Inspect the snippet first. Match its port and path to your settings.
 If you use a different prefix, change every occurrence of `/rivulet` in the snippet.
 Review any `add_header` directives on your site and repeat required headers in the new location.
 
 ```sh
-sudo install -m 0644 deploy/nginx-rivulet.conf /etc/nginx/snippets/rivulet.conf
+sudo test ! -e /etc/nginx/snippets/rivulet.conf &&
+    sudo test ! -L /etc/nginx/snippets/rivulet.conf &&
+    sudo install -m 0644 deploy/nginx-rivulet.conf /etc/nginx/snippets/rivulet.conf
 ```
 
-Back up your site's configuration. Add this line **inside the existing HTTPS server block**,
+If the snippet already exists, inspect it and merge changes by hand before proceeding.
+Add this line **inside the existing HTTPS server block**,
 alongside its other locations.
 
 ```nginx
@@ -165,7 +175,7 @@ sudo install -m 0755 rivulet-linux-x86_64-musl /usr/local/bin/rivulet
 sudo rivulet-ctl migrate
 sudo rivulet-ctl status --json
 sudo systemctl start rivulet.service
-curl -fsS --max-time 15 http://127.0.0.1:8080/readiness
+curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 15 http://127.0.0.1:8080/readiness
 ```
 
 Review changes to the unit and helper in the new release before replacing local customizations.

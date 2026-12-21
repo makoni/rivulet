@@ -30,7 +30,7 @@
 
       @Step {
         Subscribe to a feed with `rivulet add https://example.com/feed.xml --user alice`. The feed is
-        fetched on the server's next scheduler pass, or right away with `rivulet refresh`.
+        fetched on the next scheduler pass when due. `rivulet refresh` fetches due feeds.
       }
 
       @Step {
@@ -39,7 +39,7 @@
       }
 
       @Step {
-        Take a backup with `rivulet backup --verify /var/backups/rivulet.db`, which writes a
+        Take a backup with `rivulet backup --verify "$HOME/rivulet-backup.db"`, which writes a
         consistent copy and checks its integrity.
       }
     }
