@@ -19,7 +19,7 @@
     {
       "api": "google-reader",
       "prefix": "/reader/api/0",
-      "prefix_form": "the client appends the prefix itself, so the base holds only host and port",
+      "prefix_form": "GoogleReader creates a Retrofit client with the supplied base URL and relative paths",
       "calls_read": "read here",
       "answered_here": "served here",
       "run_answered_on": "the reference",

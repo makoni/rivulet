@@ -1,9 +1,7 @@
 import Foundation
 import Testing
 
-///The recorded client calling sets the replay suite reads. `replayed.txt` beside them lists, for
-///reference, the test that replays each recorded call or why it is not replayed; `docs/clients.md`
-///describes the clients.
+/// Client requests and conventions. See `CallingSets/replayed.txt` for the API suites covering them.
 enum CallingSets {
     ///One client's calling set, as the record file writes it. Only the fields the pins read are
     ///modelled.
@@ -42,11 +40,13 @@ enum CallingSets {
             let path: String?
             let dispatch: String?
             let pageSize: String?
+            let idPrefix: String?
             let idForm: String?
 
             enum CodingKeys: String, CodingKey {
                 case key, method, auth, names, path, dispatch
                 case pageSize = "page_size"
+                case idPrefix = "id_prefix"
                 case idForm = "id_form"
             }
         }

@@ -1,74 +1,74 @@
-# For each recorded call (`<client>/<call>`): the test in `ClientSequenceReplayTests` that replays it,
-# or why it is not replayed. Reference only; no test reads this file. Reeder Classic records no calls.
-capy-reader/accounts/ClientLogin | the order pin, on the order its own call graph reaches them in
-capy-reader/reader/api/0/subscription/list | the order pin, on the order its own call graph reaches them in
-capy-reader/reader/api/0/tag/list | the order pin, on the order its own call graph reaches them in
-capy-reader/reader/api/0/stream/items/ids | the order pin, on the order its own call graph reaches them in
-capy-reader/reader/api/0/token | the order pin, and the auth half the token pin reads for every call every set records
-capy-reader/reader/api/0/stream/items/contents | the order pin, on the order its own call graph reaches them in
-capy-reader/reader/api/0/edit-tag | the order pin, on the order its own call graph reaches them in
-capy-reader/reader/api/0/rename-tag | the order pin, on the order its own call graph reaches them in
-capy-reader/reader/api/0/disable-tag | the order pin, on the order its own call graph reaches them in
-capy-reader/reader/api/0/subscription/quickadd | the order pin, on the order its own call graph reaches them in
-capy-reader/reader/api/0/subscription/edit | the order pin, on the order its own call graph reaches them in
-netnewswire/accounts/ClientLogin | the login half is the one route that carries no auth wrapper
-netnewswire/reader/api/0/token | the header half, on the call that names no body pair
-netnewswire/reader/api/0/tag/list | the order the set records, and the output check on the read half
-netnewswire/reader/api/0/rename-tag | the order the set records
-netnewswire/reader/api/0/disable-tag | the order the set records
-netnewswire/reader/api/0/subscription/list | the order the set records
-netnewswire/reader/api/0/subscription/edit | the order the set records, and the two forms of the stream value it sends
-netnewswire/reader/api/0/subscription/quickadd | the pair that reaches the merged form through the query
-netnewswire/reader/api/0/stream/items/contents | the item id read as this client writes it, unpadded
-netnewswire/reader/api/0/stream/items/ids | the page size this client sends, which is below the clamp
-netnewswire/reader/api/0/edit-tag | the item id read as the same client writes it padded, on the other call
-feedflow/accounts/ClientLogin | the order the set records
-feedflow/reader/api/0/subscription/list | the order the set records
-feedflow/reader/api/0/stream/items/ids | the page size this client sends, which is above the clamp
-feedflow/reader/api/0/edit-tag | the output pair read from the query half on a POST
-feedflow/reader/api/0/rename-tag | the order the set records
-feedflow/reader/api/0/edit-tag#disable-tag | the guard the merged form answers for a call with no add and no remove pair
-feedflow/reader/api/0/subscription/edit | the order the set records
-feedflow/reader/api/0/subscription/quickadd | the whole pair sent in the body
-feedflow/reader/api/0/stream/contents | the path no route registers, which reaches the catch-all answer
-feedflow/reader/api/0/stream/items/contents | the order the set records
-feedflow/reader/api/0/token | the token half this client refetches when the answer carries the bad-token name
-newsflash/fever/?api | the default branch, read on the base document
-newsflash/fever/groups | the order the set records
-newsflash/fever/feeds | the order the set records
-newsflash/fever/favicons | the order the set records
-newsflash/fever/items | the order the set records, and the page the read is given
-newsflash/fever/items/since_id | the name the switch answers
-newsflash/fever/items/max_id | the name the switch answers
-newsflash/fever/items/with_ids | not replayed here: the guard is this client's own, applied before the request is sent
-newsflash/fever/links | the name the switch has no case for
-newsflash/fever/unread_item_ids | the order the set records
-newsflash/fever/saved_item_ids | the order the set records
-newsflash/fever/mark/item | the order the set records, and the guard at or below zero
-newsflash/fever/mark/feed | the order the set records
-newsflash/fever/mark/group | the order the set records, and the user-wide half of the branch
-capy-reader/GET /v1/feeds | the route pin, on the path the pattern registers
-capy-reader/GET /v1/feeds/{feedID} | the route pin, on the path the pattern registers
-capy-reader/POST /v1/feeds | the route pin, on the path the pattern registers
-capy-reader/PUT /v1/feeds/{feedID} | the route pin, on the path the pattern registers
-capy-reader/DELETE /v1/feeds/{feedID} | the route pin, on the path the pattern registers
-capy-reader/GET /v1/feeds/{feedID}/icon | the route pin, on the path the pattern registers
-capy-reader/PUT /v1/feeds/{feedID}/refresh | the route pin, on the path the pattern registers
-capy-reader/PUT /v1/feeds/{feedID}/mark-all-as-read | the route pin, on the path the pattern registers
-capy-reader/GET /v1/entries | the route pin, on the path the pattern registers
-capy-reader/GET /v1/feeds/{feedID}/entries | the route pin, on the path the pattern registers
-capy-reader/GET /v1/entries/{entryID} | the route pin, on the path the pattern registers
-capy-reader/PUT /v1/entries | the route pin, on the path the pattern registers
-capy-reader/PUT /v1/entries/{entryID}/bookmark | the route pin, on the path the pattern registers
-capy-reader/POST /v1/entries/{entryID}/save | RestV1SaveEntryTests, on the path the pattern registers and the send it starts
-capy-reader/GET /v1/integrations/status | the route pin, on the path the pattern registers
-capy-reader/GET /v1/categories | the route pin, on the path the pattern registers
-capy-reader/GET /v1/categories/{categoryID} | not replayed here: the port registers no route for this path
-capy-reader/POST /v1/categories | the route pin, on the path the pattern registers
-capy-reader/PUT /v1/categories/{categoryID} | the route pin, on the path the pattern registers
-capy-reader/DELETE /v1/categories/{categoryID} | the route pin, on the path the pattern registers
-capy-reader/GET /v1/categories/{categoryID}/feeds | the route pin, on the path the pattern registers
-capy-reader/GET /v1/categories/{categoryID}/entries | the route pin, RestV1CategoryRouteTests.theCategoryEntriesListingAnswersOnlyTheEntriesOfTheCategoryItIsGiven
-capy-reader/PUT /v1/categories/{categoryID}/mark-all-as-read | the route pin, RestV1CategoryRouteTests.theMarkWriteAnswersNoContentForTheRowsOfTheCategoryAndAccountItIsGiven
-capy-reader/GET /v1/icons/{iconID} | the route pin, RestV1IconRouteTests.theIconReadAnswersTheThreeKeysInOrderForTheIconOfTheAccountThatUsesIt
-capy-reader/GET /v1/me | the route pin, on the path the pattern registers
+# Coverage by recorded call. ClientSequenceReplayTests checks route registration for every set.
+# The listed suites exercise each operation or fallback. Reeder Classic has no public calling set.
+capy-reader/accounts/ClientLogin | GoogleReaderAuthTests
+capy-reader/reader/api/0/subscription/list | GoogleReaderSubscriptionListTests
+capy-reader/reader/api/0/tag/list | GoogleReaderHandlerTests
+capy-reader/reader/api/0/stream/items/ids | GoogleReaderHandlerTests
+capy-reader/reader/api/0/stream/items/contents | GoogleReaderContentHandlerTests
+capy-reader/reader/api/0/edit-tag | GoogleReaderHandlerTests, GoogleReaderSaveEntryTests
+capy-reader/reader/api/0/rename-tag | GoogleReaderWriteHandlerTests
+capy-reader/reader/api/0/disable-tag | GoogleReaderWriteHandlerTests
+capy-reader/reader/api/0/subscription/quickadd | GoogleReaderSubscriptionQuickAddTests
+capy-reader/reader/api/0/subscription/edit | GoogleReaderSubscriptionEditTests
+capy-reader/reader/api/0/token | GoogleReaderAuthTests
+capy-reader/GET /v1/feeds | RestV1FeedRouteTests
+capy-reader/GET /v1/feeds/{feedID} | RestV1FeedRouteTests
+capy-reader/POST /v1/feeds | RestV1FeedRouteTests
+capy-reader/PUT /v1/feeds/{feedID} | RestV1FeedRouteTests
+capy-reader/DELETE /v1/feeds/{feedID} | RestV1FeedRouteTests
+capy-reader/GET /v1/feeds/{feedID}/icon | RestV1FeedRouteTests
+capy-reader/PUT /v1/feeds/{feedID}/refresh | RestV1FeedRouteTests
+capy-reader/PUT /v1/feeds/{feedID}/mark-all-as-read | RestV1FeedRouteTests
+capy-reader/GET /v1/entries | RestV1EntryRouteTests, RestV1SyncTests
+capy-reader/GET /v1/feeds/{feedID}/entries | RestV1EntryRouteTests, RestV1SyncTests
+capy-reader/GET /v1/entries/{entryID} | RestV1EntryRouteTests
+capy-reader/PUT /v1/entries | RestV1EntryRouteTests
+capy-reader/PUT /v1/entries/{entryID}/bookmark | RestV1EntryRouteTests
+capy-reader/POST /v1/entries/{entryID}/save | RestV1SaveEntryTests
+capy-reader/GET /v1/integrations/status | RestV1IntegrationsStatusTests
+capy-reader/GET /v1/categories | RestV1CategoryRouteTests
+capy-reader/GET /v1/categories/{categoryID} | RestV1CategoryRouteTests (no GET route, 404)
+capy-reader/POST /v1/categories | RestV1CategoryRouteTests
+capy-reader/PUT /v1/categories/{categoryID} | RestV1CategoryRouteTests
+capy-reader/DELETE /v1/categories/{categoryID} | RestV1CategoryRouteTests
+capy-reader/GET /v1/categories/{categoryID}/feeds | RestV1CategoryRouteTests
+capy-reader/GET /v1/categories/{categoryID}/entries | RestV1CategoryRouteTests, RestV1SyncTests
+capy-reader/PUT /v1/categories/{categoryID}/mark-all-as-read | RestV1CategoryRouteTests
+capy-reader/GET /v1/icons/{iconID} | RestV1IconRouteTests
+capy-reader/GET /v1/me | RestV1RouteTests
+feedflow/accounts/ClientLogin | GoogleReaderAuthTests
+feedflow/reader/api/0/subscription/list | GoogleReaderSubscriptionListTests
+feedflow/reader/api/0/stream/items/ids | GoogleReaderHandlerTests
+feedflow/reader/api/0/stream/contents | ClientSequenceReplayTests (catch-all returns 200 and [])
+feedflow/reader/api/0/token | GoogleReaderAuthTests
+feedflow/reader/api/0/stream/items/contents | GoogleReaderContentHandlerTests
+feedflow/reader/api/0/edit-tag | GoogleReaderHandlerTests, GoogleReaderSaveEntryTests
+feedflow/reader/api/0/rename-tag | GoogleReaderWriteHandlerTests
+feedflow/reader/api/0/edit-tag#disable-tag | ClientSequenceReplayTests (missing add/remove returns 500)
+feedflow/reader/api/0/subscription/edit | GoogleReaderSubscriptionEditTests
+feedflow/reader/api/0/subscription/quickadd | GoogleReaderSubscriptionQuickAddTests
+netnewswire/accounts/ClientLogin | GoogleReaderAuthTests
+netnewswire/reader/api/0/token | GoogleReaderAuthTests
+netnewswire/reader/api/0/tag/list | GoogleReaderHandlerTests
+netnewswire/reader/api/0/rename-tag | GoogleReaderWriteHandlerTests
+netnewswire/reader/api/0/disable-tag | GoogleReaderWriteHandlerTests
+netnewswire/reader/api/0/subscription/list | GoogleReaderSubscriptionListTests
+netnewswire/reader/api/0/subscription/edit | GoogleReaderSubscriptionEditTests
+netnewswire/reader/api/0/subscription/quickadd | GoogleReaderSubscriptionQuickAddTests
+netnewswire/reader/api/0/stream/items/contents | GoogleReaderContentHandlerTests, ClientSequenceReplayTests
+netnewswire/reader/api/0/stream/items/ids | GoogleReaderHandlerTests
+netnewswire/reader/api/0/edit-tag | GoogleReaderHandlerTests, GoogleReaderSaveEntryTests, ClientSequenceReplayTests
+newsflash/fever/?api | FeverDispatchTests
+newsflash/fever/groups | FeverReadsTests
+newsflash/fever/feeds | FeverReadsTests
+newsflash/fever/favicons | FeverReadsTests
+newsflash/fever/items | FeverItemsTests
+newsflash/fever/items/since_id | FeverItemsTests
+newsflash/fever/items/max_id | FeverItemsTests
+newsflash/fever/items/with_ids | FeverItemsTests (the library enforces the 50-ID bound before sending)
+newsflash/fever/links | ClientSequenceReplayTests (base document)
+newsflash/fever/unread_item_ids | FeverReadsTests
+newsflash/fever/saved_item_ids | FeverReadsTests
+newsflash/fever/mark/item | FeverWriteTests
+newsflash/fever/mark/feed | FeverWriteTests
+newsflash/fever/mark/group | FeverWriteTests

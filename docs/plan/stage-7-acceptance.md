@@ -8,10 +8,9 @@
 
 - The calling sets of five clients — NetNewsWire, FeedFlow, NewsFlash, Capy Reader (read from their
   source at a named commit) and Reeder Classic (from its documentation) — recorded in
-  `Tests/RivuletIntegrationTests/CallingSets/` and replayed against the served app by
-  `ClientSequenceReplayTests`.
-- Walks with the real apps for every client; `docs/clients.md` has the setup for each and what is
-  still unwalked.
+  `Tests/RivuletIntegrationTests/CallingSets/`. `ClientSequenceReplayTests` checks routes and replays
+  selected requests. The API suites cover individual operations.
+- Setup instructions in `docs/clients.md` and hands-on results in the release checklist (issue 130).
 - A comparison against a running Miniflux 2.3.3 over a shared corpus. It found no difference beyond
   the deliberate ones recorded in `docs/parity.md`; the comparison harness has since been removed,
   because the port is complete and Miniflux is no longer the moving target.
