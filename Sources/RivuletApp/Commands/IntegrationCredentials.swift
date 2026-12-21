@@ -62,44 +62,27 @@ extension RivuletCLI {
             // command asks for anything.
             let provider = try Self.providerName(signature.provider)
 
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
             let console = context.console
-            if provider == nil {
-                let values = try Values(account: AccountCommand.read(console, prompt: "Account: ", secure: false),
+            try await AccountCommand.withStorage(environment: environment) { storage in
+                let account = try AccountCommand.read(console, prompt: "Account: ", secure: false)
+                if let provider {
+                    try await storage.withConnection { connection in
+                        try await storeProvider(provider, account, console: console,
+                            settings: IntegrationRepository(connection), users: UserRepository(connection))
+                    }
+                    return
+                }
+
+                let values = try Values(
+                    account: account,
                     feverName: AccountCommand.read(console, prompt: "Fever username: ", secure: false),
                     feverPassword: AccountCommand.read(console, prompt: "Fever password: ", secure: true),
                     googleReaderName: AccountCommand.read(console, prompt: "Google Reader username: ", secure: false),
                     googleReaderPassword: AccountCommand.read(console, prompt: "Google Reader password: ", secure: true))
-
-                do {
-                    try await rivulet.storage.withConnection { connection in
-                        try await store(values, users: UserRepository(connection), console: console)
-                    }
-                } catch {
-                    try? await rivulet.shutdown()
-                    throw error
+                try await storage.withConnection { connection in
+                    try await store(values, users: UserRepository(connection), console: console)
                 }
-
-                try await rivulet.shutdown()
-                return
             }
-
-            let account = try AccountCommand.read(console, prompt: "Account: ", secure: false)
-            do {
-                try await rivulet.storage.withConnection { connection in
-                    try await storeProvider(provider!, account, console: console,
-                        settings: IntegrationRepository(connection), users: UserRepository(connection))
-                }
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
-            }
-
-            try await rivulet.shutdown()
         }
 
         /// What one run read: the account name and the two credential pairs, each already trimmed.
