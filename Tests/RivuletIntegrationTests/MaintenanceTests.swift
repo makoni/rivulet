@@ -301,6 +301,8 @@ import Vapor
                         "PRAGMA max_page_count = \(pageCount + 10)", on: connection
                     )
                     defer { try? await RawSQL.run("PRAGMA max_page_count = -1", on: connection) }
+                    _ = try await seedEntry(connection, userID: seed.userID, feedID: seed.feedID,
+                        hash: "early", title: "Pending")
                     _ = try await EntryRepository(connection).upsert(
                         userID: seed.userID,
                         feedID: seed.feedID,
@@ -323,6 +325,16 @@ import Vapor
                 let count = try await EntryRepository(connection)
                     .count(EntryQuery(userID: seed.userID))
                 #expect(count == 1)
+            }
+            try await storage.withTransaction { connection in
+                #expect(try await searchCount(connection, term: "Pending") == 0)
+                _ = try await seedEntry(connection, userID: seed.userID, feedID: seed.feedID,
+                    hash: "early", title: "Pending")
+            }
+            try await storage.withConnection { connection in
+                #expect(try await searchCount(connection, term: "Pending") == 1)
+                try await RawSQL.run("INSERT INTO entries_fts(entries_fts, rank) VALUES ('integrity-check', 1)",
+                    on: connection)
             }
             try await storage.quickCheck()
         }
