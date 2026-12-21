@@ -8,7 +8,7 @@ afterthought — they run in CI together with unit tests.
 | Level | Location | Scope |
 | --- | --- | --- |
 | Unit | `Tests/RivuletCoreTests`, `Tests/RivuletAppTests` | Pure logic: date parsing, charset, sanitizer rules, merge decisions, scheduling math, config, OPML, log formatting |
-| Fixture/golden | `Tests/RivuletCoreTests/Fixtures/` (target resources, added in stage 3) | Ported Miniflux corpora: encoding (11 files), parser (8), XML (3), sanitizer (2) — input bytes → golden output — plus the three corpora the port wrote from the reference's output: the hostile sanitizer corpus, the XML tolerance table and the parser error corpus |
+| Fixture/golden | `Tests/RivuletCoreTests/Fixtures/` (target resources, added in stage 3) | Ported Miniflux corpora: encoding (11 files), parser (8 upstream and 4 local examples), XML (3), sanitizer (2) — input bytes → golden output — plus the three corpora the port wrote from the reference's output: the hostile sanitizer corpus, the XML tolerance table and the parser error corpus |
 | Integration | `Tests/RivuletIntegrationTests` | Real SQLite in a temp dir, local stub feed server, the full Vapor app over real HTTP |
 | Documentation | `Tests/RivuletAppTests/DocumentationConsistencyTests.swift` | The README, the deployment docs, the DocC catalog and the deploy examples show only registered commands, declared flags and configuration variables; the README's configuration table lists exactly the variables the configuration reads; every public declaration has a doc comment |
 | Manual | `Scripts/` | Real clients, the static release build, the DocC archive and rough performance numbers — see below |
@@ -222,16 +222,22 @@ its own `README.md` recording provenance: upstream repository, commit `c4d54f87`
 files were copied verbatim vs regenerated. `NOTICE` is updated when fixtures land. Each ported case
 carries a comment pointing to the original Go test (`internal/reader/...`).
 
-The parser corpus (`ParserCorpusTests`) reads the 8 fixtures end to end. Upstream uses these files
-only as benchmark and fuzz inputs, so there is no upstream assertion to port, and the expected
-values could not come from a test. They were obtained by running the reference itself — Miniflux
-v2.3.3, Go 1.26.0, the version `go.mod` declares — over these bytes with `TZ=UTC`. The run is a
-scratch package inside a verbatim copy of the clone, because the `internal/` packages cannot be
-imported from another module, so nothing in the repository depends on a Go toolchain. Each golden
-file pins one value per line as `path = value`, says that its values are the reference's output for
-that fixture, names the rule its fixture pins, and says what it cannot show; a value that would
-break a line is written escaped, and content longer than the files keep readable is pinned as its
-first 120 code points plus its SHA-256, which pins the whole of it.
+The 12 fixtures in `ParserCorpusTests` go through `FeedParser.parse`, including format detection.
+Eight come from Miniflux benchmarks and fuzz seeds. The four local examples cover RSS 0.91 and
+0.92, Atom 0.3 and JSON Feed 1.1. They exercise relative links, title fallbacks, dates with
+offsets, item identity, HTML and enclosures.
+
+To reproduce the golden files, use a scratch package inside a copy of Miniflux v2.3.3
+(`c4d54f87`, Go 1.26.0, `TZ=UTC`) so Go allows the internal imports. Call
+`parser.DetectFeedFormat` and `parser.ParseFeed` with the fixture bytes and the base URL
+in the test table. For the four local files the base is `https://example.org/feeds/index`.
+Write the resulting fields as `path = value`, escape line breaks and use `(empty)` for empty
+strings. Long content uses the first 120 code points and SHA-256 of the full content.
+
+`ParserBoundsTests` covers both sides of the tree depth limit and integer overflow in RSS.
+`RefreshRecoveryTests` uses a loopback server and SQLite. It checks the retry headers, error
+counter, schedule, read and starred state, and search results after a rejected response, a
+successful update and a 304. The same suite checks oversized discovery pages and invalid OPML.
 
 The sanitizer fixture corpus (`SanitizerFixtureCorpusTests`) reads the two `sanitizer/` HTML
 fixtures the same way, end to end, and its golden files hold the output as bytes with no header
@@ -241,14 +247,9 @@ Go 1.26.0, the reference's test helper options — `OpenLinksInNewTab: true` wit
 file, because the URLs the sanitizer writes out are resolved against it, and it ran in a copy of the
 pinned clone so the clone itself stayed clean.
 
-All five things in the corpus that are not copies of an upstream file — the 8 parser goldens, the
-two sanitizer goldens and the three corpora — were run again on that toolchain, and every value
-reproduces the file committed here except the two kinds of line the files name: the two date lines
-of `rdf_UTF8.xml`, which record the clock the suite injects, because the adapter answers with the
-clock for an item that has no date, so a run answers with its own clock for them; and the outcome
-lines of the parser error corpus, which name the branch the switch takes, and which for a routed
-case whose scan fails are not what the reference answers — for those two it answers with the failure
-the adapter reports.
+The reference output has two exceptions. The RDF fixture has two undated items, so the
+expected dates use the injected clock. Two lines in the parser error corpus describe which
+adapter ran, while the reference reports the error that adapter returned.
 
 Only the values named below were traced independently of the run, from the fixture bytes; every
 other pinned value rests on the run, which is why the golden files and the test say plainly that a

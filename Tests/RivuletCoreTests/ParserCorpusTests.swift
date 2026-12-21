@@ -6,18 +6,8 @@ import Foundation
 import Testing
 @testable import RivuletCore
 
-/// The parser fixture corpus: the 8 fixtures read end to end against the reference's own output.
-///
-/// Upstream uses these files only as benchmark and fuzz inputs, so no Go test states what the parse
-/// produces. The golden files in `Fixtures/parser/golden/` carry the values the reference produces,
-/// written by running Miniflux v2.3.3 at commit `c4d54f87` on Go 1.26.0, the version `go.mod`
-/// declares, over these bytes with `TZ=UTC`, and the method is recorded in `docs/testing.md`. Every
-/// golden value is the reference's, never this implementation's, so a failure here is a difference
-/// in the implementation under test, and recording it in `docs/parity.md` is the only way a
-/// difference can stay. Re-running the reference on that toolchain reproduces every value here
-/// except the two date lines of `rdf_UTF8.xml`, which record the clock this suite injects: the
-/// adapter reads the clock for an item that has no date, so a run answers with its own clock for
-/// them.
+/// Compare upstream fixtures and four local format examples with Miniflux v2.3.3.
+/// See `docs/testing.md` for the reference run and the injected RDF dates.
 ///
 /// Each golden line pins one value as `path = value`, and every golden value is the reference's,
 /// never this implementation's. The paths are the fields the adapters write, plus `format`,
@@ -43,6 +33,10 @@ import Testing
     /// Each case names the fixture and the base URL its golden file was written with. The format is
     /// not carried here: the test detects it, because that is one of the values the golden pins.
     private static let corpus = [
+        ("atom_03.xml", "https://example.org/feeds/index"),
+        ("json_11.json", "https://example.org/feeds/index"),
+        ("rss_091.xml", "https://example.org/feeds/index"),
+        ("rss_092.xml", "https://example.org/feeds/index"),
         ("encoding_ISO-8859-1.xml", "https://example.org/feed.xml"),
         ("encoding_WINDOWS-1251.xml", "https://example.org/feed.xml"),
         ("large_atom.xml", "https://example.org/feed.atom"),
@@ -57,35 +51,12 @@ import Testing
     @Test(arguments: corpus) func fixtureMatchesItsGolden(fixture: String, baseURL: String) throws {
         let data = try Fixtures.data("parser/\(fixture)")
         let detected = FeedFormatDetector.detect(data)
-        let feed = try parse(fixture: fixture, data: data, baseURL: baseURL, detected: detected)
+        let feed = try FeedParser.parse(baseURL: baseURL, data: data, now: clock)
 
         for (path, expected) in try golden(fixture: fixture) {
             #expect(value(for: path, from: feed, detected: detected) == expected,
                 Comment("\(fixture): \(path)"))
         }
-    }
-
-    /// The dispatch `ParseFeed` makes: the format decides the adapter, and for Atom the version
-    /// decides which one reads the document.
-    private func parse(fixture: String, data: Data, baseURL: String, detected: DetectedFormat) throws
-        -> ParsedFeed {
-        switch detected.format {
-        case .atom:
-            return detected.version == "0.3"
-                ? try Atom03Adapter.parse(baseURL: baseURL, data: data, now: clock)
-                : try Atom10Adapter.parse(baseURL: baseURL, data: data, now: clock)
-        case .rss: return try RSSAdapter.parse(baseURL: baseURL, data: data, now: clock)
-        case .rdf: return try RDFAdapter.parse(baseURL: baseURL, data: data, now: clock)
-        case .json: return try JSONFeedAdapter.parse(baseURL: baseURL, data: data, now: clock)
-        case .unknown: throw UndetectedFormat(fixture: fixture)
-        }
-    }
-
-    /// A fixture whose format the port cannot detect fails here rather than against a golden line.
-    /// The typed "not a feed" error the reference returns is an open item in the plan, so the
-    /// corpus cannot assert it yet.
-    private struct UndetectedFormat: Error {
-        let fixture: String
     }
 
     private func golden(fixture: String) throws -> [(path: String, value: String)] {

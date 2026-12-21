@@ -15,7 +15,8 @@ enum JSONReader {
     ///
     /// - Throws: ``JSONError`` for bytes the machine cannot read.
     static func read(_ data: Data) throws -> JSONValue {
-        var scanner = JSONScanner(data)
+        // Reject deep containers while scanning, before recursive assembly and release.
+        var scanner = JSONScanner(data, maxNestingDepth: 128)
         var tokens: [JSONToken] = []
         while let token = try scanner.nextToken() { tokens.append(token) }
 

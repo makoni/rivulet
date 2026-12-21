@@ -122,6 +122,27 @@ import RivuletApp
         }
     }
 
+    @Test func largeInvalidFieldsStayOutOfTheConsoleAndStoredError() async throws {
+        let literal = String(repeating: "9", count: 8_192)
+        let xml = "<rss><." + literal + "/></rss>"
+        let json = #"{"items":[{"attachments":[{"size_in_bytes":"# + literal + "}]}]}"
+        try await withRun(behaviors: ["/xml": answer(xml), "/json": answer(json)],
+            feeds: [spec(path: "/xml", due: -2000), spec(path: "/json", due: -1000)]) {
+            _, console, storage, rows in
+            #expect(console.output.contains("2 failed"))
+            #expect(!console.output.contains(literal))
+            for row in rows {
+                let feed = try await storage.withConnection { connection in
+                    try await FeedRepository(connection).fetch(id: row.feedID)
+                }
+                let message = try #require(feed?.parsingErrorMessage)
+                #expect(!message.isEmpty && message.utf8.count < 160)
+                #expect(message.contains(row.path == "/xml" ? "XML" : "JSON"))
+                #expect(console.output.contains(message))
+            }
+        }
+    }
+
     @Test func aFailedJobIsReportedAndDoesNotStopTheRest() async throws {
         try await withRun(behaviors: [
             "/failed": StubFeedServer.Behavior(status: 500, body: Data("nope".utf8)),

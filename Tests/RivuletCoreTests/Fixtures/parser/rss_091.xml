@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="0.91">
+  <channel>
+    <title>Café &amp;amp; Recipes</title>
+    <link>/kitchen/</link>
+    <description>Notes</description>
+    <item>
+      <link>bread.html</link>
+      <description><![CDATA[<p>Rye <em>bread</em></p>]]></description>
+      <pubDate>Tue, 14 Nov 2023 23:13:20 +0100</pubDate>
+    </item>
+  </channel>
+</rss>

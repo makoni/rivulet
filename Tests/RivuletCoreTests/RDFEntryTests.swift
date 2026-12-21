@@ -10,7 +10,7 @@ import Testing
     private let now = ParsedDate(epochSeconds: 1_700_000_000, nanoseconds: 0, zoneName: "UTC",
         zoneOffsetSeconds: 0)
 
-    private let baseNamespaces = " xmlns:rdf=\"http://www.w3.org/1999-02-22-rdf-syntax-ns#\""
+    private let baseNamespaces = " xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\""
         + " xmlns=\"http://purl.org/rss/1.0/\""
     private let dcNamespace = " xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
     private let contentNamespace = " xmlns:content=\"http://purl.org/rss/1.0/modules/content/\""
@@ -33,7 +33,7 @@ import Testing
     /// without a declared default namespace the entry title is empty and falls back to the URL, while the
     /// feed title is still read.
     @Test func itemTitleNeedsTheNamespaceTheChannelTitleDoesNot() throws {
-        let document = "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999-02-22-rdf-syntax-ns#\"><channel>"
+        let document = "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"><channel>"
             + "<title>Example</title><link>http://example.org/</link></channel>"
             + "<item><title>Item</title><link>http://example.org/item</link></item></rdf:RDF>"
         let feed = try RDFAdapter.parse(baseURL: "https://example.org/feed", data: Data(document.utf8), now: now)
