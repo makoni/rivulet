@@ -1,0 +1,16 @@
+# Miniflux v2.3.3 (c4d54f87), parser.ParseFeed with Go 1.26.0 and TZ=UTC.
+format = rss
+version = (empty)
+feed.title = Radio
+feed.feedURL = https://example.org/feeds/index
+feed.siteURL = https://example.org/audio/
+entries = 1
+entry.1.title = Episode 1
+entry.1.url = https://example.org/media/show.mp3
+entry.1.content = Listen & learn
+entry.1.author = (empty)
+entry.1.date = 1609459200 0
+entry.1.hash = be5920053912ca8db76adb02fb66b9009687214dd3bccc1cc59efde60ca5ebc0
+entry.1.enclosure.1.url = https://example.org/media/show.mp3
+entry.1.enclosure.1.mimeType = audio/mpeg
+entry.1.enclosure.1.size = 1234

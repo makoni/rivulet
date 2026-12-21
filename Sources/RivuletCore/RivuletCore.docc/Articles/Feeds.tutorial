@@ -23,6 +23,11 @@
     `list` lists feeds; `--categories` lists categories and `--users` lists accounts, one listing
     per run. `import` and `export` read and write OPML; `import` also takes an `http(s)` URL.
 
+    Rivulet reads RSS, RDF, Atom and JSON Feed. XML feeds, OPML and JSON documents can
+    nest up to 128 levels, counting the root. Atom 1.0 and RDF require the correct XML
+    namespace. If a feed fails to parse, the previous entries and HTTP validators stay
+    intact. Check `rivulet status --json` for the latest error and next check time.
+
     A feed imported with Miniflux's `miniflux:crawler="true"` attribute has the page of each new entry
     fetched, and the CSS selectors in its `miniflux:scraperRules` attribute pick the article out of
     that page; with no selectors, a built-in rule for a few well-known sites is used. When the page has

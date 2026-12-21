@@ -17,7 +17,7 @@ enum JSONError: Error, Equatable, Sendable {
     /// A byte the position the machine is in cannot accept.
     case unexpectedCharacter(character: UInt8, context: String)
 
-    /// A value nested deeper than the depth `pushParseState` limits to, which is 10000.
+    /// A value nested deeper than the scanner or tree reader permits.
     case maxDepthExceeded
 
     /// `UnmarshalTypeError`: the value the machine read is not the type the field it is assigned

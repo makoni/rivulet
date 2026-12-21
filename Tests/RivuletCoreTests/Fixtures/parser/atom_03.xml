@@ -1,0 +1,13 @@
+<feed version="0.3" xmlns="http://purl.org/atom/ns#" xml:lang="fr">
+  <title mode="escaped">Journal</title>
+  <link rel="self" href="/news/atom"/>
+  <link rel="alternate" href="/news/"/>
+  <author><name>Marie</name></author>
+  <entry>
+    <id>tag:example.org,2023:1</id>
+    <link rel="alternate" href="posts/one"/>
+    <issued>invalid</issued>
+    <modified>2023-11-15T03:43:20+05:30</modified>
+    <content mode="escaped" type="text/html">&lt;p&gt;Un &lt;b&gt;été&lt;/b&gt;&lt;/p&gt;</content>
+  </entry>
+</feed>

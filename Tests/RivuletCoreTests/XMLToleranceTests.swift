@@ -94,6 +94,8 @@ import Testing
 
     private func name(of failure: XMLError) -> String {
         switch failure {
+        case .maxDepthExceeded: return "maxDepthExceeded"
+        case .unexpectedRoot: return "unexpectedRoot"
         case .unexpectedEOF: return "unexpectedEOF"
         case .invalidXMLName: return "invalidXMLName"
         case .unexpectedEndElement: return "unexpectedEndElement"

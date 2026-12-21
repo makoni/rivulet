@@ -46,7 +46,10 @@ enum RSSAdapter {
         if let selfURL = atomSelfLinkURL(channel, base: feed.feedURL) { feed.feedURL = selfURL }
 
         if feed.title.isEmpty { feed.title = feed.siteURL }
-        if let ttl = Int(text(channel, local: "ttl", namespace: defaultSpace)) {
+        // Miniflux represents TTL as an Int64 nanosecond duration. Ignore values
+        // outside that range before scheduling converts minutes to seconds.
+        if let ttl = Int(text(channel, local: "ttl", namespace: defaultSpace)),
+            !Int64(ttl).multipliedReportingOverflow(by: 60_000_000_000).overflow {
             feed.ttlMinutes = ttl
         }
         if let icon = imageURL(channel, base: feed.siteURL) { feed.iconURL = icon }
@@ -309,13 +312,17 @@ enum RSSAdapter {
     /// `getDurationInMinutes`: each part is weighted by its position and the sum is divided by
     /// 60. More than three parts, or a part that is not a number, is not a duration.
     private static func durationInMinutes(_ value: String) -> Int? {
-        let parts = value.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        if parts.count > 3 { return nil }
+        let parts = value.split(separator: ":", maxSplits: 3, omittingEmptySubsequences: false)
+        guard parts.count <= 3 else { return nil }
 
         var seconds = 0
-        for (index, part) in parts.enumerated() {
+        for part in parts {
             guard let number = Int(part) else { return nil }
-            seconds += Int(pow(60.0, Double(parts.count - index - 1))) * number
+            let (scaled, overflow) = seconds.multipliedReportingOverflow(by: 60)
+            guard !overflow else { return nil }
+            let (total, additionOverflow) = scaled.addingReportingOverflow(number)
+            guard !additionOverflow else { return nil }
+            seconds = total
         }
         return seconds / 60
     }
