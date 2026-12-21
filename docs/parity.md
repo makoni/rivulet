@@ -80,6 +80,7 @@ reports them.
 | Instruction start | `procInst` is reached at a token boundary, so a `<?` inside a comment, a CDATA section or a quoted attribute value is not an instruction | the label scan reads `<?` occurrences in the bytes, so one inside markup counts | A Latin-1 document whose only `encoding=` is inside a comment converts here and fails in the reference; pinned by a test |
 | Where the conversion applies | `switchToReader` converts from the instruction on, so bytes read before it are not converted | the label is applied to the whole document | Bytes before a late `xml` instruction that are not valid UTF-8 fail in the reference and are decoded here; pinned by a test |
 | End of document inside a name or an unquoted value | fails, because `mustgetc` cannot read past the end | fails as `unexpectedEOF` | Same result; the difference is only in the message, which is not modeled |
+| Tree depth | The Go decoder has its own limits. | Rivulet accepts up to 128 open XML elements including the root. | The reader rejects deeper feeds and OPML before recursive processing or destruction of the tree. |
 | Error reporting | `SyntaxError` with a line number and a message | typed `XMLError` cases, no line numbers | Callers match on the case, not on the text |
 | Bare `io.EOF` | returned as it is when the stack is empty, such as after a comment at the top level, or when it is at the record `pushEOF` put; `Token` converts it otherwise, and `mustgetc` converts it on every read that finds it | the same `unexpectedEOF` case, because the port keeps one failure | Only the message differs; the reader reports it as one failure |
 | `translate`'s `DefaultSpace` | falls back to the decoder's `DefaultSpace` for a name with no prefix, which the reference sets to `rss` for this format (`internal/reader/rss/parser.go`) | the same, as the match takes a default space: `XMLName.matches(local:namespace:defaultSpace:)`. A declared default namespace wins, because `translate` substitutes only for a name that had no prefix | A feed with a declared default namespace reads empty in both, which is pinned as a test |
@@ -327,7 +328,8 @@ modelled, and adapters do not sanitize content — sanitization is the layer aft
 | --- | --- | --- | --- |
 | The clock the date fallback reads | `time.Now()` for a value that is empty or cannot be parsed | the clock is a parameter of `parse`, so the suite is deterministic; the parser itself reads no clock in either | Only the injected value differs |
 | A value read through a field tag | the decoder keeps the character data as the tokens read it, because `copyValue` assigns a string without trimming, so the trim is the adapter's own | the same split, as `XMLElement.text` plus a trim where the adapter applies one | None; the places where the reference does not trim before using the value — the content, the hash inputs, and the author branch that chooses before it strips — are pinned by tests |
-| The name the root must have | `Unmarshal` fails when the root name or its namespace is not the one the `XMLName` field tag names (`encoding/xml/read.go`), and the RDF struct has such a field | not ported, because this layer reads tokens and not values, so an adapter fills the model from whatever root it read | Reachable through the parser, because detection matches the root on its local name only: a root with the local name `RDF` in another namespace is routed to the RDF adapter, where the reference fails and this reads the feed |
+| Root validation | The Atom 1.0 and RDF models require a root with a specific name and namespace | Detection checks local names. The selected adapter then requires the qualified root. Atom 0.3 keeps its separate rules. | None |
+| RSS durations | Go uses fixed-width arithmetic for TTL and podcast duration | Ignore a TTL that cannot fit in a signed 64-bit nanosecond duration or a podcast duration whose seconds overflow during conversion. | The rest of the feed remains usable. |
 | A field tag with no namespace | matches any namespace, because `finfo.xmlns` is empty | the same, as a match with an empty namespace | None |
 | The cache lifetime | `time.Duration`, read back as minutes | minutes, because the reference only ever reads it as minutes | None |
 | The relation fold | `strings.EqualFold` takes the ASCII fast path and folds the rest through `unicode.SimpleFold`, so `aℓternate` — with U+2113, which folds to `l` — matches `alternate` there | the ASCII path only, so such a relation does not match here | A relation written with a letter that folds to an ASCII letter is read as an alternate link in the reference and not here; the ASCII path is pinned by a test |
@@ -398,7 +400,7 @@ so they are kept because the tree is built from them.
 | The order an object keeps | `map[string]any` keeps no order and one value per key, so a repeated key is folded and the value it holds is the last assignment | the tree keeps the members as the document wrote them, so a repeated key stays two members; the last-wins rule is pinned in `JSONFieldReadTests` | Order is what the field read walks, which the reference could not pin |
 | The name a struct field matches | `Unmarshal` prefers an exact name match and also accepts a case- insensitive one through `foldName` | not ported: the tree keeps the key as the machine decoded it, so the adapter matches the name as the document wrote it | `{"Title": …}` matches `title` in the reference and not here; pinned in `JSONFieldReadTests` |
 | A number | `Number` keeps the literal, and the conversion is a property of the target type (`ParseInt`, `ParseFloat`, overflow), with `null` setting a map or a slice to zero while leaving a primitive or a string as it was | the tree keeps the literal as the machine read it and the field read converts it per target, which is what `int64` and `int` mean there | None; the conversion and the `null` per target are pinned in `JSONFieldReadTests` |
-| Depth | `pushParseState` reports `exceeded max depth` at the byte that goes past 10000 | the same limit, reported as `maxDepthExceeded` | None |
+| Depth | The token scanner accepts 10,000 nested containers. | The standalone scanner keeps that limit. The shared JSON tree reader stops at 128 open arrays and objects combined. | Feeds, API request bodies and provider responses above the tree limit return a parse error. |
 
 ## JSON Feed adapter (stage 3)
 
@@ -447,6 +449,9 @@ dates, so it cannot distinguish which one was chosen.
 fetch, the `429` reschedule before the failure is reported, then the failure record or the
 parse-and-store path. The verified rules are in `docs/reference-notes.md`; the pins read the
 reference's values, not this implementation's.
+
+- An XML or JSON decoding failure records the failed check and its retry schedule, just
+  like an unknown format. A failed response leaves the previous validators and entries intact.
 
 **What differs.**
 

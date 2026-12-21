@@ -14,6 +14,7 @@ enum FeedNamespaces {
 
     /// The RSS 1.0 namespace. Only one field tag in the reference names it explicitly — the RDF
     /// item title — while the channel title tag names none, so the two resolve differently.
+    static let rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
     static let rss10 = "http://purl.org/rss/1.0/"
 
     static let atom = "http://www.w3.org/2005/Atom"

@@ -125,7 +125,7 @@ public struct RefreshPipeline: Sendable {
                 response.expires(now: feed.checkedAt))
             let update = try await modified(parsed, response, feed, forceRefresh: forceRefresh)
             return Prepared(nextCheckAt: schedule(), result: .success(update))
-        } catch where error is FetchError || error is ParserError {
+        } catch where error is FetchError || error is ParserError || error is XMLError || error is JSONError {
             return Prepared(nextCheckAt: schedule(), result: .failure(error))
         }
     }

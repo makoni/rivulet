@@ -11,6 +11,9 @@ import Foundation
 /// which is what the format adapters need: the reference reads an element's content two ways, and the
 /// two do not agree.
 enum XMLReader {
+    // Building the tree is iterative, but rendering, OPML traversal and release recurse.
+    private static let maximumDepth = 128
+
     /// Reads the document and returns its root element.
     ///
     /// The reader stops where `Decode` stops, which is the end of the root element, so markup after
@@ -27,6 +30,7 @@ enum XMLReader {
             guard let token = try tokenizer.nextToken() else { throw XMLError.unexpectedEOF }
             switch token {
             case .startElement(let name, let attributes):
+                guard open.count < maximumDepth else { throw XMLError.maxDepthExceeded }
                 if open.isEmpty { tokenizer.pushEndOfInputMarker() }
                 open.append(XMLElement(name: name, attributes: attributes, content: []))
             case .endElement(let name):

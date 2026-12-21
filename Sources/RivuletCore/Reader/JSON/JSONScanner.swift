@@ -36,8 +36,7 @@ struct JSONScanner {
             afterExponentDigit
     }
 
-    /// `maxNestingDepth`, the depth `pushParseState` limits to.
-    private static let maxNestingDepth = 10_000
+    private let maxNestingDepth: Int
 
     /// `stateT`, `stateF` and `stateN`: the word, the letters it still expects, and the value it
     /// reads as.
@@ -55,7 +54,9 @@ struct JSONScanner {
     private var position: Position = .beginValue
     private var finished = false
 
-    init(_ data: Data) {
+    // The token scanner alone supports Go's limit. Tree readers use a smaller stack budget.
+    init(_ data: Data, maxNestingDepth: Int = 10_000) {
+        self.maxNestingDepth = maxNestingDepth
         bytes = [UInt8](data)
     }
 
@@ -176,7 +177,7 @@ struct JSONScanner {
     /// `pushParseState`, which is the position that limits the depth.
     private mutating func push(_ parseState: ParseState) throws {
         parseStates.append(parseState)
-        guard parseStates.count <= JSONScanner.maxNestingDepth else { throw JSONError.maxDepthExceeded }
+        guard parseStates.count <= maxNestingDepth else { throw JSONError.maxDepthExceeded }
     }
 
     /// `popParseState`. At the top level `readValue` breaks at the invented space it tests rather

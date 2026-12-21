@@ -16,7 +16,7 @@ import Testing
     /// The shape the reference's `rdf` struct reads: `channel` and `item` are both direct children of
     /// the root, so the document below is written in that shape.
     private func document(_ channel: String, _ item: String, namespaces: String = "") -> String {
-        let rdf = " xmlns:rdf=\"http://www.w3.org/1999-02-22-rdf-syntax-ns#\""
+        let rdf = " xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\""
         let defaultNamespace = " xmlns=\"http://purl.org/rss/1.0/\""
         return "<rdf:RDF" + rdf + namespaces + defaultNamespace + "><channel>" + channel + "</channel>"
             + item + "</rdf:RDF>"
@@ -27,7 +27,7 @@ import Testing
     /// `TestParseRDFSample`, the reference's sample feed read end to end. The sample's items are direct
     /// children of the root, and the `rdf:Seq` inside `items` lists them without being read as one.
     @Test func sampleFeedIsReadEndToEnd() throws {
-        let document = "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999-02-22-rdf-syntax-ns#\""
+        let document = "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\""
             + " xmlns=\"http://purl.org/rss/1.0/\">"
             + "<channel rdf:about=\"http://example.org/feed\"><title>Example Feed</title>"
             + "<link>http://example.org/pub</link>"

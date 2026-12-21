@@ -23,6 +23,8 @@ enum RDFAdapter {
     /// parser itself reads no clock.
     static func parse(baseURL: String, data: Data, now: ParsedDate) throws -> ParsedFeed {
         let root = try XMLReader.read(data)
+        let expected = XMLName(namespace: FeedNamespaces.rdf, local: "RDF")
+        guard root.name == expected else { throw XMLError.unexpectedRoot(expected: expected) }
         let channel = field(root, local: "channel")
 
         var feed = ParsedFeed(

@@ -10,6 +10,12 @@ import Foundation
 /// With `Strict = false` most of what a strict XML reader rejects is tolerated instead, so only the
 /// failures the reference can still reach are modeled here; each one is pinned by a test.
 enum XMLError: Error, Equatable, Sendable {
+    /// The next element would exceed the tree depth limit.
+    case maxDepthExceeded
+
+    /// Format detection matched a local name, but the adapter requires a qualified root.
+    case unexpectedRoot(expected: XMLName)
+
     /// The document ended while an element was still open, or had no document at all. The reference
     /// distinguishes a bare `io.EOF` from `unexpected EOF` only in its message.
     case unexpectedEOF
