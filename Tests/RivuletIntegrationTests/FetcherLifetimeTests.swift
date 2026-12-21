@@ -81,11 +81,11 @@ struct FetcherLifetimeTests {
 
     @Test func cancellingOneBorrowerKeepsTheOtherConnectionAlive() async throws {
         let gate = AsyncStream<Void>.makeStream()
-        defer { gate.continuation.finish() }
         try await FetchTestSupport.withServer(behaviors: [
             "/one": .init(body: Data([1]), bodyDelay: .seconds(15)),
             "/two": .init(body: Data([2]), bodyGate: gate.stream),
         ]) { server in
+            defer { gate.continuation.finish() }
             try await FetchTestSupport.withFetcher(options: FetchTestSupport.options()) { fetcher in
                 let one = Task { try await fetcher.fetch(FetchRequest(url: server.url("/one"), headers: [:])) }
                 await server.waitForRequest(for: "/one")

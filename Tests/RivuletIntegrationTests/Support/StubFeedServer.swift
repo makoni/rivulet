@@ -333,6 +333,7 @@ final class StubFeedServer: Sendable {
             if let gate = behavior.bodyGate {
                 Task {
                     for await _ in gate {}
+                    guard channel.isActive else { return }
                     channel.eventLoop.execute {
                         if channel.isActive { self.writeBody(channel, body) }
                     }

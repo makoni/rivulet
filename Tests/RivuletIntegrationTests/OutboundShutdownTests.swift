@@ -20,6 +20,8 @@ struct OutboundShutdownTests {
         try await FetchTestSupport.withServer(behaviors: [:]) { server in
             let app = try await ApplicationFactory.makePrepared(config: config)
             try await app.shutdown()
+            // A failure reported after teardown can reach the serve command's fallback.
+            try await app.shutdown()
             let url = server.url("/late")
             for fetcher in [app.fetcher, app.mediaFetcher] {
                 await expectClosed { try await fetcher.fetch(FetchRequest(url: url, headers: [:])) }

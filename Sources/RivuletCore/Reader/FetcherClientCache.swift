@@ -27,7 +27,10 @@ struct FetcherClientCache {
 
     mutating func checkout(key: String, now: ContinuousClock.Instant, make: () -> HTTPClient) -> Entry {
         let entry: Entry
-        if let cached = busy[key] ?? idle[key], cached.expiresAt > now {
+        if let cached = busy[key], cached.expiresAt > now {
+            // A previous, expired idle client can still await retirement on release.
+            entry = cached
+        } else if let cached = idle[key], cached.expiresAt > now {
             idle.removeValue(forKey: key)
             entry = cached
         } else {

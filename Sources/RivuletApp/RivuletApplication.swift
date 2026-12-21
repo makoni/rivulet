@@ -35,11 +35,15 @@ public struct RivuletApplication: Sendable {
     /// or reads the storage after they close: its `shutdown()` drops the sends that would start after it
     /// and cancels and awaits the running ones, whose failure is logged.
     ///
+    /// A sequential retry after teardown returns immediately, including the error path
+    /// where a pool close error was reported after the server stopped.
+    ///
     /// Runs a best-effort truncating WAL checkpoint after the clients are closed and before the
     /// teardown so the main database file holds every committed transaction and the `-wal` file
     /// does not linger. A failing checkpoint — a busy reader or a damaged database — is logged and
     /// never prevents the teardown itself.
     public func shutdown() async throws {
+        guard !application.didShutdown else { return }
         await dispatcher.shutdown()
         // A route still unwinding during teardown must not reopen an outbound pool.
         // Finish all cleanup even if one of the clients fails to close.

@@ -1,3 +1,4 @@
+import AsyncHTTPClient
 import Foundation
 import NIOConcurrencyHelpers
 import Testing
@@ -5,13 +6,35 @@ import Testing
 
 @Suite(.timeLimit(.minutes(1)))
 struct FetcherRecoveryTests {
+    @Test func twoBorrowersOfAReplacementRetireTheExpiredIdleClientExactlyOnce() async throws {
+        var cache = FetcherClientCache()
+        let start = ContinuousClock.now
+        let original = HTTPClient()
+        let replacement = HTTPClient()
+        let first = cache.checkout(key: "site", now: start) { original }
+        #expect(cache.release(first, now: start).isEmpty)
+
+        let later = start + Fetcher.clientTTL
+        let one = cache.checkout(key: "site", now: later) { replacement }
+        let two = cache.checkout(key: "site", now: later) { replacement }
+        #expect(one === two)
+        let retired = cache.release(one, now: later) + cache.release(two, now: later)
+        #expect(retired.count == 1)
+        #expect(retired.first === original)
+        let remaining = cache.drain()
+        #expect(remaining.count == 1)
+        #expect(remaining.first === replacement)
+        try await original.shutdown()
+        try await replacement.shutdown()
+    }
+
     @Test func expiryWhileBusyKeepsTheOldRequestAndTheReplacementIndependent() async throws {
         let now = NIOLockedValueBox(ContinuousClock.now)
         let gate = AsyncStream<Void>.makeStream()
-        defer { gate.continuation.finish() }
         try await FetchTestSupport.withServer(behaviors: [
             "/held": .init(body: Data([1]), bodyGate: gate.stream),
         ]) { server in
+            defer { gate.continuation.finish() }
             let fetcher = Fetcher(options: FetchTestSupport.options(timeout: .seconds(30)),
                 resolver: SystemAddressResolver(), cacheTime: { now.withLockedValue { $0 } })
             do {
