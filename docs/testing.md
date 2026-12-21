@@ -343,8 +343,9 @@ measures 1–4 ms), and the memory budget is the corpus rows plus the body the f
 `InstallerUpgradeTests` exercises the shell upgrade transaction with temporary files, a
 simulated service and a test CLI. Before shipping installer changes, use disposable systemd
 VMs to check a real version change with a populated database, a repeat run, a downgrade
-refusal and failed migration and readiness paths. Verify the old version and account data
-after rollback. Keep test builds and VM configuration outside the repository.
+refusal, a missing download, concurrent installers and failed backup, migration and readiness
+paths. Exercise stale SQLite journals, TERM and a hard stop between file replacements. Restore
+a verified snapshot with the matching executable and check account data through all three APIs. Keep test builds and VM configuration outside the repository.
 
 ## Build and manual checks
 

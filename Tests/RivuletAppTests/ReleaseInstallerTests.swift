@@ -67,6 +67,19 @@ import Testing
         let (status, output) = try run(#"""
             printf '#!/bin/sh\ntest -f "$WORK/active"\n' > systemctl
             chmod +x systemctl rivulet-linux-x86_64-musl
+            # Delegate cached bytes to the same privileged installer as downloaded bytes.
+            # Model only the privilege boundary and the service state in this fixture.
+            cat > bash <<'STUB'
+            #!/bin/sh
+            if [ "$2" = --check ]; then exec /bin/bash "$@"; fi
+            test "$1" = deploy/install.sh || exit 1
+            cmp rivulet-linux-x86_64-musl "$WORK/rivulet-linux-x86_64-musl" || exit 1
+            systemctl is-active --quiet rivulet.service || exit 1
+            test ! -e "$WORK/locked" || exit 1
+            echo 'Already installed: v1.2.3'
+            STUB
+            printf '#!/bin/sh\nexec "$@"\n' > sudo
+            chmod +x bash sudo
             touch unit
             sed -e "s|/etc/systemd/system/rivulet.service|$WORK/unit|g" \
                 -e "s|/usr/local/bin/rivulet|$WORK/rivulet-linux-x86_64-musl|g" \
@@ -74,6 +87,10 @@ import Testing
             if sh local.sh; then exit 1; fi
             touch active
             sh local.sh
+            touch locked
+            if sh local.sh; then exit 1; fi
+            rm locked
+            if sh local.sh http://invalid.example; then exit 1; fi
             test ! -e request
             """#)
         #expect(status == 0, "\(output)")

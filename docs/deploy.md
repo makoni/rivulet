@@ -162,9 +162,9 @@ There is no restore command; restoring is a file swap.
 
 1. Stop all processes using the database.
 2. Follow the [restore procedure](backup-restore.md#restoring) to move the database and its
-   WAL and shared-memory files aside together, then put the backup in place.
-3. Run `rivulet migrate` (it does nothing when the schema is current).
-4. Check the counts with `rivulet status --json` against what you expect.
+   WAL, shared-memory and rollback journal files aside together, then put the backup in place.
+3. Restore the matching executable. Run `rivulet migrate` for a planned upgrade.
+4. Start the service. Check readiness and compare `rivulet status --json` with the expected counts.
 
 ## Durability
 

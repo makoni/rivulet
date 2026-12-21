@@ -4,7 +4,7 @@
 wait_ready() {
     local attempt body
     for ((attempt=1; attempt<=15; attempt++)); do
-        if body=$(curl --noproxy '*' -fs --max-time 15 "http://127.0.0.1:$1/readiness") &&
+        if body=$(curl -q --noproxy '*' -fs --max-time 15 "http://127.0.0.1:$1/readiness") &&
             [[ $body == OK ]] &&
             systemctl is-active --quiet rivulet.service; then
             return 0
@@ -32,18 +32,34 @@ upgrade_installed() {
 }
 
 managed_installation() {
-    local file
+    local file dropins
     for file in "$binary" "$helper" "$unit" /etc/rivulet/rivulet.env; do
         [[ -f $file && ! -L $file && $(stat -c %u "$file") == 0 ]] || return 1
     done
     cmp -s "$unit" "$dir/rivulet.service" && cmp -s "$helper" "$dir/rivulet-ctl" || return 1
     [[ $(systemctl show -p FragmentPath --value rivulet.service) == "$unit" ]] || return 1
-    [[ -z $(systemctl show -p DropInPaths --value rivulet.service) ]] || return 1
+    dropins=$(systemctl show -p DropInPaths --value rivulet.service) || return 1
+    [[ -z $dropins && $(systemctl show -p NeedDaemonReload --value rivulet.service) == no ]] || return 1
     [[ -f $database && ! -L $database && ! -L ${database%/*} && -d $backups && ! -L $backups ]] || return 1
-    local config=/etc/rivulet/rivulet.env listener
-    [[ $(grep '^DATABASE_URL=' "$config") == "DATABASE_URL=$database" ]] || return 1
-    [[ $(grep '^RUN_MIGRATIONS=' "$config") == RUN_MIGRATIONS=false ]] || return 1
-    listener=$(grep '^LISTEN_ADDR=' "$config") || return 1
+    managed_settings /etc/rivulet/rivulet.env
+}
+
+# Accept the plain KEY=value format shared by systemd and rivulet-ctl. In particular,
+# systemd treats CR as a line separator and allows quoted values to span lines.
+managed_settings() {
+    local line db='' migrations='' listener=''
+    local quoted="^[^=]+=[[:space:]]*['\"]"
+    while IFS= read -r line || [[ -n $line ]]; do
+        [[ $line != *\\ && $line != *$'\r'* ]] || return 1
+        case $line in
+            ''|'#'*) continue ;;
+            DATABASE_URL=*) [[ -z $db ]] || return 1; db=$line ;;
+            RUN_MIGRATIONS=*) [[ -z $migrations ]] || return 1; migrations=$line ;;
+            LISTEN_ADDR=*) [[ -z $listener ]] || return 1; listener=$line ;;
+            *) [[ $line =~ ^[a-zA-Z_][a-zA-Z0-9_]*= && ! $line =~ $quoted ]] || return 1 ;;
+        esac
+    done < "$1"
+    [[ $db == "DATABASE_URL=$database" && $migrations == RUN_MIGRATIONS=false ]] || return 1
     [[ $listener =~ ^LISTEN_ADDR=127\.0\.0\.1:([1-9][0-9]{3,4})$ ]] || return 1
     port=${BASH_REMATCH[1]}
     (( port >= 1024 && port <= 65535 ))
@@ -65,7 +81,7 @@ closed_database() {
     local suffix
     for suffix in -wal -shm -journal; do
         if [[ -e $1$suffix || -L $1$suffix ]]; then
-            echo "Unexpected SQLite sidecar $1$suffix. Stop other writers and retry." >&2
+            echo "Unexpected SQLite sidecar $1$suffix. Preserve it with its database." >&2
             return 1
         fi
     done
@@ -75,8 +91,8 @@ restore_installation() {
     local suffix
     if [[ $phase == switching ]]; then
         systemctl stop rivulet.service || return 1
-        if [[ ! $bin_stage/previous -ef $binary ]]; then
-            mv -fT "$bin_stage/previous" "$binary" || return 1
+        if [[ -e $binary && ! $bin_stage/previous -ef $binary ]]; then
+            mv -T "$binary" "$bin_stage/failed" || return 1
         fi
         if [[ ! $db_stage/previous -ef $database ]]; then
             for suffix in -wal -shm -journal; do
@@ -85,6 +101,9 @@ restore_installation() {
                 fi
             done
             as_service mv -fT "$db_stage/previous" "$database" || return 1
+        fi
+        if [[ ! $bin_stage/previous -ef $binary ]]; then
+            mv -T "$bin_stage/previous" "$binary" || return 1
         fi
     fi
     systemctl reset-failed rivulet.service || return 1
@@ -97,7 +116,13 @@ finish_upgrade() {
     local result=$?
     trap - EXIT
     trap '' INT TERM HUP
-    if [[ $phase == stopped || $phase == switching ]]; then
+    if [[ $phase == stopped ]] && ! closed_database "$database"; then
+        # Even a failed backup can leave a journal. Do not open it on restart.
+        phase=blocked
+    fi
+    if [[ $phase == blocked ]]; then
+        echo 'Service left stopped. Check the database and journals before restarting.' >&2
+    elif [[ $phase == stopped || $phase == switching ]]; then
         if ! restore_installation; then
             echo "Automatic recovery failed. Inspect $bin_stage and $db_stage before restarting." >&2
             exit 1
@@ -112,6 +137,11 @@ finish_upgrade() {
 # its own package cleanup. Each rename stays on the destination filesystem.
 upgrade_release() (
     set -euo pipefail
+    # A killed installer may have left either version in place. Preserve the recovery files.
+    if compgen -G "${binary%/*}/.rivulet-upgrade.*/previous" >/dev/null; then
+        echo 'Unfinished upgrade. Follow the recovery guide before retrying.' >&2
+        exit 1
+    fi
     phase=checking
     db_stage=
     bin_stage=$(mktemp -d "${binary%/*}/.rivulet-upgrade.XXXXXXXX")
@@ -122,7 +152,8 @@ upgrade_release() (
     current=$(release_version "$binary")
     target=$(release_version "$bin_stage/candidate")
     if [[ $current == "$target" ]]; then
-        echo "Rivulet $current is already installed."
+        wait_ready "$port"
+        echo "Already installed: v$current"
         exit 0
     fi
     if [[ $target == *-dev || $(printf '%s\n' "${current%-dev}" "$target" | sort -V | tail -1) != "$target" ]]; then
@@ -136,16 +167,22 @@ upgrade_release() (
     snapshot="$backups/pre-upgrade-$current-$(date -u +%Y%m%dT%H%M%SZ)-${db_stage##*.}.db"
     phase=stopped
     systemctl stop rivulet.service
-    "$helper" backup --verify "$snapshot"
-    closed_database "$database"
+    closed_database "$database" || { phase=blocked; exit 1; }
+    "$helper" backup --verify "$snapshot.pending"
+    as_service mv -T "$snapshot.pending" "$snapshot"
+    echo "Verified backup: $snapshot"
+    closed_database "$database" || { phase=blocked; exit 1; }
     as_service cp --reflink=auto "$database" "$db_stage/next.db"
     as_service env DATABASE_URL="$db_stage/next.db" RUN_MIGRATIONS=false "$bin_stage/candidate" migrate
     closed_database "$db_stage/next.db"
-    closed_database "$database"
+    closed_database "$database" || { phase=blocked; exit 1; }
     as_service ln "$database" "$db_stage/previous"
     phase=switching
-    mv -fT "$bin_stage/candidate" "$binary"
+    # The hard link keeps the old executable. Leave no runnable mismatched pair
+    # if the machine reboots between the database and executable renames.
+    rm -- "$binary"
     as_service mv -fT "$db_stage/next.db" "$database"
+    mv -T "$bin_stage/candidate" "$binary"
     systemctl start rivulet.service
     wait_ready "$port"
     phase=ready
