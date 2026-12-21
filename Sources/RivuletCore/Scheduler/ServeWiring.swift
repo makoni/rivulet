@@ -9,15 +9,16 @@ public actor ServeWiring {
     private let logger: Logger
     private let hook: any ShutdownHook
 
-    /// Builds the wiring from the values the environment gives, the storage it reads, and the seams
-    /// it runs through.
-    /// - Parameters: - config: The loaded configuration; the wiring uses its scheduler values,
-    /// which is what the pins read as the environment reaching the loop. - storage: The storage the
-    /// batch is read from. - cadence: The seam the loop waits through. - runner: The seam each job
-    /// of a tick runs through. - hook: The shutdown the wiring runs once after the loop returns.
-    /// - clock: The clock the tick and the cleanup check read, which is the process clock when the
-    /// caller does not name one.
-    /// - Parameter logger: Receives failures without feed URLs or response data.
+    /// Creates the scheduler and retention loop for a running server.
+    ///
+    /// - Parameters:
+    ///   - config: Polling, worker and retention settings.
+    ///   - storage: Database used to select due feeds and archive old entries.
+    ///   - cadence: Waits for the next interval or a stop request.
+    ///   - runner: Refreshes a selected feed.
+    ///   - hook: Runs after the last batch and cleanup pass finish.
+    ///   - clock: Supplies the time for selecting feeds and scheduling cleanup.
+    ///   - logger: Receives failures without feed URLs or response data.
     public init(config: Config, storage: SQLiteStorage, cadence: any Cadence,
         runner: any JobRunner, hook: any ShutdownHook, clock: any Clock = SystemClock(),
         logger: Logger = Logger(label: "rivulet.scheduler")) {
