@@ -967,6 +967,14 @@ rather than the locale string. The reference's plain errors are:
   reference's own: `invalid entry ID`, `invalid feed ID`, `invalid category ID`,
   `resource not found`.
 
+### Entry filters (`internal/api/entry_handlers.go`, `internal/storage/entry_query_builder.go`)
+
+`configureFilters` combines positive `before_entry_id` and `after_entry_id` bounds with positive
+Unix seconds for publication (`before`, `after`, `published_before`, `published_after`) and changes
+(`changed_before`, `changed_after`). Each bound is exclusive. When both publication spellings are
+present both conditions apply. A parseable `starred` boolean and a nonempty `search` further
+restrict the results. The count uses the same conditions without the limit and offset.
+
 ## OPML (`internal/reader/opml`, commit `c4d54f87`)
 
 - The value layer the reference reads into (`opmlDocument`, `opmlOutline` and its `UnmarshalXML`)

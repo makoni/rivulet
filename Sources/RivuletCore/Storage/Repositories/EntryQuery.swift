@@ -51,6 +51,12 @@ public struct EntryQuery: Sendable, Equatable {
     /// `BeforePublishedDate`).
     public var publishedBefore: Int?
 
+    /// Only entries changed strictly after this Unix second (upstream `AfterChangedDate`).
+    public var changedAfter: Int?
+
+    /// Only entries changed strictly before this Unix second (upstream `BeforeChangedDate`).
+    public var changedBefore: Int?
+
     /// Only entries with a strictly greater id (upstream `AfterEntryID`);
     /// powers the Fever `since_id` cursor.
     public var afterID: Int?
@@ -105,6 +111,8 @@ public struct EntryQuery: Sendable, Equatable {
     ///   - starred: When set, restrict to this starred flag.
     ///   - publishedAfter: Strict lower bound on `published_at` (Unix seconds).
     ///   - publishedBefore: Strict upper bound on `published_at` (Unix seconds).
+    ///   - changedAfter: Strict lower bound on `updated_at` (Unix seconds).
+    ///   - changedBefore: Strict upper bound on `updated_at` (Unix seconds).
     ///   - afterID: Strict lower bound on the entry id.
     ///   - beforeID: Strict upper bound on the entry id.
     ///   - search: Full-text query; `nil` for no search.
@@ -121,6 +129,8 @@ public struct EntryQuery: Sendable, Equatable {
         starred: Bool? = nil,
         publishedAfter: Int? = nil,
         publishedBefore: Int? = nil,
+        changedAfter: Int? = nil,
+        changedBefore: Int? = nil,
         afterID: Int? = nil,
         beforeID: Int? = nil,
         search: String? = nil,
@@ -137,6 +147,8 @@ public struct EntryQuery: Sendable, Equatable {
         self.starred = starred
         self.publishedAfter = publishedAfter
         self.publishedBefore = publishedBefore
+        self.changedAfter = changedAfter
+        self.changedBefore = changedBefore
         self.afterID = afterID
         self.beforeID = beforeID
         self.search = search

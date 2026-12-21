@@ -210,17 +210,11 @@ extension RestV1Handlers {
         case prepared([PreparedSaveEntry])
     }
 
-    /// `findEntries`: the four rules in the order the reference reads them, then the two guarded reads,
-    /// then the filter the consumer sends, then the listing and the count.
-    ///
-    /// The filter block reads only the name the consumer sends. The reference's block reads nine names,
-    /// and the `changed_at` pair among them has no field in this port's query, so the consumer's
-    /// `changed_after` has nothing here to be applied to; `docs/parity.md` records both.
+    /// Validate the request and check ownership before applying the filters to both rows and count.
     private func findEntries(request: Request, userID: Int, pathFeedID: Int, pathCategoryID: Int)
         async throws -> Response {
         let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
-        let queryString = request.url.query ?? ""
-        let query = GoogleReaderQuery(query: queryString)
+        let query = GoogleReaderQuery(query: request.url.query ?? "")
 
         let values = findEntriesValues(from: query)
         if let rule = values.rule {
@@ -243,7 +237,7 @@ extension RestV1Handlers {
                 }
             }
 
-            let built = findEntriesRequest(values: values, query: query, queryString: queryString,
+            let built = findEntriesRequest(values: values, query: query,
                 userID: userID, feedID: feedID, categoryID: categoryID)
 
             let page = try await findEntriesPage(built)
@@ -318,29 +312,33 @@ extension RestV1Handlers {
         }
     }
 
-    /// Builds the storage request from the values the query gave, with the zero ids read as nothing, and
-    /// applies the filter the consumer sends.
-    ///
-    /// `configureFilters` applies the filter only when the name is present and the value parses, so a
-    /// value the parse fails on applies nothing rather than the default.
-    private func findEntriesRequest(values: FindEntriesValues, query: GoogleReaderQuery, queryString: String,
+    /// Miniflux applies both spellings of each publication bound, so the tighter one wins.
+    private func findEntriesRequest(values: FindEntriesValues, query: GoogleReaderQuery,
         userID: Int, feedID: Int, categoryID: Int) -> EntryQuery {
-        var entryQuery = EntryQuery(
+        func positive(_ name: String) -> Int? {
+            let value = query.integer(named: name, default: 0)
+            return value > 0 ? value : nil
+        }
+
+        let search = query.value(named: "search")
+        return EntryQuery(
             userID: userID,
             feedID: feedID == 0 ? nil : feedID,
             categoryID: categoryID == 0 ? nil : categoryID,
             statuses: values.statuses.compactMap { EntryStatus(rawValue: $0) },
+            starred: RestV1Query.optionalBoolean(named: "starred", from: query),
+            publishedAfter: ["after", "published_after"].compactMap(positive).max(),
+            publishedBefore: ["before", "published_before"].compactMap(positive).min(),
+            changedAfter: positive("changed_after"),
+            changedBefore: positive("changed_before"),
+            afterID: positive("after_entry_id"),
+            beforeID: positive("before_entry_id"),
+            search: search.isEmpty ? nil : search,
             sort: EntrySort(field: values.order == "id" ? .id : .publishedAt,
                 direction: values.direction == "desc" ? .descending : .ascending),
             limit: values.limit,
             offset: values.offset
         )
-
-        if query.has(named: "starred"), let starred = RestV1Query.optionalBoolean(named: "starred",
-            from: queryString) {
-            entryQuery.starred = starred
-        }
-        return entryQuery
     }
 
     /// What the listing reads for one answer, in the reference's order: the page, then the count
