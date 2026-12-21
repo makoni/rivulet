@@ -104,8 +104,10 @@ import Testing
         }
 
         let process = Process()
-        // Swift's runner can block SIGTERM. Restore the normal Linux shell signal mask.
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        // Swift's runner can block SIGTERM. GNU env also unblocks the signal when
+        // resetting it. Ubuntu ships it as gnuenv where uutils provides env.
+        let env = fm.isExecutableFile(atPath: "/usr/bin/gnuenv") ? "/usr/bin/gnuenv" : "/usr/bin/env"
+        process.executableURL = URL(fileURLWithPath: env)
         process.currentDirectoryURL = dir
         process.environment = ["LIBRARY": library.path, "SCENARIO": scenario, "TARGET": target, "PATH": "/usr/bin:/bin"]
         process.arguments = ["--default-signal=TERM", "/bin/bash", "-euo", "pipefail", "-c", fixture]
