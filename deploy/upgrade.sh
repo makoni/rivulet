@@ -45,17 +45,18 @@ managed_installation() {
 }
 
 # Accept the plain KEY=value format shared by systemd and rivulet-ctl. In particular,
-# a space before DATABASE_URL or a continuation can hide an override from line-based grep.
+# systemd treats CR as a line separator and allows quoted values to span lines.
 managed_settings() {
     local line db='' migrations='' listener=''
+    local quoted="^[^=]+=[[:space:]]*['\"]"
     while IFS= read -r line || [[ -n $line ]]; do
-        [[ $line != *\\ && $line != *$'\r' ]] || return 1
+        [[ $line != *\\ && $line != *$'\r'* ]] || return 1
         case $line in
             ''|'#'*) continue ;;
             DATABASE_URL=*) [[ -z $db ]] || return 1; db=$line ;;
             RUN_MIGRATIONS=*) [[ -z $migrations ]] || return 1; migrations=$line ;;
             LISTEN_ADDR=*) [[ -z $listener ]] || return 1; listener=$line ;;
-            *) [[ $line =~ ^[a-zA-Z_][a-zA-Z0-9_]*= ]] || return 1 ;;
+            *) [[ $line =~ ^[a-zA-Z_][a-zA-Z0-9_]*= && ! $line =~ $quoted ]] || return 1 ;;
         esac
     done < "$1"
     [[ $db == "DATABASE_URL=$database" && $migrations == RUN_MIGRATIONS=false ]] || return 1

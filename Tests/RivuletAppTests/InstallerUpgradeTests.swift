@@ -65,6 +65,7 @@ import Testing
         sleep() { :; }
         curl() {
             [[ ${!#} == http://127.0.0.1:18083/readiness && -f active ]] || return 1
+            echo readiness >> calls
             if ! grep -qx 'version=1.2.9' "$binary"; then
                 if [[ $SCENARIO == health ]]; then echo unavailable; return; fi
                 if [[ $SCENARIO == partial ]]; then echo OK; return 18; fi
@@ -74,7 +75,8 @@ import Testing
         if [[ $SCENARIO == settings ]]; then
             printf 'DATABASE_URL=%s\nRUN_MIGRATIONS=false\nLISTEN_ADDR=127.0.0.1:18083\n' "$database" > config
             managed_settings config
-            for extra in ' DATABASE_URL=/other' 'LISTEN_ADDR=127.0.0.1:18083' 'BASE_URL=https://example.org\'; do
+            for extra in ' DATABASE_URL=/other' 'LISTEN_ADDR=127.0.0.1:18083' 'BASE_URL=https://example.org\' \
+                $'BASE_URL=https://example.org\rDATABASE_URL=/other' "EXTRA=  '" 'EXTRA="'; do
                 cp config changed
                 echo "$extra" >> changed
                 if managed_settings changed; then echo accepted-override >> calls; exit 0; fi
@@ -127,6 +129,7 @@ import Testing
         }
         let calls = (try? read("calls")) ?? ""
         #expect(!calls.contains("mixed-pair"))
+        if scenario == "current" { #expect(calls.contains("readiness")) }
         if scenario == "settings" { #expect(calls.contains("rejected-override")) }
         let migrates = ["success", "migrate", "start", "health", "partial", "interrupt"]
         #expect(calls.contains("migrating") == migrates.contains(scenario))
