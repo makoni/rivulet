@@ -34,6 +34,10 @@ Enter your public HTTPS URL when prompted. The installer checks the binary befor
 sudo and starts the service on loopback. Next, run `sudo rivulet-ctl create-admin` and
 [configure HTTPS and your reader](docs/install.md#4-serve-the-api-over-https).
 
+Run the same command again to [upgrade](docs/install.md#upgrade). An identical release
+leaves the running service alone. A newer release requires a short maintenance window.
+The installer keeps your configuration and verifies a database backup before migrating.
+
 You can also [inspect the script or install from local files](docs/install.md), or follow the
 [manual and Docker instructions](docs/deploy.md).
 

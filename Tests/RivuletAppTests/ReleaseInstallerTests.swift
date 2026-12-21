@@ -56,6 +56,13 @@ import Testing
         #expect(requests == ["requested https://github.com/makoni/rivulet/releases/download/v1.2.3/rivulet-linux-x86_64-musl"])
     }
 
+    @Test func verifiesAnUpgradePackageWithoutPromptingForNewSettings() throws {
+        let (status, output) = try run("cat install.sh | sh -s -- --check")
+        #expect(status == 0, "\(output)")
+        #expect(output.contains("Package verified"))
+        #expect(!output.contains("BASE_URL="))
+    }
+
     @Test func downloadErrorsAndMismatchedBytesStopInstallation() throws {
         let (bad, message) = try run(check, download: "different")
         #expect(bad != 0)

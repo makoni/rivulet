@@ -168,6 +168,9 @@ next check is now in the past are fetched at the next pass. Keep the clock synch
 
 ## Upgrade
 
+For the systemd installation, [repeat the installer command](install.md#upgrade) to upgrade
+with backup verification and automatic recovery. For manual installations, follow these steps.
+
 1. Stop the service and take a verified backup with the old binary. Use a fresh path, for example
    `RUN_MIGRATIONS=false rivulet backup --verify /var/backups/rivulet/before-upgrade.db`.
 2. Replace the binary and run `rivulet migrate` against the same `DATABASE_URL`. It prints the

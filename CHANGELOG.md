@@ -25,6 +25,7 @@ index in one SQLite database.
 - Inspect feed status, check readiness and make verified backups while the server is running.
 - Install the static Linux executable and systemd service with a single command. The
   [installation guide](docs/install.md) also covers local packages, HTTPS and client setup.
+  Reuse the command for upgrades with verified backups, staged migrations and rollback.
 
 ### Upgrading from a development build
 
