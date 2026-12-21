@@ -105,6 +105,19 @@ import Testing
         #expect(v6 == [.ipv6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1])])
     }
 
+    @Test func theSystemResolverPreservesEveryOctet() async throws {
+        // Distinct bytes expose partial copies and byte-order errors even without DNS.
+        let resolver = SystemAddressResolver()
+        let v4 = try await resolver.resolve(host: "192.0.2.123")
+        #expect(v4 == [.ipv4([192, 0, 2, 123])])
+
+        let v6 = try await resolver.resolve(host: "2001:db8:1234:5678:9abc:def0:1122:3344")
+        #expect(v6 == [.ipv6([
+            0x20, 0x01, 0x0d, 0xb8, 0x12, 0x34, 0x56, 0x78,
+            0x9a, 0xbc, 0xde, 0xf0, 0x11, 0x22, 0x33, 0x44
+        ])])
+    }
+
     @Test func theHostFromABracketedUrlIsTheAddressWithoutBrackets() throws {
         // The pin and the `dnsOverride` key both come from `URL.host`, and they agree because
         // Foundation gives the bracketed form back without brackets on Linux. If a future release

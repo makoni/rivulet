@@ -168,13 +168,13 @@ traps on a second one).
 - Time injection: long-running logic takes the current time explicitly — `Retention.run(now:)` takes
 Unix seconds, scheduling will take a clock — so tests pass fixed values and never sleep.
 
-`SystemAddressResolver` is the only public API that cannot have a hermetic test against a network:
-it calls the real `getaddrinfo`, which the determinism rules below forbid. Its test is the narrow
-case that works without one — a numeric host, which the resolver answers from the string itself —
-and that is also the only place the byte order of the raw `addrinfo` layout is pinned. Everything
-else that matters — one lookup for a direct hop, the answer handed to the policy, and the client
-pinned to the answer it was built from — is tested through the resolver seam, with a seeded resolver
-for the pinning and a counting one for the single lookup.
+`SystemAddressResolver` tests pass numeric IPv4 and IPv6 addresses to the real `getaddrinfo`.
+This checks the bytes in network order without a DNS query. Run
+`swift test -c release --filter AddressResolutionTests` when changing the resolver. The byte checks
+can pass in debug builds even if a temporary buffer escapes its lifetime.
+
+The fetcher tests use a seeded resolver to check validation and address pinning, and a counting
+resolver to check that a direct hop performs only one lookup.
 
 The fetcher's client cache is pinned by `FetcherClientCacheTests`; its header states which cache
 effects are observable from outside and which are documented rather than tested.
