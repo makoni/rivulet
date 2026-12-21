@@ -69,7 +69,8 @@ public struct SystemAddressResolver: AddressResolver, Sendable {
     }
 
     /// Reads the address bytes. The raw layout of `in_addr` and `in6_addr` is the address in
-    /// network order, which is the order the canonical text form needs.
+    /// network order, which is the order the canonical text form needs. Copy inside the closure
+    /// because the raw buffer is valid only for the duration of `withUnsafeBytes`.
     private func addressBytes(from info: UnsafeMutablePointer<addrinfo>) -> NetworkAddress? {
         guard let socket = info.pointee.ai_addr else {
             return nil
@@ -77,12 +78,12 @@ public struct SystemAddressResolver: AddressResolver, Sendable {
         switch Int32(info.pointee.ai_family) {
         case Int32(AF_INET):
             let bytes = socket.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
-                Array(withUnsafeBytes(of: $0.pointee.sin_addr) { $0 })
+                withUnsafeBytes(of: $0.pointee.sin_addr) { Array($0) }
             }
             return bytes.count == 4 ? .ipv4(bytes) : nil
         case Int32(AF_INET6):
             let bytes = socket.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) {
-                Array(withUnsafeBytes(of: $0.pointee.sin6_addr) { $0 })
+                withUnsafeBytes(of: $0.pointee.sin6_addr) { Array($0) }
             }
             return bytes.count == 16 ? .ipv6(bytes) : nil
         default:
