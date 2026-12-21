@@ -312,7 +312,11 @@ public actor Fetcher {
             configuration.proxy = Self.proxyTarget(from: proxyURL)
         }
 
-        let client = HTTPClient(configuration: configuration)
+        // AsyncHTTPClient 1.37.1 can release a reused HTTP/1 connection after shutdown
+        // if the upload delegate runs on another loop (#173). Give each pool one shared
+        // loop so the final write and idle notification stay on the channel's loop.
+        let client = HTTPClient(eventLoopGroup: HTTPClient.defaultEventLoopGroup.next(),
+            configuration: configuration)
         let id = nextClientID
         nextClientID += 1
         clients[id] = PinnedClient(
@@ -348,6 +352,11 @@ public actor Fetcher {
     /// builds a client again and gets the same response, so the cache itself is the only place
     /// where which entry the trim took is readable.
     var cachedKeys: [String] { clients.values.map(\.key).sorted() }
+
+    /// Lets cache tests check loop affinity without exposing clients or relying on thread timing.
+    var cachedClientLoopCounts: [Int] {
+        clients.values.map { Array($0.client.eventLoopGroup.makeIterator()).count }
+    }
 
     /// Closes the expired clients that are idle, then one more idle one when the cache is full: the
     /// entry whose expiry comes first. This is an expiry-based cache, not an LRU — a client used
