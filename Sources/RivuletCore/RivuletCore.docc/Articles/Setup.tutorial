@@ -6,7 +6,7 @@
 
     ```sh
     export DATABASE_URL=/var/lib/rivulet/rivulet.db
-    export LISTEN_ADDR=0.0.0.0:8080
+    export LISTEN_ADDR=127.0.0.1:8080
     export BASE_URL=https://reader.example.com
     export RUN_MIGRATIONS=1
     export POLLING_FREQUENCY=60

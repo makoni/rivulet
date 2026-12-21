@@ -1,5 +1,9 @@
 # Deploy runbook
 
+On a fresh Debian or Ubuntu server, follow [Install Rivulet on Linux](install.md) for the
+optional installer, a dedicated service account, Nginx configuration and a login check.
+The manual path below uses the same binary.
+
 One static binary and one SQLite file. The server needs no Swift toolchain, no interpreter and no
 other service. The binary is the static musl build `Scripts/build-release.sh` produces; the data is
 the file `DATABASE_URL` names.
@@ -11,7 +15,7 @@ A variable Rivulet does not read is silently ignored, so check the spelling.
 
 ```sh
 export DATABASE_URL=/var/lib/rivulet/rivulet.db
-export LISTEN_ADDR=0.0.0.0:8080
+export LISTEN_ADDR=127.0.0.1:8080
 export BASE_URL=https://reader.example.com
 export RUN_MIGRATIONS=1
 export POLLING_FREQUENCY=60
@@ -28,7 +32,9 @@ off, the fetcher refuses loopback and private addresses.
 ## Zero to running
 
 ```sh
-mkdir -p /var/lib/rivulet
+# Run as the account that will own the database.
+umask 077
+sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /var/lib/rivulet
 rivulet migrate
 rivulet create-admin
 rivulet integration-credentials
@@ -80,14 +86,10 @@ request without a restart or a confirmation prompt. Other keys keep working. You
 
 ## Running as a service
 
-`deploy/rivulet.service` is an example systemd unit. Put the configuration in an environment file,
-reference it from the unit, and adjust the binary path:
-
-```ini
-[Service]
-ExecStart=/usr/local/bin/rivulet serve
-EnvironmentFile=/etc/rivulet/rivulet.env
-```
+The [systemd installer](install.md) installs `deploy/rivulet.service`. The unit expects the
+`rivulet` system user and group, `/usr/local/bin/rivulet`, and a configuration file at
+`/etc/rivulet/rivulet.env`. It restricts writes to the state directory and private temporary
+storage. Use `sudo rivulet-ctl` for maintenance commands with this installation.
 
 `serve` stops cleanly on SIGTERM (and SIGINT): it finishes, checkpoints the WAL and exits 0.
 
@@ -109,8 +111,11 @@ curl -fsS http://127.0.0.1:8080/healthcheck
 
 ## Backups
 
+The installer creates `/var/backups/rivulet/`. For a manual installation choose an existing
+directory outside the live data directory that the database owner can write.
+
 ```sh
-rivulet backup --verify /var/backups/rivulet.db
+rivulet backup --verify /var/backups/rivulet/snapshot.db
 rivulet vacuum
 ```
 
@@ -144,7 +149,7 @@ next check is now in the past are fetched at the next pass. Keep the clock synch
 ## Upgrade
 
 1. Stop the service and take a verified backup with the old binary. Use a fresh path, for example
-   `RUN_MIGRATIONS=false rivulet backup --verify /var/backups/before-upgrade.db`.
+   `RUN_MIGRATIONS=false rivulet backup --verify /var/backups/rivulet/before-upgrade.db`.
 2. Replace the binary and run `rivulet migrate` against the same `DATABASE_URL`. It prints the
    versions applied or reports that the schema is current. If a migration fails, the batch rolls
    back. Fix the reported problem and run the command again.

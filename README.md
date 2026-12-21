@@ -20,6 +20,12 @@ Stage states as `docs/plan/README.md`'s table states them:
 - Stage 9 - Post-MVP backlog: in progress
 - Stage 10 - Miniflux REST v1 subset: done in code
 
+## Install on Linux
+
+[Install Rivulet on a fresh server](docs/install.md) using a local static binary and the
+optional systemd installer. The guide covers account setup, HTTPS under an existing site,
+client URLs, backups and upgrades. For manual setup or Docker, see [deployment](docs/deploy.md).
+
 ## What it does
 
 A small, single-binary RSS/Atom reader for a personal server:
@@ -113,8 +119,6 @@ Configuration is read from environment variables. Only `DATABASE_URL` is require
 | `MEDIA_PROXY_PRIVATE_KEY` | random per start | Key the `/proxy/` links are signed with |
 | `MEDIA_PROXY_CUSTOM_URL` | — | Point media links at an external proxy instead of `/proxy/` |
 | `MEDIA_PROXY_HTTP_CLIENT_TIMEOUT` | `120` | Timeout of a `/proxy/` fetch, in seconds |
-
-`docs/deploy.md` walks through a deployment on a fresh server.
 
 ## Development
 
