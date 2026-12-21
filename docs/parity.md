@@ -1684,12 +1684,12 @@ deletes a feed's entries with it, where the reference's `INNER JOIN feeds` leave
 of the answer. The reference's builder also applies a `globally_visible` query parameter, which this
 handler does not read and which has no column here.
 
-- The filter block (`configureFilters`) reads ten names there and one here. The handler reads only
-`starred`, the one name the consumer sends, so the other nine — `before_entry_id`, `after_entry_id`,
-`before`, `after`, `published_before`, `published_after`, `changed_before`, `changed_after`,
-`search` — have nothing to pin on this port. `changed_after` is the name the consumer sends that has
-no field in this port's query, so a request carrying it is read and applied to nothing; that is
-stated in the suite header rather than pinned.
+- All three REST entry listings apply the ten `configureFilters` parameters before pagination.
+  Rivulet stores changes in `updated_at` and returns that value as `changed_at`. Timestamps have
+  whole-second precision, so a strict `changed_after` can miss a second change within the same
+  second. Clients can overlap sync windows by one second and merge by entry ID. Search uses
+  SQLite FTS5 with relevance first and the requested order as a tiebreaker. Miniflux applies the
+  requested order first and ranks matches with PostgreSQL.
 
 - The `starred` half is read the same way on both sides: the filter is applied only when the name is
 present and the value parses, so a value the parse fails on applies nothing rather than the default.

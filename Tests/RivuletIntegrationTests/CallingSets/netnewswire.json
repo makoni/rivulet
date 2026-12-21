@@ -19,7 +19,7 @@
     {
       "api": "google-reader",
       "prefix": "/reader/api/0",
-      "prefix_form": "the client appends the prefix itself, so the base holds only host and port",
+      "prefix_form": "ReaderAPICaller appends endpoints to the configured FreshRSS endpoint URL",
       "calls_read": "read here",
       "answered_here": "served here"
     }
@@ -120,6 +120,7 @@
       "method": "POST",
       "auth": "form",
       "names": ["T", "output", "i"],
+      "id_prefix": "tag:google.com,2005:reader/item/",
       "id_form": "unpadded"
     },
     {
@@ -142,6 +143,7 @@
       "auth": "form",
       "names": ["T", "i", "a", "r"],
       "streams": ["user/-/state/com.google/read", "user/-/state/com.google/starred"],
+      "id_prefix": "tag:google.com,2005:reader/item/",
       "id_form": "padded"
     }
   ],

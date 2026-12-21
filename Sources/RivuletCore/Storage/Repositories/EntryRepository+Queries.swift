@@ -254,6 +254,12 @@ extension EntryRepository {
         if let publishedBefore = query.publishedBefore {
             conditions.append("e.published_at < \(bind: publishedBefore)")
         }
+        if let changedAfter = query.changedAfter {
+            conditions.append("e.updated_at > \(bind: changedAfter)")
+        }
+        if let changedBefore = query.changedBefore {
+            conditions.append("e.updated_at < \(bind: changedBefore)")
+        }
         if let afterID = query.afterID {
             conditions.append("e.id > \(bind: afterID)")
         }
