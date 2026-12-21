@@ -21,7 +21,7 @@ import Testing
                 let feed = try await seedFeed(connection)
                 let old = try await seedEntry(
                     connection, userID: feed.userID, feedID: feed.feedID,
-                    hash: "old-read", status: .read
+                    hash: "old-read", title: "Expiring", status: .read
                 )
                 let young = try await seedEntry(
                     connection, userID: feed.userID, feedID: feed.feedID,
@@ -37,6 +37,10 @@ import Testing
                 return (feed.userID, feed.feedID, old, young, oldUnread)
             }
 
+            let matches = try await storage.withConnection { connection in
+                try await searchCount(connection, term: "Expiring")
+            }
+            #expect(matches == 1)
             let counts = try await Retention().run(on: storage, now: now)
 
             #expect(counts.read == 1)
@@ -48,6 +52,7 @@ import Testing
                 let oldUnread = try await entries.fetch(id: seed.oldUnread)
                 let tombstones = try await tombstoneCount(connection)
                 #expect(archived == nil)
+                #expect(try await searchCount(connection, term: "Expiring") == 0)
                 #expect(young != nil)
                 #expect(oldUnread != nil)
                 #expect(tombstones == 1)
@@ -347,7 +352,7 @@ import Testing
                 let feed = try await seedFeed(connection)
                 let id = try await seedEntry(
                     connection, userID: feed.userID, feedID: feed.feedID,
-                    hash: "atomic", status: .read
+                    hash: "atomic", title: "Retained", status: .read
                 )
                 try await backdateCreatedAt(connection, id: id, createdAt: now - 61 * 86_400)
                 // The delete and the tombstone insert share the retention
@@ -368,6 +373,7 @@ import Testing
             try await storage.withConnection { connection in
                 let kept = try await EntryRepository(connection).fetch(id: id)
                 #expect(kept != nil)
+                #expect(try await searchCount(connection, term: "Retained") == 1)
             }
         }
     }

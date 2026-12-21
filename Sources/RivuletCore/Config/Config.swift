@@ -295,7 +295,10 @@ public struct Config: Sendable, Equatable {
         guard !value.isEmpty else {
             throw ConfigError.missingRequiredVariable("DATABASE_URL")
         }
-        guard value.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) == nil else {
+        // SQLiteKit treats even a single-slash file: URI as a URL. Filesystem
+        // checks for backups and journals must address the same file SQLite opens.
+        guard !value.hasPrefix("file:"),
+              value.range(of: "^[A-Za-z][A-Za-z0-9+.-]*://", options: .regularExpression) == nil else {
             throw ConfigError.invalidValue(
                 variable: "DATABASE_URL",
                 value: value,

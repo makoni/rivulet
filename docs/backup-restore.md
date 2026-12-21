@@ -7,61 +7,45 @@ and media signing key. For the [systemd installation](install.md), save
 
 ## Taking a backup
 
-`SQLiteStorage.backup(to:)` wraps SQLite's `VACUUM INTO`: it writes a consistent, compacted
-snapshot of a live database (readers and the writer keep working) to a new file. The stage-6 CLI
-exposes the same helper as `rivulet backup <destination>`, which is the path as the command reads
-it: a relative value is the process's working directory, the port does not create a missing parent
-directory, and a destination that already holds something is refused rather than overwritten.
-
-The destination must be separate from the live database and its SQLite journal and shared-memory
-files, including other names for those files. `--force` allows replacement of a regular file.
-The space check and any automatic migration
-run first, so a failed upgrade leaves the previous backup intact. Once those steps succeed, the
-command removes the old destination before writing the new snapshot. Use a fresh path to keep
-the previous copy if the write itself fails. A directory at the destination is never removed.
-
-Rules SQLite enforces for the destination:
-
-- the parent directory must exist;
-- the destination must not be an existing non-empty file: a previous backup is refused
-  (`output file already exists`), and any other non-empty non-database file fails with
-  `file is not a database`; with `--force` the run removes what is there first, so SQLite writes
-  to a path it does not find rather than one it found;
-- an existing empty file is reused, which is what `--force` does to it too: the run removes it and
-writes a new one, so both answers leave the same path with the same content — a different file, the
-same rows — and no pin can tell the two apart.
-
-Free space: budget about twice the database size. The snapshot is a complete copy written next to
-the source, and keeping the previous backup while the new one is written doubles that space.
-`VACUUM INTO` compacts the copy, so it is usually smaller than the live file with its free pages
-and WAL.
-
-The `backup` run checks that room at its start, before it writes anything: the estimate is the bytes
-the source holds as the filesystem reads them — the main file plus the `-wal` beside it as the
-filesystem reads it — times the factor budgeted above, and the room is read at the directory the
-destination is in, which is the current directory for a destination named as a bare name. A run
-whose destination has less room than that reports it and writes nothing; a destination with exactly
-that room is written. A room the filesystem cannot read is reported as a refusal, because the run
-cannot know whether the copy fits, and a size it cannot read counts as nothing. `rivulet vacuum` is
-not checked, because it rebuilds the file it already holds rather than writing a copy beside it.
+Use `rivulet backup --verify` to take a consistent, compact snapshot while the service
+is running. SQLite's `VACUUM INTO` includes committed changes from the write-ahead log (WAL).
 
 ```sh
 # For manual installations, choose a writable directory outside the data directory.
-rivulet backup "/var/backups/rivulet/snapshot-$(date +%F).db"
+rivulet backup --verify "/var/backups/rivulet/snapshot-$(date +%F).db"
 
-# Replacing the copy the same name holds is the flag, not the default.
-rivulet backup --force "/var/backups/rivulet/snapshot-$(date +%F).db"
+# Replace an earlier snapshot only after the new one passes verification.
+rivulet backup --force --verify /var/backups/rivulet/latest.db
 ```
 
-A backup is a plain SQLite file. Verify it with `PRAGMA quick_check` or restore it to a
-scratch directory. With `--verify`, Rivulet closes the source, then checks the snapshot
-on a separate connection. If the check cannot run or finds damage, the command reports
-failure and leaves the snapshot in place. Use a known-good backup for recovery.
+Choose a local file in an existing, private directory. Relative paths start at the current
+working directory. SQLite URIs and `:memory:` are unsupported. Keep the destination separate
+from the live database and its journal files, including links to them. Use a fresh name if
+the destination has a `-wal`, `-shm` or `-journal` file beside it. Never replace a database
+that another process is using.
+
+Before opening the database, the command checks for free space in the destination directory
+equal to twice the combined size of the source database and its WAL. Leave room for growth
+during the backup. An unreadable free-space estimate stops the command.
+
+- By default, SQLite writes directly to a new or empty file. A nonempty destination is refused.
+  If verification fails, the file remains for inspection. Keep it out of your restore rotation.
+- With `--force`, Rivulet writes a private temporary file in the destination directory,
+  closes the source, runs any requested verification and atomically renames the copy into
+  place. A migration, write or verification failure leaves the previous copy intact.
+  Replacement requires a regular file and a nonempty source database. An abrupt process
+  termination can leave a hidden `.rivulet-backup-*` file. After confirming no backup is
+  running, discard the interrupted copy.
+- With `--verify`, a separate connection runs SQLite's `integrity_check`, checks foreign
+  keys and compares the FTS5 search index with the entries table. This can take longer
+  than the startup check. The command exits with an error if any check fails or cannot run.
+
+Keep more than one generation of backups. Periodically restore one in a scratch directory.
 
 ## Restoring
 
 1. Stop the service (`systemctl stop rivulet`) and any commands using the database.
-2. Move the database and any matching `-wal` and `-shm` files to a separate directory together.
+2. Move the database and any matching `-wal`, `-shm` and `-journal` files to a separate directory together.
    Keep them until the restore is verified. A stale WAL can damage a restored database.
 3. Copy the backup to the path named by `DATABASE_URL`.
 4. Check ownership and permissions: the service user must be able to write the file and its
@@ -73,6 +57,8 @@ failure and leaves the snapshot in place. Use a known-good backup for recovery.
    connection or a full disk reports through the same error. The reported details show what
    SQLite saw, so page damage and an unreadable file are told apart. Restore another backup
    instead of trying to repair the file.
+7. Check the feed totals with `rivulet status --json`.
+   Connect a client, check read and starred entries and search for a known title to confirm that the index works.
 
 ## Why not copy the file directly?
 

@@ -102,6 +102,32 @@ import Testing
         }
     }
 
+    @Test func interruptionAtV3RollsBackTheEntirePendingBatch() async throws {
+        try await withV1 { path, sql in
+            try await sql.raw("ALTER TABLE feeds DROP COLUMN crawler").run()
+            try await sql.raw("""
+                CREATE TRIGGER interrupt_batch BEFORE INSERT ON _fluent_migrations
+                WHEN NEW.name = 'SchemaV3' BEGIN SELECT RAISE(ROLLBACK, 'interrupted'); END
+                """).run()
+
+            let failed = try await runCommand(databasePath: path, arguments: ["migrate"])
+            #expect(failed.failed)
+            #expect(try await history(sql) == ["SchemaV1:1"])
+            let added = try await sql.raw("""
+                SELECT name FROM pragma_table_info('feeds') WHERE name IN ('crawler', 'refresh_revision')
+                """).all()
+            #expect(added.isEmpty)
+            try await assertEntry(sql)
+
+            try await sql.raw("DROP TRIGGER interrupt_batch").run()
+            let retry = try await runCommand(databasePath: path, arguments: ["migrate"])
+            #expect(!retry.failed)
+            #expect(try await history(sql) == ["SchemaV1:1", "SchemaV2:2", "SchemaV3:2"])
+            #expect(try await sql.raw("SELECT id FROM feeds WHERE crawler = 0 AND refresh_revision = 0").all().count == 1)
+            try await assertEntry(sql)
+        }
+    }
+
     @Test func aNewerDatabaseIsRefusedBeforeWriting() async throws {
         try await withV1 { path, sql in
             try await sql.raw("""

@@ -10,7 +10,8 @@ the file `DATABASE_URL` names.
 
 ## Configuration
 
-Only `DATABASE_URL` is required; everything else has a default. The README lists every variable.
+Only `DATABASE_URL` is required. Set it to a filesystem path such as
+`/var/lib/rivulet/rivulet.db`. SQLite `file:` URIs are unsupported. The README lists every variable.
 A variable Rivulet does not read is silently ignored, so check the spelling.
 
 ```sh
@@ -128,8 +129,9 @@ rivulet vacuum
 ```
 
 `backup` writes a consistent snapshot with `VACUUM INTO`. It first checks there is room for about
-twice the database plus its WAL in the destination directory. It refuses to overwrite an existing
-file unless `--force` is given. `--verify` opens the copy and runs an integrity check on it.
+twice the combined size of the database and its WAL in the destination directory. Use
+`--force --verify` to replace a previous snapshot only after SQLite integrity, foreign key and
+search index checks pass. Without `--force`, a nonempty destination is refused.
 `vacuum` rebuilds the live database to release free pages. More detail is in `docs/backup-restore.md`.
 
 ## Restore

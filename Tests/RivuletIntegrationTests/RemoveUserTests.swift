@@ -67,6 +67,30 @@ import RivuletApp
         }
     }
 
+    @Test func failedCascadePreservesBothAccountsAndSearch() async throws {
+        try await withAccounts { database, storage, alice, bob in
+            let before = try await ownedRows(storage, alice)
+            let other = try await ownedRows(storage, bob)
+            try await storage.withConnection { connection in
+                try await RawSQL.run("""
+                    CREATE TRIGGER reject_removal AFTER DELETE ON users
+                    BEGIN SELECT RAISE(ABORT, 'removal interrupted'); END
+                    """, on: connection)
+            }
+            let failed = await runAccountCommand(databasePath: database.path, arguments: ["remove-user", "alice"])
+            #expect(failed.failed)
+            #expect(try await ownedRows(storage, alice) == before)
+            #expect(try await ownedRows(storage, bob) == other)
+            try await storage.withConnection { connection in
+                try await RawSQL.run("DROP TRIGGER reject_removal", on: connection)
+            }
+            let retry = await runAccountCommand(databasePath: database.path, arguments: ["remove-user", "alice"])
+            #expect(!retry.failed)
+            #expect(try await ownedRows(storage, alice).values.allSatisfy { $0 == 0 })
+            #expect(try await ownedRows(storage, bob) == other)
+        }
+    }
+
     @Test func anUnknownNameIsAnErrorAndRemovesNothing() async throws {
         try await withAccounts { database, storage, alice, bob in
             let aliceBefore = try await ownedRows(storage, alice)

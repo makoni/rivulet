@@ -131,7 +131,7 @@ import Testing
     }
 
     @Test func databaseURLRejectsURLSchemes() {
-        for value in ["postgres://user@host/miniflux", "mysql://host/db"] {
+        for value in ["postgres://user@host/miniflux", "mysql://host/db", "file:/tmp/live.db", "file:live.db"] {
             let payload = configError(from: environment(database: value))?.invalidValuePayload
             #expect(payload?.name == "DATABASE_URL", "expected DATABASE_URL=\(value) to be rejected")
             #expect(payload?.reason.contains("file path") == true)

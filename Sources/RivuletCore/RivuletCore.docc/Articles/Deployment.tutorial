@@ -37,15 +37,17 @@
     rivulet serve
     ```
 
+    Set `DATABASE_URL` to a filesystem path. SQLite `file:` URIs are unsupported.
     `backup` writes a consistent snapshot with SQLite's `VACUUM INTO`. It first checks there is
-    room for about twice the database plus its write-ahead log, and refuses to overwrite an existing
-    file unless you run `rivulet backup --force` with that path. Choose a destination separate
-    from the database and its journal files. Use a fresh path to keep your previous backup if
-    the write fails. `--verify` opens the copy and runs an integrity check on it.
+    room for twice the combined size of the database and its write-ahead log. Choose a new
+    file in a private directory, separate from the database and its journal files.
+    With `--verify`, Rivulet checks SQLite integrity, foreign keys and the search index.
+    Use `rivulet backup --force --verify` with an existing backup path to replace the file
+    only after the new snapshot passes those checks.
     `vacuum` rebuilds the live database to release free pages.
 
     To restore, stop all processes using the database. Move the existing database and its
-    `-wal` and `-shm` files together to a safe location. Copy the backup to the `DATABASE_URL`
+    `-wal`, `-shm` and `-journal` files together to a safe location. Copy the backup to the `DATABASE_URL`
     path, run `rivulet migrate`, then check the counts with `rivulet status --json`.
 
     SQLite runs in WAL mode with `synchronous=NORMAL`: a power loss can lose the refresh round that

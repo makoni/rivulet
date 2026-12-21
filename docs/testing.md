@@ -84,14 +84,10 @@ and backdates timestamps for the retention suites.
 `PRAGMA quick_check` failures without shipping a corrupt database fixture.
 - `FileSize.swift` — file size in bytes, throwing when the file is missing or its metadata cannot be
 read, so an assertion that a WAL is empty cannot be satisfied by a deleted file.
-- `CommandRun.swift` — the `runCommand` helper the command suites share: runs one command through
-the in-process console against the file the pin names and answers the outcome the pins read. The
-filesystem the run reads is the seam the pin names, because the room of the machine this process
-runs on is not something a pin can name; the default answers enough room for anything, so the pins
-that do not read the free-space check answer as they did before it. The database the copy check
-reads is the seam the pin names for the same reason, because the problems a real file has cannot be
-named by a pin, so the default answers a clean check and the pins that do not read the verify step
-answer as they did before it.
+- `CommandRun.swift` — runs one command through the in-process console. By default the
+free-space and verification doubles report enough space and a healthy snapshot.
+`BackupRecoveryTests` passes `SystemDatabaseVerifier()` to check real copies after deliberately
+breaking a foreign key or clearing FTS5 while leaving the entries intact.
 - `AccountRows.swift` — what the three account command suites (`CreateUserTests`,
 `ResetPasswordTests`, `RemoveUserTests`) share: `runAccountCommand` runs one command through the
 in-process console and keeps the error the run threw, because `user not found` is the reference's
