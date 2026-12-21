@@ -23,8 +23,8 @@ index in one SQLite database.
 - The server schedules refreshes, adjusts polling intervals and cleans up old entries.
   It supports conditional HTTP requests and blocks private network destinations by default.
 - Inspect feed status, check readiness and make verified backups while the server is running.
-- The static musl build needs no Swift installation on the server. See the
-  [deployment guide](docs/deploy.md) for installation and client setup.
+- Install the static Linux executable and systemd service with a single command. The
+  [installation guide](docs/install.md) also covers local packages, HTTPS and client setup.
 
 ### Upgrading from a development build
 

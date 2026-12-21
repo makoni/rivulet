@@ -9,6 +9,41 @@ Rivulet has no web interface. After installation you will connect a feed reader 
 For a manual installation or a container, see the [deployment guide](deploy.md).
 If you already have a database, go straight to [upgrading](#upgrade).
 
+## Quick install from a release
+
+This command requires a published release with an `install.sh` asset. For an unreleased build,
+use the [local files](#1-prepare-a-matching-set-of-files) below.
+
+```sh
+curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
+```
+
+Enter the public HTTPS URL in the terminal. The default local port is 8080. To pass both
+settings directly, use this form instead.
+
+```sh
+curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh -s -- https://example.org/api/rivulet 18083
+```
+
+The script contains the service files, release version and expected SHA-256 digest.
+It fetches the executable for that exact version over HTTPS, checks it, then uses sudo to
+run the same installer as the local procedure. Use a trusted source for the script itself.
+To inspect a particular release first, download its script in an empty directory, review
+it and check the package without installing it.
+
+```sh
+curl -fsSLO https://github.com/makoni/rivulet/releases/download/v0.1.0/install.sh
+less install.sh
+sh install.sh --check https://example.org/rivulet
+```
+
+Run `sh install.sh https://example.org/rivulet` to install that version. For automation,
+download the script to a file and check curl's exit status before running it. When using
+a pipeline in Bash, enable `set -o pipefail` to catch failures of the initial download.
+
+After the service reports `Ready`, [create your account](#3-create-an-account).
+You configure HTTPS separately. The script leaves Nginx and DNS unchanged.
+
 ## 1. Prepare a matching set of files
 
 Get the static binary, its checksum and the `deploy/` directory from the **same version**.
@@ -112,10 +147,11 @@ Review any `add_header` directives on your site and repeat required headers in t
 ```sh
 sudo test ! -e /etc/nginx/snippets/rivulet.conf &&
     sudo test ! -L /etc/nginx/snippets/rivulet.conf &&
-    sudo install -m 0644 deploy/nginx-rivulet.conf /etc/nginx/snippets/rivulet.conf
+    sudo install -m 0644 /etc/rivulet/nginx-rivulet.conf.example /etc/nginx/snippets/rivulet.conf
 ```
 
-If the snippet already exists, inspect it and merge changes by hand before proceeding.
+Use `sudoedit /etc/nginx/snippets/rivulet.conf` to adjust the example to your public path and
+local port. If the snippet already exists, inspect it and merge changes by hand before proceeding.
 Add this line **inside the existing HTTPS server block**,
 alongside its other locations.
 

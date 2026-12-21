@@ -335,7 +335,7 @@ container smoke test. The checks that require a real client or deployment remain
 | Script | What it does |
 | --- | --- |
 | `Scripts/client-run.sh` | Serves a seeded throwaway instance behind `Tools/clients/observer.py`, a logging proxy, so a person can walk a real client and get one JSON line per request (see `docs/clients.md`) |
-| `Scripts/build-release.sh` | Builds the static musl binary, strips debug sections from a copy with GNU binutils, checks linkage, version, migration and status, and stages the executable and SHA-256 checksum under `.build/static/assets/` |
+| `Scripts/build-release.sh` | Builds the static musl binary, strips debug sections from a copy with GNU binutils, checks linkage, version, migration and status, and stages the executable, SHA-256 checksum and release installer under `.build/static/assets/` |
 | `Scripts/smoke-release.sh` | Verifies the checksum and runs the x86-64 package in the scratch image with Docker. Checks version, migration, startup, health, readiness and shutdown |
 | `Scripts/build-docs.sh` | Builds the DocC archive for static hosting, outside the repository |
 | `Scripts/perf.sh` | Prints rough timings for a refresh pass over 100 local feeds and the read path (`docs/performance.md`) |
