@@ -155,4 +155,24 @@ import RivuletCore
             #expect(String(describing: error).contains("DATABASE_URL"), "\(error)")
         }
     }
+
+    @Test(arguments: ["create-admin", "create-user", "reset-password", "integration-credentials"])
+    func closedInputReportsAnErrorInsteadOfCrashing(_ command: String) throws {
+        let directory = try TemporaryDirectory()
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
+            .deletingLastPathComponent().appendingPathComponent("rivulet")
+        process.arguments = [command]
+        process.environment = ["DATABASE_URL": directory.path("input.db")]
+        process.standardInput = FileHandle.nullDevice
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = output
+        try process.run()
+        let message = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        process.waitUntilExit()
+        #expect(process.terminationReason == .exit)
+        #expect(process.terminationStatus == 1)
+        #expect(message.contains("Unexpected end of input"), "\(message)")
+    }
 }
