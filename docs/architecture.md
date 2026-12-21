@@ -94,8 +94,9 @@ there is no counter table.
 `SchemaMigrations.all` lists migrations in order. The names in Fluent's `_fluent_migrations`
 must match the start of that list. Batch numbers start at one and advance once per upgrade.
 Early CLI builds recorded several layouts as `SchemaV1`. `SchemaV2` adds only missing tables
-and settings from that period, preserving existing values. New databases start with the
-final V1 layout and record both names in one batch.
+and settings from that period, preserving existing values. `SchemaV3` adds the per-feed
+`refresh_revision` counter, starting at zero for both new and existing feeds. Fresh databases
+record all three names in one batch.
 
 `SQLiteStorage.migrate()` checks a current database without taking the write lock. When work
 is pending it takes `BEGIN IMMEDIATE`, checks again in case another process upgraded first,
@@ -246,8 +247,18 @@ validated before the fallback (an empty value is an error, like upstream); boole
   throws. The immediate lock makes a write batch fail cleanly instead of upgrading a read
   snapshot halfway; the tombstone guard is part of the insert statement, so a refresh cannot
   race a cleanup that commits between an existence check and the insert.
-- A feed refresh batches all its writes in one transaction; readers use separate connections.
-- The scheduler is an actor; long jobs (refresh passes, vacuum) run off the request path.
+- The scheduler reads a batch, awaits its workers and runs any due retention pass before
+  the next wait. SIGINT and SIGTERM let that cycle finish. The server cancels and joins
+  REST refreshes before stopping the notification dispatcher and closing the clients.
+- A refresh snapshots request settings, validators and the feed revision. Network requests,
+  parsing and sanitization run outside the write transaction. The writer rechecks ownership
+  and settings before merging entries. A subscription change that affects the request or
+  processing invalidates the result. Unrelated edits such as a new title survive the merge.
+- The first result committed against a revision advances the counter, even for a conditional
+  hit or a recorded failure. A delayed response can add missing entries, subject to the
+  tombstone check. It cannot overwrite entries, validators, errors, the icon or the schedule.
+  This also covers another process refreshing the same feed within the same second.
+  Only hashes inserted by a committed transaction are handed to the dispatcher.
 - WAL allows concurrent readers with a single writer; `busy_timeout` absorbs short lock
   contention; a truncating checkpoint runs on shutdown (a blocked checkpoint is logged and the
   teardown continues); `journal_size_limit` (64 MiB) is the size the WAL is truncated to when it

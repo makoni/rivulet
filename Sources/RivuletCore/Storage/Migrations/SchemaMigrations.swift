@@ -3,7 +3,7 @@ import SQLKit
 
 /// Append migrations in release order. Fluent persists their names in each database.
 package enum SchemaMigrations {
-    package static let all: [any Migration] = [SchemaV1(), SchemaV2()]
+    package static let all: [any Migration] = [SchemaV1(), SchemaV2(), SchemaV3()]
 
     static func pending(on database: any Database) async throws -> [String] {
         let sql = try RawSQL.sql(on: database)

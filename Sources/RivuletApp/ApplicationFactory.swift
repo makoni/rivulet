@@ -73,11 +73,11 @@ public enum ApplicationFactory {
             baseURL: config.baseURL,
             finder: SubscriptionFinder(fetcher: fetcher, options: config.fetcher),
             mediaProxy: mediaProxy, dispatcher: dispatcher)
+        let refreshes = ManualRefreshes(runner ?? RefreshPipeline(storage: storage, fetcher: fetcher,
+            options: config.fetcher, nextCheck: config.nextCheck, clock: SystemClock(),
+            dispatcher: dispatcher))
         RestV1Routes.register(on: application, storage: storage, hasher: BcryptHasher(),
-            runner: runner ?? RefreshPipeline(storage: storage, fetcher: fetcher,
-                options: config.fetcher, nextCheck: config.nextCheck, clock: SystemClock(),
-                dispatcher: dispatcher),
-            mediaProxy: mediaProxy, dispatcher: dispatcher)
+            runner: refreshes, mediaProxy: mediaProxy, dispatcher: dispatcher)
         // The media proxy reads the origin through a fetcher of its own, because the reference
         // gives that request its own timeout, and it passes the body through as the origin sent it.
         let mediaOptions = Self.mediaFetcherOptions(config)
@@ -85,7 +85,8 @@ public enum ApplicationFactory {
         MediaProxyRoutes.register(on: application, mediaProxy: mediaProxy, fetcher: mediaFetcher,
             builder: FetchRequestBuilder(options: mediaOptions))
         return RivuletApplication(application: application, storage: storage, fetcher: fetcher,
-            mediaFetcher: mediaFetcher, integrationClient: integrationClient, dispatcher: dispatcher)
+            mediaFetcher: mediaFetcher, integrationClient: integrationClient, dispatcher: dispatcher,
+            refreshes: refreshes)
     }
 
     /// The fetcher options of the media proxy route: the configured ones, with

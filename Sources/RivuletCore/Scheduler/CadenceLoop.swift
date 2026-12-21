@@ -6,19 +6,8 @@ import Foundation
 /// The cadence loop the reference's `feedScheduler` goroutine is: wait for the interval, run one
 /// tick, and go on while the seam answers that the loop runs again.
 ///
-/// The reference reads the batch through the builder on each firing and logs a failure without
-/// stopping, so a failing read is reported and the loop runs again — here the report carries the
-/// failure, because `RivuletCore` has no logging layer. The two shapes part at the await: the
-/// reference pushes the jobs to the pool and goes on to the next firing, so a slow batch can
-/// overlap the next tick there, while this loop runs one tick to the end before the next read,
-/// which `docs/parity.md` records. The loop reads the clock through the scheduler on each
-/// iteration, so the batch it answers is the one the injected clock gives at that read; the
-/// reference's due rule compares against SQL `now()` at query time, the divergence the scheduler
-/// section of `docs/parity.md` records. The loop is the piece
-/// `docs/plan/stage-4-ingestion.md` left out of stage 4 for the same reason: a test drives the
-/// cadence through the seam instead of sleeping, so nothing here waits. When the loop is given a
-/// cleanup step, it also checks after each tick whether that step's frequency has passed, which is
-/// how the port runs the reference's second ticker without a ticker of its own.
+/// Each iteration awaits the entire batch and any due cleanup before the next wait.
+/// A failed read or cleanup reaches the report and the next iteration can still run.
 public actor CadenceLoop {
     private let scheduler: Scheduler
     private let cadence: any Cadence
@@ -48,6 +37,12 @@ public actor CadenceLoop {
     /// on one, and it does not stop on a failing retention pass either.
     public func run() async throws -> [CadenceReport] {
         var reports: [CadenceReport] = []
+        await forEachReport { reports.append($0) }
+        return reports
+    }
+
+    /// Consume each tick before waiting again. A server never needs the history.
+    func forEachReport(_ report: (CadenceReport) -> Void) async {
         var lastCleanup = cleanup?.clock.now()
 
         while await cadence.wait(for: interval) {
@@ -61,11 +56,9 @@ public actor CadenceLoop {
             }
 
             let pass = await runCleanup(from: &lastCleanup)
-            reports.append(CadenceReport(outcomes: outcomes, readFailure: readFailure,
+            report(CadenceReport(outcomes: outcomes, readFailure: readFailure,
                 cleanup: pass.ran, cleanupFailure: pass.failure))
         }
-
-        return reports
     }
 
     /// The pass one iteration runs after its tick: nothing when the frequency has not passed since

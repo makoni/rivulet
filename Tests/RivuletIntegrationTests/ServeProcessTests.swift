@@ -172,8 +172,10 @@ import Testing
             <title>pin item</title></item></channel></rss>
             """.utf8)
 
+        let gate = AsyncStream<Void>.makeStream()
+        defer { gate.continuation.finish() }
         try await FetchTestSupport.withServer(
-            behaviors: ["/feed.xml": StubFeedServer.Behavior(body: feedBody)]) { stub in
+            behaviors: ["/feed.xml": StubFeedServer.Behavior(body: feedBody, bodyGate: gate.stream)]) { stub in
             try await SpawnedProcess.withSpawnedProcess(
                 env: ["POLLING_FREQUENCY": "1", "FETCHER_ALLOW_PRIVATE_NETWORKS": "true"],
                 args: { port in ["serve", "--port", "\(port)"] },
@@ -200,12 +202,12 @@ import Testing
                 let arrived = await stub.waitForArrival(for: "/feed.xml")
                 #expect(arrived, "the request the child made for the feed the pin seeded")
 
-                // The rows are read with no connection of the child's open, so the pin ends the
-                // child on the signal and reads the exit as the event the harness documents rather
-                // than as a rule of its own — the pin above pins the exit code the clean signal
-                // path leaves.
-                _ = child.send(signal: SIGTERM)
-                _ = try await child.waitExit()
+                // The server must still handle a database read while waiting on the remote feed.
+                #expect(try await child.response(path: "/readiness") == 200)
+                #expect(child.send(signal: SIGTERM))
+                gate.continuation.finish()
+                #expect(try await child.waitExit() == 0)
+                #expect(child.walIsEmpty())
 
                 // The pin is not satisfied by the rows its own preparation wrote: the pin wrote the
                 // feed row, and the entry below can only have been written by the child's tick.

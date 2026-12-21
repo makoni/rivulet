@@ -10,10 +10,9 @@
   `tick()` calls.
 - The cadence loop is not pinned here, because nothing can pin a sleeping loop; it landed with stage 6
   as the calls the loop makes through its seam.
-- The refresh pipeline is one write transaction per feed: fetch, parse, normalize, sanitize, merge,
-  store, then feed state. Merge keeps user state: new entries are inserted, changed entries update
-  content only, entries missing upstream stay, and a tombstoned `(feed_id, hash)` pair is refused. The
-  transaction boundary itself is what no test can pin, so it is stated in `docs/parity.md`.
+- The pipeline fetches, parses and sanitizes before opening one write transaction per feed.
+  The merge preserves user state and tombstones. `ConcurrentRefreshTests` checks the writer
+  during network waits, overlapping updates, rollback and retry.
 - The icon path is the selector, the data-URL read, the download order, the checker wiring for one
   stored feed, and the resize step. The scan reads through the port's tokenizer subset, which is the
   precedent stage 3 set for the sanitizer.

@@ -28,12 +28,10 @@ public struct RivuletApplication: Sendable {
     /// The notification dispatcher the refresh path and the two API write handlers send through.
     public let dispatcher: IntegrationDispatcher
 
-    /// Shuts down the tracker the notification sends run through, then the clients the two fetchers are
-    /// holding, the server, the database pools and the lifecycle handlers.
-    ///
-    /// The dispatcher goes first, so no send can start after this call and no running send builds a client
-    /// or reads the storage after they close: its `shutdown()` drops the sends that would start after it
-    /// and cancels and awaits the running ones, whose failure is logged.
+    let refreshes: ManualRefreshes
+
+    /// Cancels and joins manual refreshes, then stops notification sends before closing
+    /// their HTTP clients and the database. A refresh already writing finishes its transaction.
     ///
     /// A sequential retry after teardown returns immediately, including the error path
     /// where a pool close error was reported after the server stopped.
@@ -44,6 +42,7 @@ public struct RivuletApplication: Sendable {
     /// never prevents the teardown itself.
     public func shutdown() async throws {
         guard !application.didShutdown else { return }
+        await refreshes.shutdown()
         await dispatcher.shutdown()
         // A route still unwinding during teardown must not reopen an outbound pool.
         // Finish all cleanup even if one of the clients fails to close.

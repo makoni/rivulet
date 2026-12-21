@@ -30,8 +30,7 @@ import Testing
 /// instant, so the pins name one row as the pick by stamping it earlier; the names the pins read
 /// the calls by, which the test writes; the real signal source the wiring uses in the binary, which
 /// no in-process test reaches, so the pins read the wiring through the seam and the process suite
-/// reads the signal path as the event the child exits on; what the wiring does with the reports the
-/// loop answers with, which has no layer here, the reference writing them to `slog`; and the other
+/// reads the signal path as the event the child exits on; and the other
 /// batch values the environment names — the error limit and the per-host limit — which reach the
 /// builder as `SchedulerBatchTests` pin, so what the wiring adds is only that the values come from
 /// the environment, read through the one value the pins can make fail.
@@ -166,7 +165,58 @@ import Testing
         }
     }
 
+    @Test(.timeLimit(.minutes(1)))
+    func serveReleasesFailedJobsBeforeTheNextTick() async throws {
+        try await withMigratedStorage { _, storage in
+            let graph = try await seedGraph(storage, username: "alice")
+            _ = try await seedRow(storage, userID: graph.userID, categoryID: graph.categoryID,
+                url: "https://example.test/", nextCheckAt: 1)
+            let probe = FailureProbe()
+            let log = RecordingLogHandler()
+            let config = try Config.load(environment: ["DATABASE_URL": storage.path])
+            let wiring = ServeWiring(config: config, storage: storage, cadence: probe,
+                runner: probe, hook: RecordingHook(recorder: Recorder()), logger: log.logger())
+            try await wiring.run()
+            #expect(await probe.ran)
+            #expect(log.lines().map(\.message) == ["Scheduled refresh failed"])
+            #expect(log.lines().first?.metadata["error_type"] == "Failure")
+        }
+    }
+
     // MARK: - Setup
+
+    private actor FailureProbe: Cadence, JobRunner {
+        final class Failure: Error {
+            let released: AsyncStream<Void>.Continuation
+
+            init(_ released: AsyncStream<Void>.Continuation) {
+                self.released = released
+            }
+
+            deinit { released.finish() }
+        }
+
+        private let release = AsyncStream<Void>.makeStream()
+        private weak var lastFailure: Failure?
+        private(set) var ran = false
+
+        func run(job: RefreshJob) async throws {
+            let error = Failure(release.continuation)
+            ran = true
+            lastFailure = error
+            throw error
+        }
+
+        func wait(for interval: Duration) async -> Bool {
+            guard ran else { return true }
+            // A worker can still be releasing its task result when the next wait begins.
+            // Wait for deinit while the loop is alive. Accumulating reports until loop
+            // exit would keep the error alive and fail the test at its time limit.
+            for await _ in release.stream {}
+            #expect(lastFailure == nil, "serve must release the previous tick's report")
+            return false
+        }
+    }
 
     private enum Event: Equatable, Sendable {
         case wait(Int)
