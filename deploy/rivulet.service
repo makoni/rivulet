@@ -1,15 +1,30 @@
-# Example systemd unit. `serve` handles SIGTERM (and SIGINT) for a clean shutdown with a WAL
-# checkpoint. Adjust the binary path, and give the unit its configuration (for example with
-# `EnvironmentFile=`), as `docs/deploy.md` describes.
-
 [Unit]
-Description=Rivulet serve run
+Description=Rivulet feed reader
+After=network.target
 
 [Service]
-ExecStart=/rivulet serve
-Restart=on-failure
-KillSignal=SIGTERM
+User=rivulet
+Group=rivulet
 StateDirectory=rivulet
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/rivulet
+EnvironmentFile=/etc/rivulet/rivulet.env
+ExecStart=/usr/local/bin/rivulet serve
+Restart=on-failure
+RestartSec=5s
+KillSignal=SIGTERM
+TimeoutStopSec=120
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
 
 [Install]
 WantedBy=multi-user.target

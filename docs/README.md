@@ -17,6 +17,7 @@ CLI-first interface and no web UI.
 | [Security checklist](security.md) | SSRF, size and time caps, auth, sanitizer bypass, dependency audit |
 | [Clients](clients.md) | The supported client apps, how to connect each, and what has been verified |
 | [Performance notes](performance.md) | Rough timings from `Scripts/perf.sh` |
+| [Linux installation](install.md) | Install a systemd service and connect readers through an existing HTTPS site |
 | [Deploy runbook](deploy.md) | Installing, running, backing up and upgrading on a server |
 | [AGENTS.md](../AGENTS.md) | Working agreement for AI agents and contributors (TDD-first) |
 

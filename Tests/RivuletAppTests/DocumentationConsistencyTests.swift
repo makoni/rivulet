@@ -17,7 +17,7 @@ import RivuletCore
     /// catalog, and the deployment examples.
     private static func userDocuments() throws -> [(path: String, text: String)] {
         let fixed = ["README.md", "docs/deploy.md", "docs/backup-restore.md", ".env.example",
-                     "deploy/compose.yml", "deploy/rivulet.service"]
+                     "docs/install.md", "deploy/compose.yml", "deploy/rivulet.service"]
         let catalog = try files(under: "Sources/RivuletCore/RivuletCore.docc") {
             $0.hasSuffix(".tutorial") || $0.hasSuffix(".md")
         }
@@ -132,7 +132,8 @@ import RivuletCore
     /// a table row (the README's command table) every flag the row names belongs to its command.
     private static func invocations(in text: String) -> [(command: String, flags: [String])] {
         text.split(separator: "\n").flatMap { line -> [(command: String, flags: [String])] in
-            let parts = line.split(separator: "rivulet ", omittingEmptySubsequences: false).dropFirst()
+            let parts = line.replacingOccurrences(of: "rivulet-ctl ", with: "rivulet ")
+                .split(separator: "rivulet ", omittingEmptySubsequences: false).dropFirst()
             let isTableRow = line.hasPrefix("|")
             return parts.compactMap { part in
                 guard let command = matches(#"^([a-z][a-z-]*[a-z])\b"#, in: String(part)).first else { return nil }

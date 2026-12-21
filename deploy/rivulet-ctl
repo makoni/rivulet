@@ -1,0 +1,19 @@
+#!/bin/sh
+# Give operator commands the same database, environment and file owner as the daemon.
+set -eu
+if [ "$(id -u)" = 0 ]; then
+    exec runuser -u rivulet -- env -i PATH=/usr/bin:/bin HOME=/var/lib/rivulet \
+        /usr/local/sbin/rivulet-ctl "$@"
+fi
+[ "$(id -un)" = rivulet ] || { echo 'Run with sudo.' >&2; exit 1; }
+umask 077
+cd /var/lib/rivulet
+# Read simple KEY=value lines literally. Never execute the environment file as shell code.
+while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+        ''|'#'*) continue ;;
+        *=*) export "${line?}" ;;
+        *) echo 'Expected KEY=value in rivulet.env' >&2; exit 1 ;;
+    esac
+done < /etc/rivulet/rivulet.env
+exec /usr/local/bin/rivulet "$@"
