@@ -38,9 +38,7 @@ import Testing
             "/": behavior(contentType: "text/html",
                 body: Data("<html><link rel=\"icon\" href=\"/logo.png\"></html>".utf8)),
             "/logo.png": behavior(contentType: "image/png", body: bytes),
-        ]) { checker, connection, feedID, _ in
-            await checker.createIfMissing()
-
+        ]) { connection, feedID, _ in
             let stored = try await Icon.query(on: connection).first()
             let icon = try #require(stored)
             // The checksum is the download half's rule, read here as the value the checker passes
@@ -65,9 +63,7 @@ import Testing
                 hash: "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81",
                 mimeType: "image/png", content: Data([1, 2, 3]))
             try await icons.link(feedID: feedID, iconID: try #require(icon.id))
-        }) { checker, connection, feedID, server in
-            await checker.createIfMissing()
-
+        }) { connection, feedID, server in
             #expect(server.received(for: "/").isEmpty)
             #expect(server.received(for: "/logo.png").isEmpty)
 
@@ -93,9 +89,7 @@ import Testing
                 hash: "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81",
                 mimeType: "image/png", content: Data([1, 2, 3]))
             try await icons.link(feedID: other.feedID, iconID: try #require(icon.id))
-        }) { checker, connection, feedID, server in
-            await checker.createIfMissing()
-
+        }) { connection, feedID, server in
             // The request is what shows the guard did not stop this feed: a patch that reads the
             // guard from the icon table answers for it without searching.
             #expect(server.received(for: "/").count == 1)
@@ -120,9 +114,7 @@ import Testing
                 hash: "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81",
                 mimeType: "image/png", content: Data([1, 2, 3]))
             try await icons.link(feedID: other.feedID, iconID: try #require(icon.id))
-        }) { checker, connection, feedID, _ in
-            await checker.createIfMissing()
-
+        }) { connection, feedID, _ in
             let rows = try await Icon.query(on: connection).count()
             #expect(rows == 1)
 
@@ -136,15 +128,13 @@ import Testing
             "/": behavior(contentType: "text/html",
                 body: Data("<html><link rel=\"icon\" href=\"/logo.png\"></html>".utf8)),
             "/logo.png": behavior(contentType: "image/png", body: Data([4, 5, 6])),
-        ], prepare: { connection, feedID in
+        ], forceRefresh: true, prepare: { connection, feedID in
             let icons = IconRepository(connection)
             let icon = try await icons.insert(
                 hash: "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81",
                 mimeType: "image/png", content: Data([1, 2, 3]))
             try await icons.link(feedID: feedID, iconID: try #require(icon.id))
-        }) { checker, connection, feedID, _ in
-            await checker.updateOrCreate()
-
+        }) { connection, feedID, _ in
             let second = try await Icon.query(on: connection)
                 .filter(\Icon.$hash ==
                     "787c798e39a5bc1910355bae6d0cd87a36b2e10fd0202a83e3bb6b005da83472")
@@ -162,9 +152,7 @@ import Testing
     @Test func aFailingSearchWritesNothing() async throws {
         try await withChecker(behaviors: [
             "/": behavior(status: 500, contentType: "text/html", body: Data()),
-        ]) { checker, connection, feedID, _ in
-            await checker.createIfMissing()
-
+        ]) { connection, feedID, _ in
             let rows = try await Icon.query(on: connection).count()
             #expect(rows == 0)
 
@@ -178,9 +166,7 @@ import Testing
             "/": behavior(contentType: "text/html",
                 body: Data("<html><link rel=\"icon\" href=\"/logo.png\"></html>".utf8)),
             "/logo.png": behavior(contentType: "image/png", body: Data([1, 2, 3])),
-        ], userAgent: "NetNewsWire/6") { checker, _, _, server in
-            await checker.createIfMissing()
-
+        ], userAgent: "NetNewsWire/6") { _, _, server in
             let request = try #require(server.received(for: "/").first)
             #expect(header(request, "user-agent") == "NetNewsWire/6")
         }
@@ -194,8 +180,9 @@ import Testing
         behaviors: [String: StubFeedServer.Behavior],
         websitePath: String = "/",
         userAgent: String = "",
+        forceRefresh: Bool = false,
         prepare: (@Sendable (any Database, Int) async throws -> Void)? = nil,
-        _ body: @escaping @Sendable (IconChecker, any Database, Int, StubFeedServer)
+        _ body: @escaping @Sendable (any Database, Int, StubFeedServer)
             async throws -> Void
     ) async throws {
         try await FetchTestSupport.withServer(behaviors: behaviors) { server in
@@ -206,10 +193,15 @@ import Testing
                         let (_, _, feedID) = try await seedFeed(connection, feedURL: websiteURL)
                         if let prepare { try await prepare(connection, feedID) }
 
-                        let checker = IconChecker(fetcher: fetcher,
-                            options: FetchTestSupport.options(), icons: IconRepository(connection),
-                            feedID: feedID, websiteURL: websiteURL, userAgent: userAgent)
-                        try await body(checker, connection, feedID, server)
+                        let finder = IconFinder(fetcher: fetcher, options: FetchTestSupport.options(),
+                            websiteURL: websiteURL, feedIconURL: "", userAgent: userAgent)
+                        let icons = IconRepository(connection)
+                        let hasIcon = try await icons.hasIcon(feedID: feedID)
+                        if let candidate = await IconChecker.candidate(finder, hasIcon: hasIcon,
+                            forceRefresh: forceRefresh) {
+                            await IconChecker.store(candidate, feedID: feedID, icons: icons)
+                        }
+                        try await body(connection, feedID, server)
                     }
                 }
             }

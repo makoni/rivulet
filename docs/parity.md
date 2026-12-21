@@ -470,9 +470,14 @@ reference's values, not this implementation's.
 **What differs.**
 
 - The reference opens one transaction per entry, in `RefreshFeedEntries`, and writes the failure
-record as its own statement. Rivulet keeps every write of one refresh in a single write transaction,
-as the project conventions require, and the failure record is committed inside it before the error
-leaves, so the row the reference would write is still stored when the caller sees the error.
+record as its own statement. Rivulet prepares the entries and icon before taking the SQLite
+write lock. The merge and feed state commit together. A fetch or parse error is thrown after
+its failure record commits. Cancellation during a network request leaves the feed due.
+- Scheduled, REST and CLI refreshes can read the same feed revision. The first commit owns
+the schedule, validators, error state, icon and updates to existing entries. A later response
+for that revision can still insert previously unseen entries and notify for those alone.
+A delayed failure still reaches the caller. If the subscription's request or processing
+settings changed, the old response is discarded. These SQLite rules are local to Rivulet.
 - The reference reads `time.Now()` inside `CheckedNow` and `ScheduleNextCheck`. The port reads the
 clock through an injected seam, which `docs/plan/stage-4-ingestion.md` asks for; the rule applied to
 the value is the same, and the seam is what lets a test pin the stamp.
@@ -547,9 +552,8 @@ reproduce, and of the ordering clause itself: the pin shows its direction, while
 the clause reads the rows through the schema's index on `next_check_at`, in the same order the
 clause asks for. The entry-frequency clamps commute for a pair the reference's validator accepts,
 and for the pair it would reject the mode's cap is applied again after the delay, so the order of
-the two cannot be pinned either. The count read is scoped to the user inside the same write
-transaction the refresh uses, and the transaction boundary is what no test here can show.
-
+the two cannot be pinned either. The weekly count is scoped to the user and read before
+the fetch. Other writers can run during the network requests.
 
 ## Cadence loop (stage 6)
 
@@ -810,18 +814,11 @@ writes the instant itself; nothing in the icon path reads it, so no pin can show
 it was read, so `HTTPS://` is refused upstream and accepted here; the reference's builder checks
 nothing and fails at the client with a different class, so the guard is the port's own rule,
 recorded in `docs/reference-notes.md`.
-- The checker half (`internal/reader/icon/checker.go`) reads the mapping through `HasFeedIcon`,
-which answers `false` when its scan reports nothing because it does not look at the error the scan
-gives it; this port answers `false` the same way for a read that reports nothing, and for a feed
-with no row at all, so the pins cannot tell a failing read from an empty one.
-- The reference's storage calls each open their own transaction, so the icon row and the mapping
-commit apart from the entry batch. Rivulet runs the checker inside the refresh's single write
-transaction, so the three writes commit together, which no pin can separate: the pins read what the
-commit left, not the order the statements ran in. The reference also has no `feeds.icon_url` column,
-so the icon URL the parse produced reaches only the checker and nothing is stored for it; this port
-has the same shape — the mapping is stored, the URL is not.
-- The reference logs each checker failure and continues. This port has no logging layer, so a
-failure ends inside the checker without a record: the pins can read only that the call completes and
+- The reference checks the icon mapping through `HasFeedIcon`. Rivulet reads the mapping
+from the feed snapshot and checks the current mapping again before linking a non-forced
+candidate. Discovery runs outside the transaction. The icon and mapping are stored with
+the entry batch. Only the mapping is stored on the feed.
+- The reference logs each checker failure and continues. The port skips failed icon checks silently. The pins can read only that the call completes and
 nothing was written.
 - The checker hands the builder the user agent as the value the feed row carries, which is the
 `WithUserAgent` precedence the port's builder already implements. The reference reads the value from
@@ -1433,9 +1430,9 @@ was scraped can be dropped there and kept here.
 TLS flags. Rivulet's scrape request takes the feed row's user agent, through the same `WithUserAgent`
 precedence as the feed request, and none of the others: it goes without a proxy, as the icon requests
 do.
-- The scrape runs inside the refresh's single write transaction, as the feed request and the icon
-requests already do; the reference scrapes before it opens its storage transaction. A crawler feed with
-many new entries holds the write lock for the time its page requests take.
+- Both implementations scrape before opening the write transaction. Rivulet checks the
+entry hash before scraping and repeats the tombstone check when inserting, so cleanup
+can run while a request is in flight.
 
 ## Media proxy (stage 9)
 

@@ -36,7 +36,9 @@
     failing feed is reported and the rest continue; after `POLLING_PARSING_ERROR_LIMIT` consecutive
     errors a feed stops being polled. `rivulet refresh` runs one such pass by hand.
 
-    Each feed refresh is one SQLite write transaction. Entries that disappear from a feed are kept,
+    Rivulet downloads the feed, articles and icon before opening one SQLite write transaction.
+    When two refreshes overlap, the first to commit sets the next check time. A late reply
+    can still add new entries. Entries that disappear from a feed are kept,
     and an archived entry is not added back when the feed still lists it. Search uses SQLite's FTS5
     full-text index. Old entries are archived by the retention pass `serve` runs every
     `CLEANUP_FREQUENCY_HOURS` (read entries after `CLEANUP_ARCHIVE_READ_DAYS`, unread after
@@ -44,6 +46,10 @@
     can carry its own ages instead of the global ones, and then the pass uses them for that feed's
     entries only: `rivulet retention https://example.com/feed.xml --read-days 7` sets the read age of
     that one feed, and a feed with no value of its own keeps using the global setting.
+
+    Stopping the server lets the current scheduled batch finish. It cancels manual refreshes
+    still waiting for a response and pending notifications. Interrupted notifications are
+    not retried on restart.
 
     A refresh that inserts entries sends them to the notification providers the account has set up —
     webhook, ntfy, Apprise, Pushover or the Telegram bot — and the send does not hold up the refresh; a

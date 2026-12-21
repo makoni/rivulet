@@ -86,7 +86,7 @@ import RivuletCore
 
         let first = TestConsole()
         try await RivuletCLI.run(console: first, environment: environment, arguments: ["rivulet", "migrate"])
-        #expect(first.output.contains("Applied 2 migration(s): SchemaV1, SchemaV2."), "\(first.output)")
+        #expect(first.output.contains("Applied 3 migration(s): SchemaV1, SchemaV2, SchemaV3."), "\(first.output)")
 
         // A second run is a no-op and says so.
         let second = TestConsole()
@@ -105,7 +105,7 @@ import RivuletCore
 
             let countRow = try await sql.raw("SELECT COUNT(*) AS count FROM _fluent_migrations").first()
             let count = try countRow?.decode(column: "count", as: Int.self)
-            #expect(count == 2)
+            #expect(count == 3)
         } catch {
             try? await rivulet.shutdown()
             throw error

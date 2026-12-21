@@ -6,7 +6,7 @@
 /// The reference calls this half directly from its handler, so the handler has no seam to stand in for
 /// it and its pins cannot show that the pair read runs before the fetch — the fetch is the network half.
 /// This port names the half as a seam so the route pin can read the order without a socket: the seam is
-/// the reason it exists, and ``RefreshPipeline`` is the one production caller that conforms to it.
+/// the reason it exists, and the server tracks the lifetime of calls to ``RefreshPipeline``.
 public protocol FeedRefreshRunner: Sendable {
     /// Runs the half for one feed of one user.
     ///

@@ -120,6 +120,9 @@ public final class Feed: Model, @unchecked Sendable {
     /// the account's services from the integration settings apply.
     @Field(key: "apprise_service_urls") public var appriseServiceURLs: String
 
+    /// Incremented on every recorded refresh. Used only for optimistic concurrency.
+    @Field(key: "refresh_revision") var refreshRevision: Int
+
     /// Unix seconds of the last check, successful or not; `nil` until the
     /// first check (upstream: `checked_at`).
     @OptionalField(key: "fetched_at") public var fetchedAt: Int?
