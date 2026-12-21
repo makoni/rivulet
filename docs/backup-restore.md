@@ -1,8 +1,9 @@
 # Backup and restore
 
-All Rivulet state is one SQLite database file (WAL mode, `DATABASE_URL`). A backup is a single
-self-contained file: there is nothing else to copy — no external cache and no separate index
-(the FTS5 index lives inside the same database).
+Accounts, feeds, entries and the FTS5 index share one SQLite database (`DATABASE_URL`).
+The database backup is self-contained. Keep a separate, private copy of your configuration
+and media signing key. For the [systemd installation](install.md), save
+`/etc/rivulet/rivulet.env` securely and use `sudo rivulet-ctl` for database commands.
 
 ## Taking a backup
 

@@ -5,6 +5,31 @@
     `serve` listens on `LISTEN_ADDR` and shuts down cleanly on SIGTERM, so it can run as a systemd
     service or in a container.
 
+    On a fresh Debian or Ubuntu x86-64 host with systemd, put the static binary
+    `rivulet-linux-x86_64-musl`, its `.sha256` file and the matching `deploy/` directory together.
+    Replace the example address with your public HTTPS URL. Run these commands in a terminal.
+
+    ```sh
+    deploy/install.sh --check https://example.org/rivulet 8080
+    sudo deploy/install.sh https://example.org/rivulet 8080
+    sudo rivulet-ctl create-admin
+    sudo rivulet-ctl integration-credentials
+    curl -fsS --max-time 15 http://127.0.0.1:8080/readiness
+    ```
+
+    The installer verifies the local package and starts a dedicated service on loopback.
+    The readiness check should print `OK`. Configure HTTPS separately. The
+    [Linux installation guide](https://github.com/makoni/rivulet/blob/main/docs/install.md)
+    shows how to forward `/rivulet/` through Nginx. Clients use the public URL, with
+    `/fever` appended for Fever. There is no web interface.
+
+    For this service, run maintenance commands through `sudo rivulet-ctl` to use the same
+    account and configuration. Save a private copy of `/etc/rivulet/rivulet.env` alongside
+    your database backups. The installer disables automatic migrations. Run
+    `sudo rivulet-ctl migrate` explicitly when upgrading.
+
+    For a manual installation, set `DATABASE_URL` and use the binary directly.
+
     ```sh
     rivulet migrate
     rivulet backup --verify /var/backups/rivulet.db

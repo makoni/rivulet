@@ -1,0 +1,174 @@
+# Install Rivulet on Linux
+
+This walkthrough runs Rivulet on a Debian or Ubuntu x86-64 server with systemd. You need
+sudo access, a free local port, and an HTTPS site if you want to sync over the internet.
+The example uses `https://example.org/rivulet` on an existing Nginx site. Replace the hostname
+with yours. You can use your current DNS records and certificate.
+
+Rivulet has no web interface. After installation you will connect a feed reader app.
+For a manual installation or a container, see the [deployment guide](deploy.md).
+If you already have a database, go straight to [upgrading](#upgrade).
+
+## 1. Prepare a matching set of files
+
+Get the static binary, its checksum and the `deploy/` directory from the **same version**.
+For a published version, download these two files and the source archive from
+[GitHub Releases](https://github.com/makoni/rivulet/releases). Extract the archive and place
+both files in its top directory, alongside `deploy/`.
+
+```text
+rivulet-linux-x86_64-musl
+rivulet-linux-x86_64-musl.sha256
+deploy/
+    install.sh
+    rivulet.service
+    rivulet-ctl
+    nginx-rivulet.conf
+```
+
+For a development build, run the following on an x86-64 Linux build machine with Swift and
+the Static Linux SDK named in `Scripts/build-release.sh`. Use an empty staging directory.
+The example stages the build output and creates a checksum before transferring it.
+Replace `admin@example.org` with your SSH login.
+
+```sh
+Scripts/build-release.sh
+package=$(mktemp -d)
+cp -R deploy "$package/"
+cp .build/static/out/Products/Release-staticlinux-x86_64/rivulet "$package/rivulet-linux-x86_64-musl"
+(cd "$package" && sha256sum rivulet-linux-x86_64-musl > rivulet-linux-x86_64-musl.sha256)
+ssh admin@example.org 'mkdir -m 700 rivulet-install'
+scp -r "$package/deploy" "$package"/rivulet-linux-x86_64-musl* admin@example.org:rivulet-install/
+```
+
+The server needs no Swift tools. Work in the directory with the two files and `deploy/`
+on the server. Use a trusted copy in a directory other users cannot modify. The checksum
+checks for corruption in transit. Obtain the installer and checksum from a trusted source.
+
+## 2. Check and install
+
+The installer uses Bash, coreutils, systemd, `useradd`, `runuser`, `ss` and `curl`.
+On a minimal Debian or Ubuntu installation, install missing tools with
+`sudo apt-get install curl iproute2 passwd util-linux ca-certificates`.
+
+```sh
+deploy/install.sh --check https://example.org/rivulet 8080
+sudo deploy/install.sh https://example.org/rivulet 8080
+curl -fsS --max-time 15 http://127.0.0.1:8080/readiness
+```
+
+The first command checks the local package and prints the URL and listener without running
+the binary or changing the server. The second requires a fresh installation. It checks
+for existing files, accounts and listeners, verifies the staged binary, creates the service
+account and database, runs migrations and starts the service. It enables startup at boot
+after readiness returns `OK`. It leaves DNS, TLS, Nginx and the firewall alone.
+
+The last argument is the **local** port (default 8080, range 1024–65535). If 8080 is busy,
+choose another port such as 18083 and change the Nginx upstream and local checks to match.
+The first argument accepts an HTTPS hostname with optional path segments made of letters,
+digits, hyphens and underscores. Use the manual setup for other URL formats.
+
+| Installed item | Purpose |
+| --- | --- |
+| `/usr/local/bin/rivulet` | Static executable |
+| `/usr/local/sbin/rivulet-ctl` | Runs CLI commands as the service account with the service configuration |
+| `/etc/systemd/system/rivulet.service` | Starts the daemon as the dedicated `rivulet` user |
+| `/etc/rivulet/rivulet.env` | Settings and the generated media signing key |
+| `/var/lib/rivulet/rivulet.db` | Live SQLite database |
+| `/var/backups/rivulet/` | Destination for manual backups |
+
+Use `sudo rivulet-ctl` for the commands shown as `rivulet` in the other guides. If your
+sudo path excludes `/usr/local/sbin`, use the full path. Keep settings as plain, unquoted
+`KEY=value` lines, one per line. After editing the file with `sudoedit /etc/rivulet/rivulet.env`,
+run `sudo systemctl restart rivulet.service`. Keep the media key private and stable so
+cached media links survive restarts.
+
+## 3. Create an account
+
+Run these in an interactive terminal. Choose a username such as `alice` and a strong password.
+The second command sets separate login pairs for Fever and Google Reader. Skip it if all your
+clients use Miniflux.
+
+```sh
+sudo rivulet-ctl create-admin
+sudo rivulet-ctl integration-credentials
+sudo rivulet-ctl status --json
+```
+
+## 4. Serve the API over HTTPS
+
+Keep the listener on loopback. The [Nginx snippet](../deploy/nginx-rivulet.conf) assumes the
+prefix `/rivulet/` is free. Inspect the snippet first. Match its port and path to your settings.
+If you use a different prefix, change every occurrence of `/rivulet` in the snippet.
+Review any `add_header` directives on your site and repeat required headers in the new location.
+
+```sh
+sudo install -m 0644 deploy/nginx-rivulet.conf /etc/nginx/snippets/rivulet.conf
+```
+
+Back up your site's configuration. Add this line **inside the existing HTTPS server block**,
+alongside its other locations.
+
+```nginx
+include /etc/nginx/snippets/rivulet.conf;
+```
+
+```sh
+sudo nginx -t && sudo systemctl reload nginx
+curl -fsS --max-time 15 https://example.org/rivulet/readiness
+curl -fsS --user alice https://example.org/rivulet/v1/me
+```
+
+Expect `OK` and then your account details after entering the account password at curl's prompt.
+Check the original site too. The trailing slash on `proxy_pass` removes the prefix before
+forwarding. The `^~` location keeps the site's static file rules from intercepting icons or
+media. `BASE_URL` puts the public prefix back into generated links.
+
+## 5. Connect a reader
+
+| Account type | Server URL | Credentials |
+| --- | --- | --- |
+| Miniflux | `https://example.org/rivulet` | Account password or a [REST API key](deploy.md#manage-rest-api-keys) |
+| Google Reader | `https://example.org/rivulet` | Google Reader login pair |
+| Fever | `https://example.org/rivulet/fever` | Fever login pair |
+
+Add a feed in the app, sync and open an entry. If the app accepts only a hostname, use a
+dedicated HTTPS host with the API at its root. See the [client notes](clients.md) before
+choosing a URL. The browser landing page in this example only reports `OK`.
+
+## Troubleshooting
+
+- **Port in use or existing installation.** The installer stops before replacing anything.
+  Check `sudo ss -ltnp` and `sudo systemctl status rivulet.service`. Use the upgrade steps for an
+  existing service.
+- **Startup failed.** Inspect `sudo journalctl -u rivulet.service -n 50`. A partial install
+  keeps the files it already wrote. Once the binary, configuration and unit are in place,
+  correct the error, run `sudo rivulet-ctl migrate`, start the service, check readiness and
+  enable it with `sudo systemctl enable rivulet.service`.
+- **Local readiness succeeds but public requests fail.** Check the Nginx server block, prefix
+  and upstream port. A 401 on `/v1/me` without credentials is expected.
+- **Login works but a subscription is empty.** Check `sudo rivulet-ctl status --json` for
+  errors and the next scheduled check. `sudo rivulet-ctl refresh` fetches only feeds due now.
+
+## Upgrade
+
+Use a new directory for the next version. Check the package first. Run the commands one at a
+time and stop on any error. Keep the old binary, the verified snapshot and a private copy of
+`/etc/rivulet/rivulet.env` off the server. The installer sets `RUN_MIGRATIONS=false`, so the
+operator decides when to migrate.
+
+```sh
+deploy/install.sh --check https://example.org/rivulet 8080
+sudo systemctl stop rivulet.service
+sudo rivulet-ctl backup --verify "/var/backups/rivulet/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
+sudo install -m 0755 rivulet-linux-x86_64-musl /usr/local/bin/rivulet
+sudo rivulet-ctl migrate
+sudo rivulet-ctl status --json
+sudo systemctl start rivulet.service
+curl -fsS --max-time 15 http://127.0.0.1:8080/readiness
+```
+
+Review changes to the unit and helper in the new release before replacing local customizations.
+After changing a unit, run `sudo systemctl daemon-reload`. For a downgrade, stop the service,
+[restore the snapshot](backup-restore.md#restoring) and use the matching older binary.
+Keep the database owned by the service account with mode 0600.
