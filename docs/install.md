@@ -122,7 +122,8 @@ digits, hyphens and underscores. Use the manual setup for other URL formats.
 
 Use `sudo rivulet-ctl` for the commands shown as `rivulet` in the other guides. If your
 sudo path excludes `/usr/local/sbin`, use the full path. Keep settings as plain, unquoted
-`KEY=value` lines, one per line. After editing the file with `sudoedit /etc/rivulet/rivulet.env`,
+`KEY=value` lines, one per line. Do not repeat keys, indent assignments or continue lines with a backslash.
+After editing the file with `sudoedit /etc/rivulet/rivulet.env`,
 run `sudo systemctl restart rivulet.service`. Keep the media key private and stable so
 cached media links survive restarts.
 
@@ -211,17 +212,20 @@ arguments also works. Existing settings take precedence, including the URL, port
 The installer leaves the service unit, CLI helper, accounts and Nginx configuration intact.
 
 - **Same release.** If the installed executable already matches the release checksum,
-  the script skips the binary download and restart. A different build reporting the same
-  version also leaves the service running.
+  the script reuses the installed file. It still requests sudo, takes the installation lock,
+  checks the layout and waits for readiness. A different build reporting the same version
+  also leaves the service running. A second installer exits with an error while the lock is held.
 - **Newer release.** The installer checks the package and versions before stopping the
   service. The old binary writes and verifies a snapshot under `/var/backups/rivulet/`.
-  The new binary migrates a private copy of the database. Once that succeeds, the installer
-  replaces the executable and database, starts the service and waits for local readiness.
+  Only a verified snapshot receives its final `.db` name. The new binary migrates a private
+  copy of the database. Once that succeeds, the installer moves the old executable out of
+  service, switches the database and installs the new executable before starting the service.
   Allow space for the backup, the database copy, migration work and both binaries.
 - **Failure.** A backup or migration error restarts the old service. If startup or readiness
   fails after replacement, the installer restores the original executable and database
   before restarting. It reports a failure even when recovery succeeds. Keep the snapshot
-  until you have verified your clients and saved a copy off the server.
+  until you have verified your clients and saved a copy off the server. Unexpected SQLite
+  journals after shutdown block automatic restart. Follow the recovery steps below.
 
 To check a downloaded release without installing it, run `sh install.sh --check`. With the
 [local package](#1-prepare-a-matching-set-of-files), run `sudo deploy/install.sh` from the
@@ -230,9 +234,30 @@ new package directory to upgrade. Check the result with `sudo rivulet-ctl versio
 
 Automatic upgrades require the standard database path, a loopback listener,
 `RUN_MIGRATIONS=false`, and the original systemd unit and helper with no unit overrides.
-Older versions and unrecognized layouts require a manual procedure. If power is lost or
-automatic recovery fails, stop the service, preserve the staging directories and follow
-the [restore guide](backup-restore.md#restoring) with the matching binary and verified backup.
+Use the manual procedure for a customized installation or a build without `/readiness`.
+
+### Recover an interrupted upgrade
+
+If the installer reports a successful rollback, check readiness and sign in before retrying.
+After a forced interruption, power loss or failed rollback, work through these steps first.
+
+1. Stop other writers and confirm that no installer is running. Stop the unit with
+   `sudo systemctl stop rivulet.service`. Keep it stopped while identifying the files.
+2. Preserve the configuration, the live database and its matching `-wal`, `-shm` and
+   `-journal` files together. A journal can contain committed data. Never delete one to
+   make an upgrade proceed. If a writer is still running, stop it before copying anything.
+3. Inspect the directories reported by the installer. Under `/usr/local/bin/.rivulet-upgrade.*`,
+   `previous` is a link to the old executable. Under `/var/lib/rivulet/.upgrade.*`, `previous`
+   is the old database when present. The public executable path can be empty during the switch.
+   A file named `next.db` may be only partly migrated. Preserve all these files for diagnosis.
+4. To roll back, choose the verified `/var/backups/rivulet/pre-upgrade-<version>-<time>-<id>.db`
+   for that attempt and the executable for that version. Never use a `.pending` file. If the
+   interruption came before verification, use a known good backup or have the original database
+   and its journals checked together. A rollback loses changes since the snapshot.
+5. Follow [Restore a managed installation](backup-restore.md#restore-a-managed-installation).
+   After verifying the service, move the interrupted staging directories to private storage
+   outside the two installation directories. A leftover executable named `previous` blocks
+   another automatic upgrade.
 
 ### Manual upgrade
 

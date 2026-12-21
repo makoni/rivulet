@@ -29,6 +29,11 @@
     of the database. If the new service fails its readiness check, the installer restores the
     previous executable and database. The same version needs no restart.
 
+    After an interruption, stop the service and preserve the database together with any
+    SQLite journals. Keep the installer's staging directories until you have checked the
+    restored service. Pair a verified pre-upgrade snapshot with the executable that created
+    it. Files ending in `.pending` may be incomplete.
+
     For a manual installation, set `DATABASE_URL` and use the binary directly.
 
     ```sh

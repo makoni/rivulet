@@ -50,21 +50,19 @@ HEADER
     printf '    digest=%s\n' "${digest%% *}"
     printf '    release=https://github.com/makoni/rivulet/releases/download/v%s\n' "$version"
     cat <<'FOOTER'
+    # Reuse matching bytes, but always run the same validation and locked installer.
+    installed=
     if [ "${1:-}" != --check ] && [ -f /etc/systemd/system/rivulet.service ] &&
         [ -x /usr/local/bin/rivulet ] && [ -x /usr/local/sbin/rivulet-ctl ]; then
         installed=$(sha256sum < /usr/local/bin/rivulet)
-        if [ "${installed%% *}" = "$digest" ]; then
-            if ! systemctl is-active --quiet rivulet.service; then
-                echo 'Rivulet is installed but inactive. Check systemctl status rivulet.service.' >&2
-                exit 1
-            fi
-            echo "Already installed: ${release##*/}"
-            return
-        fi
     fi
     echo "$digest  $asset" > "$asset.sha256"
-    echo "Downloading $release/$asset" >&2
-    curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 --output "$asset" "$release/$asset"
+    if [ "${installed%% *}" = "$digest" ]; then
+        cp /usr/local/bin/rivulet "$asset"
+    else
+        echo "Downloading $release/$asset" >&2
+        curl -q --proto '=https' --proto-redir '=https' -fsSL --retry 2 --output "$asset" "$release/$asset"
+    fi
     if [ "${1:-}" = --check ]; then bash deploy/install.sh "$@"; return; fi
     bash deploy/install.sh --check "$@"
     if [ "$(id -u)" = 0 ]; then

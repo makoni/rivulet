@@ -60,6 +60,38 @@ Keep more than one generation of backups. Periodically restore one in a scratch 
 7. Check the feed totals with `rivulet status --json`.
    Connect a client, check read and starred entries and search for a known title to confirm that the index works.
 
+### Restore a managed installation
+
+For an [interrupted upgrade](install.md#recover-an-interrupted-upgrade), pair the verified
+snapshot with the executable that created it. Check the release checksum first. Stop all
+writers, keep the original configuration and copy both recovery files to a private directory.
+The following example uses the standard paths. Substitute your own files and listener.
+Run the commands in a root Bash shell and stop on the first error.
+
+```sh
+set -eu
+systemctl stop rivulet.service
+db=/var/lib/rivulet/rivulet.db
+saved=$(mktemp -d /var/tmp/rivulet-restore.XXXXXXXX)
+for file in "$db" "$db-wal" "$db-shm" "$db-journal"; do
+    if test -e "$file" || test -L "$file"; then
+        mv -T "$file" "$saved/${file##*/}"
+    fi
+done
+install -m 0755 /root/recovery/rivulet /usr/local/bin/rivulet
+runuser -u rivulet -- sh -c 'umask 077; set -C; cat > "$1"' sh "$db" < /root/recovery/snapshot.db
+rivulet-ctl version
+rivulet-ctl status --json
+systemctl reset-failed rivulet.service
+systemctl start rivulet.service
+curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 15 http://127.0.0.1:8080/readiness
+```
+
+Expect `OK`. Check the feed count, sign in and open a previously saved entry. Retain the
+original files in a private, durable location until the restore is confirmed. The example
+uses a temporary directory for the displaced database files. Move it off the server along
+with the other recovery files before relying on it as a backup.
+
 ## Why not copy the file directly?
 
 In WAL mode recent commits live in `rivulet.db-wal`; the main file alone can be missing data or

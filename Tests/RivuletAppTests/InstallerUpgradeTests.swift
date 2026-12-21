@@ -28,17 +28,26 @@ import Testing
         cat > "$helper" <<'COMMAND'
         #!/bin/bash
         set -eu
-        [[ $1 == backup && $2 == --verify && ! -f active && $SCENARIO != backup ]]
+        [[ $1 == backup && $2 == --verify && ! -f active ]]
+        if [[ $SCENARIO == backup ]]; then echo unverified > "$3"; exit 1; fi
         grep -qx 'version=1.2.9' bin/rivulet
         cp state/rivulet.db "$3"
         if [[ $SCENARIO == busy ]]; then touch state/rivulet.db-wal; fi
         COMMAND
         chmod +x "$binary" candidate "$helper"
-        as_service() { "$@"; }
+        as_service() {
+            if [[ $1 == mv && $3 == */next.db ]]; then
+                if [[ -e $binary ]]; then echo mixed-pair >> calls; fi
+                if [[ $SCENARIO == interrupt ]]; then kill -TERM "$BASHPID"; fi
+            fi
+            "$@"
+        }
         systemctl() {
             echo "$1" >> calls
             case "$1" in
-                stop) rm -f active ;;
+                stop)
+                    rm -f active
+                    if [[ $SCENARIO == stale ]]; then echo pending > "$database-journal"; fi ;;
                 start)
                     if grep -qx 'version=1.2.9' "$binary"; then touch active; return; fi
                     echo candidate-start >> calls
@@ -62,6 +71,21 @@ import Testing
             fi
             echo OK
         }
+        if [[ $SCENARIO == settings ]]; then
+            printf 'DATABASE_URL=%s\nRUN_MIGRATIONS=false\nLISTEN_ADDR=127.0.0.1:18083\n' "$database" > config
+            managed_settings config
+            for extra in ' DATABASE_URL=/other' 'LISTEN_ADDR=127.0.0.1:18083' 'BASE_URL=https://example.org\'; do
+                cp config changed
+                echo "$extra" >> changed
+                if managed_settings changed; then echo accepted-override >> calls; exit 0; fi
+            done
+            echo rejected-override >> calls
+            exit 1
+        fi
+        if [[ $SCENARIO == interrupted ]]; then
+            mkdir bin/.rivulet-upgrade.ABCDEFGH
+            cp "$binary" bin/.rivulet-upgrade.ABCDEFGH/previous
+        fi
         upgrade_release "$PWD/candidate"
         """#
 
@@ -78,10 +102,11 @@ import Testing
         }
 
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        // Swift's runner can block SIGTERM. Restore the normal Linux shell signal mask.
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         process.currentDirectoryURL = dir
         process.environment = ["LIBRARY": library.path, "SCENARIO": scenario, "TARGET": target, "PATH": "/usr/bin:/bin"]
-        process.arguments = ["-euo", "pipefail", "-c", fixture]
+        process.arguments = ["--default-signal=TERM", "/bin/bash", "-euo", "pipefail", "-c", fixture]
         let output = Pipe()
         process.standardOutput = output
         process.standardError = output
@@ -90,25 +115,35 @@ import Testing
         process.waitUntilExit()
         let success = scenario == "success"
         #expect((process.terminationStatus == 0) == (success || scenario == "current"), "\(message)")
-        #expect(fm.fileExists(atPath: dir.appendingPathComponent("active").path), "\(message)")
+        let unsafe = scenario == "stale" || scenario == "busy"
+        #expect(fm.fileExists(atPath: dir.appendingPathComponent("active").path) == !unsafe, "\(message)")
         let version = success ? target : "1.2.9"
         #expect(try read("bin/rivulet").contains("version=\(version)\n"))
         #expect(try read("state/rivulet.db") == (success ? "original\nmigrated\n" : "original\n"))
         for suffix in ["-wal", "-shm", "-journal"] {
             let exists = fm.fileExists(atPath: dir.appendingPathComponent("state/rivulet.db" + suffix).path)
-            #expect(exists == (scenario == "busy" && suffix == "-wal"))
+            let expected = (scenario == "busy" && suffix == "-wal") || (scenario == "stale" && suffix == "-journal")
+            #expect(exists == expected)
         }
         let calls = (try? read("calls")) ?? ""
-        #expect(calls.contains("migrating") == ["success", "migrate", "start", "health", "partial"].contains(scenario))
+        #expect(!calls.contains("mixed-pair"))
+        if scenario == "settings" { #expect(calls.contains("rejected-override")) }
+        let migrates = ["success", "migrate", "start", "health", "partial", "interrupt"]
+        #expect(calls.contains("migrating") == migrates.contains(scenario))
         #expect(calls.contains("candidate-start") == ["success", "start", "health", "partial"].contains(scenario))
         let snapshots = try fm.contentsOfDirectory(atPath: dir.appendingPathComponent("backups").path)
-        if ["current", "older", "invalid"].contains(scenario) {
+        if ["current", "older", "invalid", "interrupted", "settings"].contains(scenario) {
             #expect(!calls.contains("stop"))
             #expect(snapshots.isEmpty)
         } else {
-            #expect(calls.contains("stop") && calls.contains("start"), "\(message)")
-            if scenario != "backup" {
+            #expect(calls.contains("stop") && calls.contains("start") == !unsafe, "\(message)")
+            if scenario == "backup" {
+                #expect(snapshots.allSatisfy { $0.hasSuffix(".pending") })
+            } else if scenario == "stale" {
+                #expect(snapshots.isEmpty)
+            } else {
                 let snapshot = try #require(snapshots.first)
+                #expect(snapshot.hasSuffix(".db"))
                 #expect(try read("backups/" + snapshot) == "original\n")
             }
         }
@@ -120,8 +155,17 @@ import Testing
         try exercise("invalid", to: "unexpected")
     }
 
-    @Test(arguments: ["success", "backup", "busy", "migrate", "start", "health", "partial"])
+    @Test func rejectsAmbiguousServiceSettings() throws {
+        try exercise("settings")
+    }
+
+    @Test(arguments: ["success", "backup", "migrate", "start", "health", "partial", "interrupt"])
     func replacesBothFilesOrRestoresTheRunningInstallation(_ scenario: String) throws {
+        try exercise(scenario)
+    }
+
+    @Test(arguments: ["busy", "stale", "interrupted"])
+    func refusesToResumeWithUnresolvedState(_ scenario: String) throws {
         try exercise(scenario)
     }
 }
