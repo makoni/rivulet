@@ -45,19 +45,6 @@ fi
 for tool in systemctl useradd getent ss curl od tr runuser flock cmp; do
     command -v "$tool" >/dev/null || fail "missing command: $tool"
 done
-wait_ready() {
-    local attempt
-    for ((attempt=1; attempt<=15; attempt++)); do
-        if [[ $(curl --noproxy '*' -fs --max-time 15 "http://127.0.0.1:$1/readiness") == OK ]] &&
-            systemctl is-active --quiet rivulet.service; then
-            return 0
-        fi
-        sleep 1
-    done
-    echo 'Readiness failed. Check journalctl -u rivulet.service.' >&2
-    return 1
-}
-
 umask 077
 exec 9>/run/rivulet-install.lock
 flock -n 9 || fail 'another installation is in progress'
@@ -67,9 +54,9 @@ install -m 0755 "$asset" "$work/$asset"
 verify "$work/$asset"
 
 unit=/etc/systemd/system/rivulet.service
+# shellcheck source=deploy/upgrade.sh
+source "$dir/upgrade.sh"
 if [[ -e $unit ]]; then
-    # shellcheck source=deploy/upgrade.sh
-    source "$dir/upgrade.sh"
     upgrade_installed "$work/$asset" "$dir" "$unit"
     exit 0
 fi

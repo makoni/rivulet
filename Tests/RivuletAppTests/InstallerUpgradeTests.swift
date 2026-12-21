@@ -53,9 +53,14 @@ import Testing
                 *) return 1 ;;
             esac
         }
-        wait_ready() {
-            [[ $1 == 18083 && -f active ]] || return 1
-            [[ $SCENARIO != health ]] || grep -qx 'version=1.2.9' "$binary"
+        sleep() { :; }
+        curl() {
+            [[ ${!#} == http://127.0.0.1:18083/readiness && -f active ]] || return 1
+            if ! grep -qx 'version=1.2.9' "$binary"; then
+                if [[ $SCENARIO == health ]]; then echo unavailable; return; fi
+                if [[ $SCENARIO == partial ]]; then echo OK; return 18; fi
+            fi
+            echo OK
         }
         upgrade_release "$PWD/candidate"
         """#
@@ -94,8 +99,8 @@ import Testing
             #expect(exists == (scenario == "busy" && suffix == "-wal"))
         }
         let calls = (try? read("calls")) ?? ""
-        #expect(calls.contains("migrating") == ["success", "migrate", "start", "health"].contains(scenario))
-        #expect(calls.contains("candidate-start") == ["success", "start", "health"].contains(scenario))
+        #expect(calls.contains("migrating") == ["success", "migrate", "start", "health", "partial"].contains(scenario))
+        #expect(calls.contains("candidate-start") == ["success", "start", "health", "partial"].contains(scenario))
         let snapshots = try fm.contentsOfDirectory(atPath: dir.appendingPathComponent("backups").path)
         if ["current", "older", "invalid"].contains(scenario) {
             #expect(!calls.contains("stop"))
@@ -115,7 +120,7 @@ import Testing
         try exercise("invalid", to: "unexpected")
     }
 
-    @Test(arguments: ["success", "backup", "busy", "migrate", "start", "health"])
+    @Test(arguments: ["success", "backup", "busy", "migrate", "start", "health", "partial"])
     func replacesBothFilesOrRestoresTheRunningInstallation(_ scenario: String) throws {
         try exercise(scenario)
     }

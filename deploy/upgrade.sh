@@ -1,6 +1,20 @@
 #!/bin/bash
 # Sourced by install.sh after the local asset has been verified. Keep all writes
 # inside the service-owned data tree unprivileged, including recovery.
+wait_ready() {
+    local attempt body
+    for ((attempt=1; attempt<=15; attempt++)); do
+        if body=$(curl --noproxy '*' -fs --max-time 15 "http://127.0.0.1:$1/readiness") &&
+            [[ $body == OK ]] &&
+            systemctl is-active --quiet rivulet.service; then
+            return 0
+        fi
+        sleep 1
+    done
+    echo 'Readiness failed. Check journalctl -u rivulet.service.' >&2
+    return 1
+}
+
 as_service() {
     runuser -u rivulet -- env -i PATH=/usr/bin:/bin HOME=/var/lib/rivulet "$@"
 }

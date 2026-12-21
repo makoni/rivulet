@@ -54,6 +54,10 @@ HEADER
         [ -x /usr/local/bin/rivulet ] && [ -x /usr/local/sbin/rivulet-ctl ]; then
         installed=$(sha256sum < /usr/local/bin/rivulet)
         if [ "${installed%% *}" = "$digest" ]; then
+            if ! systemctl is-active --quiet rivulet.service; then
+                echo 'Rivulet is installed but inactive. Check systemctl status rivulet.service.' >&2
+                exit 1
+            fi
             echo "Already installed: ${release##*/}"
             return
         fi
