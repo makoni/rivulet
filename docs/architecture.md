@@ -267,8 +267,10 @@ validated before the fallback (an empty value is an error, like upstream); boole
   by a truncating checkpoint, so freed pages actually leave the file), `quickCheck()` at `serve`
   startup — a corrupt database is reported as `StorageError.databaseCorrupt` and never served —
   and `checkpoint()` on shutdown. `checkpoint()`/`vacuum()` report a reader that prevents the WAL
-  truncation as `StorageError.checkpointBusy` instead of claiming success. The operator procedure
-  is `docs/backup-restore.md`.
+  truncation as `StorageError.checkpointBusy` instead of claiming success. The CLI stages forced
+  replacements in the destination directory. `--verify` checks the snapshot on a separate
+  connection before publication, including foreign keys and FTS5 consistency. See
+  `docs/backup-restore.md`.
 - Retention is a driver (`Retention.run` over `RetentionPolicy`), not a timer: it mirrors the
   reference's two `ArchiveEntries` passes, one transaction each, with the reference defaults, the
   batch guard and the one-day clamp. A feed's own age (`feeds.archive_read_days`,

@@ -122,6 +122,17 @@ public struct SQLiteStorage: Sendable {
         "PRAGMA journal_size_limit = \(journalSizeLimit)",
     ]
 
+    /// SQLite interprets these names as temporary storage or URI options.
+    package static func validateBackupPath(_ path: String) throws {
+        guard !path.isEmpty, path != ":memory:", !path.hasPrefix("file:"), !path.contains("\0") else {
+            throw InvalidBackupPath()
+        }
+    }
+
+    private struct InvalidBackupPath: Error, CustomStringConvertible {
+        let description = "A backup requires a filesystem path. SQLite URIs and temporary databases are unsupported."
+    }
+
     /// Creates a point-in-time copy of the database at `destination`.
     ///
     /// The copy is a self-contained database file with the source's exact
@@ -131,6 +142,7 @@ public struct SQLiteStorage: Sendable {
     /// is reused). The copy needs free disk space of about the database size,
     /// and about twice that when a previous backup is kept on the same volume.
     public func backup(to destination: String) async throws {
+        try Self.validateBackupPath(destination)
         try await withConnection { connection in
             try await RawSQL.sql(on: connection).raw("VACUUM INTO \(bind: destination)").run()
         }
