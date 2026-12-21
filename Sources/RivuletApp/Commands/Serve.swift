@@ -40,12 +40,8 @@ extension RivuletCLI {
                 try await prepareStorage(rivulet, config)
                 try await runServer(context, rivulet, config)
             } catch {
-                // The hook owns the shutdown on the path that reaches it, so this line runs the
-                // teardown for the failure before the hook — the startup reads, the server, or the
-                // loop. Two halves here are outside what any pin reads, and recorded in the
-                // stage-file backlog: a hook that failed after its own shutdown ran is read as a
-                // second call on this path, and the fetcher is not closed on it, because only the
-                // hook closes it.
+                // Startup and loop failures can bypass the hook. If the hook already
+                // completed teardown, shutdown returns without closing Vapor twice.
                 try? await rivulet.shutdown()
                 throw error
             }

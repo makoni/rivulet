@@ -176,8 +176,14 @@ can pass in debug builds even if a temporary buffer escapes its lifetime.
 The fetcher tests use a seeded resolver to check validation and address pinning, and a counting
 resolver to check that a direct hop performs only one lookup.
 
-The fetcher's client cache is pinned by `FetcherClientCacheTests`; its header states which cache
-effects are observable from outside and which are documented rather than tested.
+`FetcherClientCacheTests` and `FetcherLifetimeTests` check peer ports for reuse and inspect the
+cache after hits, cancellation and bursts of concurrent requests. A held DNS answer lets a
+shutdown or deadline win before a late redirect can create a client. The DNS fixture has a
+four-second fallback so a regression that waits for the answer fails within a bounded time.
+`FetcherRecoveryTests` advances the cache clock across expiry while a response is pending.
+The socket fixture also sends a short body or resets a connection with `SO_LINGER`.
+`OutboundShutdownTests` verifies that application teardown prevents late requests from
+reopening any of the three outbound pools.
 
 `reusedPOSTConnectionCanShutDownAfterTheSecondResponse` checks that two POSTs use one
 HTTP/1.1 connection and that the pool has one event loop. This makes the regression check

@@ -7,6 +7,7 @@ import Darwin
 #endif
 
 import Foundation
+import NIOPosix
 
 // The C enum import differs between platforms: `SOCK_STREAM` is a struct with a `rawValue` on the
 // glibc Linux this project builds against, and the plain `Int32` the musl C module exports, which
@@ -27,10 +28,8 @@ private let tcpProtocol: Int32 = Int32(IPPROTO_TCP)
 
 /// The system resolver (`getaddrinfo`), the production end of the ``AddressResolver`` seam.
 ///
-/// The libc call blocks, so it is not run on an event loop thread. This toolchain (Swift 6.4.1) has
-/// no blocking-executor API — `withBlockingTaskExecutor` is not in scope — so the call runs on the
-/// cooperative pool thread it is called from, which is what keeps an event loop free but is still a
-/// blocking call; that is recorded here rather than worked around.
+/// The blocking libc call runs on NIO's shared thread pool. A cancelled fetch stops
+/// waiting immediately. A lookup already in libc finishes there and frees its own result.
 ///
 /// Its answer is validated once and pinned, which is what keeps the HTTP client from resolving the
 /// name again. The hermetic suite cannot call it against a network, so its test uses a numeric
@@ -41,6 +40,32 @@ public struct SystemAddressResolver: AddressResolver, Sendable {
 
     /// Resolves `host` without a service name; only addresses are returned.
     public func resolve(host: String) async throws -> [NetworkAddress] {
+        let pending = PendingLookup()
+        return try await withTaskCancellationHandler {
+            try await NIOThreadPool.singleton.runIfActive(eventLoop: MultiThreadedEventLoopGroup.singleton.any()) {
+                try pending.checkCancellation()
+                return try lookup(host: host)
+            }.get()
+        } onCancel: {
+            pending.cancel()
+        }
+    }
+
+    // Keep cancellation local to this lookup. Cancelling the async thread-pool API
+    // after a worker takes the job can leave its work ID in the pool's cancellation set.
+    // The lock protects the flag only. It is never held across a blocking lookup.
+    private final class PendingLookup: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+
+        func cancel() { lock.withLock { cancelled = true } }
+
+        func checkCancellation() throws {
+            if lock.withLock({ cancelled }) { throw CancellationError() }
+        }
+    }
+
+    private func lookup(host: String) throws -> [NetworkAddress] {
         var hints = addrinfo()
         hints.ai_flags = 0
         hints.ai_family = AF_UNSPEC
