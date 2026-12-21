@@ -63,11 +63,8 @@ import Vapor
 /// write different columns of the same rows and a patch that swapped them answers the same; the order
 /// between the either-field rule and the status rule, because the first answers only for an empty
 /// status and the second only for a non-empty one, so no input fails both and no patch can flip the
-/// answer; the `changed_at` filter the reference's `configureFilters` reads, which this port's query has
-/// no field for, so the consumer's `changed_after` has nothing to be applied to and the pin records the
-/// answer the port gives without it; the nine other filter names that block reads — the eight id and
-/// date names plus `search` — which this handler does not read at all because the consumer sends none of
-/// them, so the pins name only the filter the consumer sends; the `globally_visible` half, which has no
+/// answer. `RestV1SyncTests` covers the entry filters and checks how status and starred changes
+/// reach a second client. Other differences include the `globally_visible` half, which has no
 /// column here; the tags, which this port has no table for, so the document answers the empty list the
 /// reference's `NewEntry` makes for every row; the storage failure each read can answer with, which this
 /// suite cannot trigger on the list paths; the `updated_at` stamp the writes make, which no pin reads;

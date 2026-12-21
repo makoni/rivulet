@@ -1,85 +1,71 @@
 # Clients
 
-The clients Rivulet is checked against, how to connect each one, and what has been verified.
+## Connecting through a reverse proxy
 
-The calls each client makes were read from its own source at a named commit (Reeder Classic, which
-is closed source, from its documentation) and are recorded as calling sets in
-`Tests/RivuletIntegrationTests/CallingSets/`. `ClientSequenceReplayTests` replays the recorded calls
-against the served app on every `swift test`; `replayed.txt` in the same directory pairs each call
-with the test that replays it, or the reason it cannot be replayed.
+Use the public address from [the installation guide](install.md). For a server mounted at
+`https://example.org/api/rivulet`, these are the starting points.
 
-Manual walks with the real apps are done with `Scripts/client-run.sh`, which serves a seeded
-instance behind a logging proxy and records every request the app sends (see the script header).
-The checks still open before the release are in the 0.1.0 release checklist issue (#130).
+| Account | Server address | Credentials |
+| --- | --- | --- |
+| NetNewsWire (FreshRSS), FeedFlow (Miniflux), Capy Reader (Google Reader) | `https://example.org/api/rivulet` | Google Reader integration login |
+| Capy Reader (Miniflux REST v1) | `https://example.org/api/rivulet/` | Account password or REST API key |
+| NewsFlash (Fever) | `https://example.org/api/rivulet/fever` | Fever integration login |
+| Reeder Classic (Fever) | Use the Fever form and check whether the app appends `/fever` | Fever integration login |
 
-## Logging in
+Set the integration logins with `rivulet integration-credentials`. Create a REST API key with
+`rivulet create-api-key`. Keep the prefix in `BASE_URL` and strip it once in the reverse proxy.
+Leave off `/reader/api/0` and `/v1` in account settings. The clients add those paths themselves.
 
-- **Google Reader API and Fever** use the *integration credentials* set with
-  `rivulet integration-credentials`, not the account password.
-- **Miniflux REST v1** uses the account password (basic auth) or an API key from
-  `rivulet create-api-key` (`X-Auth-Token`).
+**When a root URL is required.** A host-only field or a client that drops the path needs a
+dedicated HTTPS host with the API at its root. Check the proxy log for a request such as
+`/accounts/ClientLogin` instead of `/api/rivulet/accounts/ClientLogin`. The recorded Google
+Reader clients accept base URLs in their request code. That alone cannot establish which app
+versions preserve a prefix through login and sync. The closed-source Reeder Classic has no
+recorded URL builder. See [#130](https://github.com/makoni/rivulet/issues/130) for hands-on
+results and outstanding checks.
 
 ## Summary
 
-| Client | API | Calls recorded | Replayed in tests | Walked with the real app |
-| --- | --- | --- | --- | --- |
-| NetNewsWire | Google Reader | 11 | 11 | yes |
-| FeedFlow | Google Reader | 11 | 11 | yes |
-| NewsFlash | Fever | 14 | 13 | yes |
-| Capy Reader | Google Reader + Miniflux REST v1 | 36 | 35 | yes, except deleting a category and saving an entry over REST v1 (#130) |
-| Reeder Classic | Fever | — (closed source) | — | partly; four items left (#130) |
+The calling sets in `Tests/RivuletIntegrationTests/CallingSets/` record methods, field names
+and request variants from specific client revisions. `ClientSequenceReplayTests` checks these
+against the registered routes, checks ordering and replays selected requests over HTTP.
+The API suites cover individual response bodies, status codes and writes. `RestV1SyncTests`
+exercises one account across all three APIs. See `replayed.txt` for the coverage by call.
 
-A recorded call that is not replayed is either one this port has no pattern for (see Capy Reader) or
-NewsFlash's `items?with_ids` size guard, which the app applies before it sends.
+| Client | API | Calls recorded | Coverage and exceptions |
+| --- | --- | ---: | --- |
+| NetNewsWire | Google Reader | 11 | Includes both prefixed hex ID forms |
+| FeedFlow | Google Reader | 11 | Includes the catch-all and a rejected folder edit |
+| NewsFlash library | Fever | 14 | Includes the default response for links and a valid `with_ids` request |
+| Capy Reader | Google Reader and REST v1 | 36 | 11 Google Reader calls, 24 REST routes and one expected 404 |
+| Reeder Classic | Fever | — | Closed source, manual checks only |
 
-## NetNewsWire — Google Reader API
+## NetNewsWire
 
-Source: `Account/Sources/Account/ReaderAPI/ReaderAPICaller.swift` at `ab5421f5`.
+Choose **FreshRSS** under Self-hosted. The [request code at ab5421f5](https://github.com/Ranchero-Software/NetNewsWire/blob/ab5421f533a60b9d2f8efe6254cafda46016d41a/Account/Sources/Account/ReaderAPI/ReaderAPICaller.swift)
+reads the plain-text login response. It sends `tag:google.com,2005:reader/item/4d2` to
+`stream/items/contents` and the same ID padded to 16 hex digits to `edit-tag`. A short ID
+without the prefix is decimal. Creating a folder sends nothing until a feed is moved into it.
 
-Setup: Settings → Accounts → add an account → Self-hosted → **FreshRSS** (there is no generic
-"Reader API" type), with the integration credentials. Give the address as host and port only: the
-app appends the endpoint paths itself.
+## FeedFlow
 
-Notes: it logs in without `output`, so it reads the plain-text login answer. It sends item ids in
-two forms — unpadded hex to `stream/items/contents`, zero-padded to `edit-tag` — and both are
-read. Creating a folder sends nothing until a feed is moved into it.
+The [Miniflux option at 75d1c0ee](https://github.com/prof18/feed-flow/blob/75d1c0eea22aac271948b66e8c543287ea1bd4aa/feedSync/greader/src/commonMain/kotlin/com/prof18/feedflow/feedsync/greader/data/GReaderClient.kt)
+uses Google Reader. Its reading-list and starred requests under `stream/contents/` reach the
+catch-all and receive `[]`, as in Miniflux. A folder deletion sent to `edit-tag` without an add
+or remove field returns 500. The app requests up to 15,000 IDs and the server caps pages at
+1,000. It refreshes its token on `X-Reader-Google-Bad-Token: true`.
 
-## FeedFlow — Google Reader API
+## NewsFlash
 
-Source: `feedSync/greader/.../GReaderClient.kt` at `75d1c0ee`.
+The calling set covers the Fever library (0.6.0). NewsFlash needs the `/fever` suffix.
+It rejects `null` for empty groups and favicons, so Rivulet returns `[]`. The library's
+50-ID guard runs before sending a request and cannot be exercised on the server.
+Fever `saved` and `unsaved` both toggle the flag as in Miniflux. Retrying a write can undo it.
 
-Setup: Settings → Feeds & accounts → Accounts → the sync account for **Miniflux** (FeedFlow talks
-the Google Reader API to it), with the integration credentials. The app logs in first and then sends
-the token the login returned.
+## Capy Reader
 
-Notes: it reads items from `reader/api/0/stream/contents`, which Miniflux has no route for either,
-so both answer with the catch-all `[]` and the app reads an empty page rather than failing. Its
-folder delete goes to `edit-tag` with no add/remove pair. It re-fetches the token when an answer
-carries `X-Reader-Google-Bad-Token: true`. It asks for `n=15000`, above the page-size clamp.
-
-## NewsFlash — Fever API
-
-Setup: Settings → Sync → **Fever**, with the integration credentials. The base URL must include
-`/fever`; without it the app reaches the root and gets a 404.
-
-Notes: the API key is the MD5 of `name:password`. NewsFlash's decoder rejects `null` for `groups` and
-`favicons`, so Rivulet writes `[]` for empty lists where Miniflux writes `null` (`docs/parity.md`).
-
-## Capy Reader — Google Reader API and Miniflux REST v1
-
-Setup: a Google Reader-compatible account with the integration credentials, or a **Miniflux**
-account with the account password or an API key. The app holds one active account at a time.
-
-Notes: the REST v1 half is the 24 endpoints listed in `docs/plan/stage-10-rest-v1.md`, all registered:
-`POST /v1/entries/{id}/save` answers 202 and starts the send for the account's webhook, so saving an entry
-with the real app is a manual check in issue 130. The app also declares `GET /v1/categories/{id}`, which
-Miniflux has no GET pattern for either (it answers 405; Rivulet answers 404 — `docs/parity.md`), and that
-is the one Capy call not replayed here.
-
-## Reeder Classic — Fever API
-
-Setup: the Fever form, with the server address and the integration credentials.
-
-Walked: log in, groups, feeds, unread and saved ids, item pages with `since_id`, mark an item read,
-unread and saved. Not yet walked (#130): `favicons`, `links`, mark a feed read before a time, mark a
-group read.
+The [Google Reader client at d936956c](https://github.com/jocmp/capyreader/blob/d936956c114b58053c8cdd058fa0efe5aa403eb0/readerclient/src/main/java/com/jocmp/readerclient/GoogleReader.kt)
+uses relative paths. For REST, `changed_after` selects changes strictly after the given Unix
+second. See [parity notes](parity.md) for timestamp precision and search ordering.
+`POST /v1/entries/{id}/save` returns 202 and starts delivery when a webhook is configured.
+Neither server has a route for `GET /v1/categories/{id}`. Rivulet returns 404 and Miniflux 405.

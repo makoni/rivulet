@@ -1,44 +1,12 @@
 import Foundation
+import SQLKit
 import Testing
 import Vapor
 @testable import RivuletApp
 @testable import RivuletCore
 
-///The recorded calling sets read as data and replayed against the served app over a real socket.
-///Each pin takes one recorded call and asserts what the port answers for it: the record names the
-///call and the value the pin reads, so a pin is the replay half of the matrix rather than a
-///restatement of the matrix's table.
-///What each pin can fail on, with the input its probe crafts: - the recorded order is the order the
-///set declares — a patch that swaps two entries of the record's own `source_order`. This is the
-///only pin here that can fail on the record rather than on a rule, because nothing in the port
-///reads an order; - the login half is the one route on this path that carries no transport read,
-///and the value its answer carries is the value the later requests read as the token — a patch that
-///wrapped the login route with the read, and a patch that wrote the stored value in the three lines
-///instead of the value the row derives; - the token half the record names for each recorded call —
-///a patch that read the field the record names for the login's own token call, and a patch that moved
-///a call on the half read through the tolerance table to the other side, which is the half the pin
-///reads the field against, because the read's decision by method is `GoogleReaderAuthTests`' pin with
-///its own probe, and the transport read is the assumption every other pin here runs through, so no
-///patch to it can fire one pin alone; - the
-///guard for the call the record names with no add and no remove pair — a patch that dropped the
-///guard; - the two item-id forms the same client sends in two different calls — a patch that read
-///every value by the field-width rule; - the page size above the clamp against the page size the
-///record names at the clamp — a patch that dropped the clamp; - the path no route registers — a
-///patch that registered it; - the dispatch name the switch has no case for — a patch that gave it a
-///case; - the half whose calls are not all read here, which is the prefix this port registers one
-///route on — a patch that took the registration out of the file that writes it, and a patch that
-///moved the prefix that half names.
-///What these pins cannot show: the `>50` guard NewsFlash applies before it sends, read as the bound
-///on the list size, which this run reached below; the bound firing is what no pin can show, because
-///the record carries names and not values; the values the records carry, which are placeholders, so
-///no pin reads a value; the order a closed-source client reaches its calls at, which the record
-///names as not read here; the app-level choice of which calls a
-///library-based client makes, which is read at the library boundary; the page size as a row count,
-///because the difference between a value above the clamp and a value at it is only visible above
-///the clamp, which the gated corpus holds; the half of the page pin that reads the value at the
-///clamp, because both readings of the clamp answer the same number there, so only the above-clamp
-///half can fail on a patch; and the page size for `stream/items/contents`, which
-///this port reads no limit for at all.
+/// Checks the recorded calls against the app's routes and replays selected requests over HTTP.
+/// The individual API suites exercise the authenticated response bodies and side effects.
 @Suite struct ClientSequenceReplayTests {
     init() {
         TestLogging.bootstrapOnce()
@@ -175,13 +143,20 @@ import Vapor
         }
     }
 
-    ///The same client sends the item id in two forms, in two different calls, and the read keeps
-    ///what it read for each: the field-width rule answers the padded form, and the decimal read
-    ///reports the unpadded one.
+    /// NetNewsWire prefixes both IDs. A hex letter distinguishes the short form from decimal.
     @Test func theTwoItemIDFormsOfTheSameClient() async throws {
         try await withServedApp { storage, app, base in
             let requests = GoogleReaderRequests(app, base)
-            try await requests.seed(storage, name: name, storedHash: storedHash)
+            let user = try await requests.seedIntegrationUser(storage, name: name, storedHash: storedHash)
+            try await storage.withConnection { connection in
+                let category = try await seedCategory(connection, userID: user, title: "News")
+                let feed = try await seedFeed(connection, userID: user, categoryID: category,
+                    url: "https://example.org/feed")
+                try await sqlDatabase(connection).raw("""
+                    INSERT INTO entries (id, user_id, feed_id, hash, title, published_at, created_at, updated_at)
+                    VALUES (1234, \(bind: user), \(bind: feed), 'story', 'Story', 100, 101, 102)
+                    """).run()
+            }
             let token = GoogleReaderToken.derive(username: name, storedHash: storedHash)
             let set = try CallingSets.set("NetNewsWire")
 
@@ -190,14 +165,27 @@ import Vapor
             #expect(set.call("reader/api/0/stream/items/contents")?.idForm == "unpadded",
                 "the record names the contents call as the unpadded form")
 
+            let prefix = try #require(set.call("reader/api/0/edit-tag")?.idPrefix)
+            #expect(prefix == "tag:google.com,2005:reader/item/")
+            #expect(set.call("reader/api/0/stream/items/contents")?.idPrefix == prefix)
             let padded = try await requests.post("/reader/api/0/edit-tag",
-                form: ["T": token, "i": "00000000000004d2", "a": "user/-/state/com.google/starred"])
-            #expect(padded.status == .ok, "the padded value reaches the write as the field-width rule reads it")
-
+                form: ["T": token, "i": prefix + "00000000000004d2", "a": "user/-/state/com.google/starred"])
+            #expect(padded.status == .ok)
             let unpadded = try await requests.post("/reader/api/0/stream/items/contents",
+                form: ["T": token, "i": prefix + "4d2", "output": "json"])
+            #expect(unpadded.status == .ok)
+            let body = try requests.body(of: unpadded)
+            #expect(body.contains(prefix + "00000000000004d2"))
+            #expect(body.contains("state/com.google/starred"))
+
+            // The bare 16-digit form is valid too. A bare short ID must be decimal.
+            let bare = try await requests.post("/reader/api/0/edit-tag",
+                form: ["T": token, "i": "00000000000004d2", "a": "user/-/state/com.google/starred"])
+            #expect(bare.status == .ok)
+            let invalid = try await requests.post("/reader/api/0/stream/items/contents",
                 form: ["T": token, "i": "4d2", "output": "json"])
-            #expect(unpadded.status == .badRequest, "the unpadded value is not the value the read can answer")
-            #expect(try requests.body(of: unpadded) == GoogleReaderResponse.errorDocument(
+            #expect(invalid.status == .badRequest)
+            #expect(try requests.body(of: invalid) == GoogleReaderResponse.errorDocument(
                 "googlereader: failed to parse item ID 4d2: failed to parse decimal item ID 4d2: "
                     + "strconv.ParseInt: parsing \"4d2\": invalid syntax").written(),
                 "the read reports the value it was given as the decimal read, not as the hex scan")
@@ -230,9 +218,13 @@ import Vapor
             let call = try CallingSets.set("FeedFlow").call("reader/api/0/stream/contents")
             #expect(call != nil, "the record names the call the pin reads")
 
-            let answer = try await requests.get("/reader/api/0/stream/contents?output=json",
-                header: "GoogleLogin auth=\(token)")
-            #expect(try requests.body(of: answer) == "[]", "the catch-all answer is what this path gives")
+            let streams = ["", "/user/-/state/com.google/reading-list", "/user/-/state/com.google/starred"]
+            for suffix in streams {
+                let answer = try await requests.get("/reader/api/0/stream/contents" + suffix + "?output=json",
+                    header: "GoogleLogin auth=\(token)")
+                #expect(answer.status == .ok)
+                #expect(try requests.body(of: answer) == "[]")
+            }
             #expect(try requests.body(of: try await requests.get("/reader/api/0/tag/list?output=json",
                 header: "GoogleLogin auth=\(token)")) != "[]",
                 "a path the port registers answers its own handler, not the catch-all")
@@ -263,32 +255,39 @@ import Vapor
         }
     }
 
-    ///Capy Reader's set names two halves, and the Miniflux REST half is the one whose calls are not
-    ///all replayed one by one; this pin reads it through the prefix this port registers routes on.
-    ///The two answers it reads are the two sides of the parity row: a path a pattern registers
-    ///answers the route's own answer, and a path on the same prefix with no pattern answers the
-    ///router's answer, which the reference does not give because its auth chain runs before its mux.
-    ///It fails on a patch that takes the registration out, and on a patch that moves the prefix the
-    ///half names.
-    @Test func theHalfWhoseCallsAreNotAllReadHereIsThePrefixThisPortRegistersOneRouteOn() async throws {
+    /// Match the method as well as the path. The Google Reader catch-all also answers 200.
+    @Test func recordedRequestsMatchRegisteredRoutes() async throws {
         try await withServedApp { _, app, base in
-            let set = try CallingSets.set("Capy Reader")
-            let half = try #require(set.halves.first { $0.callsRead != "read here" },
-                "the set names a half whose calls are not all read as data, so there is a half to read")
-
-            #expect(set.halves.count == 2 && half.prefix == "/v1",
-                "the set names two halves, and the half whose calls are not all read here is /v1")
-
+            let routes = Set(app.routes.all.map { route in
+                route.method.rawValue + " /" + route.path.map { component in
+                    if case .parameter(let name) = component { return "{\(name)}" }
+                    return component.description
+                }.joined(separator: "/")
+            })
+            for set in try CallingSets.all() {
+                for call in set.calls {
+                    let path = call.path ?? call.key
+                    let key: String
+                    if path.hasPrefix("fever/") {
+                        key = call.method + " /fever"
+                    } else if path.contains(" /v1/") {
+                        #expect(path.hasPrefix(call.method + " "))
+                        key = path
+                    } else {
+                        key = call.method + " /" + path
+                    }
+                    let missing = key == "GET /v1/categories/{categoryID}"
+                        || key == "GET /reader/api/0/stream/contents"
+                    #expect(routes.contains(key) == !missing, "\(set.client) \(call.key)")
+                }
+            }
+            let capy = try CallingSets.set("Capy Reader")
+            let half = try #require(capy.halves.first { $0.callsRead != "read here" })
+            #expect(capy.halves.count == 2 && half.prefix == "/v1")
             let registered = try await app.client.get(URI(string: base + half.prefix + "/me"))
-            #expect(registered.status == .unauthorized,
-                "the path the pattern registers answers the read's answer, not the router's")
-
-            // A path on this prefix the reference's mux has a pattern for and this stage registers no
-            // route for, which is the half the pin reads. The entries paths are no longer this half: the
-            // entries suite reads them over a socket, so the pin reads a path the scope leaves open.
+            #expect(registered.status == .unauthorized)
             let noPattern = try await app.client.get(URI(string: base + half.prefix + "/version"))
-            #expect(noPattern.status == .notFound,
-                "a path on this prefix with no pattern answers the router's answer")
+            #expect(noPattern.status == .notFound)
         }
     }
 }
