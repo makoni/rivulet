@@ -19,7 +19,7 @@ rivulet backup --force --verify /var/backups/rivulet/latest.db
 ```
 
 Choose a local file in an existing, private directory (mode 0700). The executable uses
-a private file creation mask. It restricts an existing empty backup target to mode 0600
+a private file creation mask. Without `--force` it restricts an existing empty target to mode 0600
 before writing and refuses an empty target with multiple hard links. Check permissions
 on databases and snapshots created by older versions. Keep them readable only by their
 owner.

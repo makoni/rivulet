@@ -11,6 +11,7 @@ import Testing
 
     @Test func containerRunsAsAnUnprivilegedUserBehindLoopback() throws {
         let image = try read("Dockerfile")
+        #expect(image.contains("COPY --chmod=0755 rivulet /rivulet"))
         #expect(image.contains("USER 10001:10001"))
         let compose = try read("deploy/compose.yml")
         #expect(compose.contains("\"127.0.0.1:8080:8080\""))

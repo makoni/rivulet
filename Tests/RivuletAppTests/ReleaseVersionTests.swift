@@ -10,9 +10,10 @@ import Testing
         let core = directory.appendingPathComponent("Sources/RivuletCore")
         try FileManager.default.createDirectory(at: core, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        try Data("public static let version = \"1.2.3\"\n".utf8)
+        let version = tag.hasSuffix("-dev") ? "1.2.3-dev" : "1.2.3"
+        try Data("public static let version = \"\(version)\"\n".utf8)
             .write(to: core.appendingPathComponent("RivuletCore.swift"))
-        try Data("## 1.2.3\n".utf8).write(to: directory.appendingPathComponent("CHANGELOG.md"))
+        try Data("## \(version)\n".utf8).write(to: directory.appendingPathComponent("CHANGELOG.md"))
         let process = Process()
         process.currentDirectoryURL = directory
         process.executableURL = root.appendingPathComponent("Scripts/release-version.sh")
