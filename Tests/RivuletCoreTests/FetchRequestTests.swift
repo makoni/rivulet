@@ -33,6 +33,11 @@ import Testing
         )
     }
 
+    @Test func proxyFailuresDoNotPrintTheConfiguredValue() {
+        let error = FetchError.invalidProxyURL("http://user:sample@proxy.example/")
+        #expect(!error.description.contains("sample"))
+    }
+
     @Test func defaultHeadersFollowTheReference() throws {
         let request = try FetchRequestBuilder(options: options).build(feed: state("https://example.com/feed.xml"))
 

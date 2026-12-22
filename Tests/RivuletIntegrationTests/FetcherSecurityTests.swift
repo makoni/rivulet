@@ -195,12 +195,17 @@ import Testing
     }
 
     @Test func proxyURLsUseThePortsUpstreamAssumesWhenTheyGiveNone() throws {
-        // `internal/reader/fetcher/request_builder.go` falls back to ports 80, 443 and 1080. A stub
-        // proxy on port 0 cannot show this, because the URL would have to name a fixed port, so the
-        // helper is checked directly.
-        #expect(Fetcher.proxyTarget(from: URL(string: "http://proxy.example")!).port == 80)
-        #expect(Fetcher.proxyTarget(from: URL(string: "https://proxy.example")!).port == 443)
-        #expect(Fetcher.proxyTarget(from: URL(string: "socks5://proxy.example")!).port == 1080)
-        #expect(Fetcher.proxyTarget(from: URL(string: "http://proxy.example:8080")!).port == 8080)
+        // Only the supported proxy transports have defaults. The client cannot use TLS
+        // to a proxy, so accepting port 443 here would still send a plaintext CONNECT.
+        for (value, port) in [("http://proxy.example", 80), ("socks5://proxy.example", 1080),
+            ("socks5h://proxy.example", 1080), ("http://proxy.example:8080", 8080)] {
+            let url = try #require(URL(string: value))
+            #expect(try Fetcher.proxyTarget(from: url).port == port)
+        }
+        for value in ["https://proxy.example", "http://proxy.example:0", "http://proxy.example:65536",
+            "http://user:sample@proxy.example", "http:///"] {
+            let url = try #require(URL(string: value))
+            #expect(throws: FetchError.invalidProxyURL(value)) { try Fetcher.proxyTarget(from: url) }
+        }
     }
 }

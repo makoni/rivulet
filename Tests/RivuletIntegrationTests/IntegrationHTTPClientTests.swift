@@ -167,6 +167,26 @@ import RivuletCore
         }
     }
 
+    @Test(arguments: [301, 302, 303, 307, 308])
+    func notificationRedirectsStayOnTheConfiguredOrigin(_ status: Int) async throws {
+        try await FetchTestSupport.withServer(behaviors: ["/other": .init(body: Data())]) { other in
+            try await FetchTestSupport.withServer(behaviors: [
+                "/hook": .init(status: 307, headers: ["Location": "/next"]),
+                "/next": .init(status: status, headers: ["Location": other.url("/other").absoluteString])
+            ]) { server in
+                try await withClient(allowPrivateNetworks: true) { client in
+                    let request = IntegrationRequest(url: server.url("/hook").absoluteString, method: .POST)
+                        .withJSONBody(requestBody)
+                    await #expect(throws: FetchError.network("notification redirect changed origin")) {
+                        try await client.send(request)
+                    }
+                    #expect(server.received(for: "/next").first?.body == requestBody)
+                    #expect(other.received(for: "/other").isEmpty)
+                }
+            }
+        }
+    }
+
     @Test func theTimeoutIsTheReferencesTenSeconds() {
         #expect(IntegrationHTTPClient.timeout == .seconds(10))
     }

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import RivuletCore
 
@@ -11,6 +12,16 @@ import Testing
 /// under `example.com`); a parent read as a subdomain of its child; any of the six sensitive names or
 /// four body names taken out of its set; and a comparison that reads the name's case.
 @Suite struct FetcherRedirectRuleTests {
+    @Test func notificationOriginsUseSchemeHostAndEffectivePort() throws {
+        let original = try #require(URL(string: "https://notify.example/start"))
+        let same = try #require(URL(string: "HTTPS://NOTIFY.example:443/next?item=1"))
+        #expect(Fetcher.sameOrigin(original, same))
+        for raw in ["http://notify.example:443/", "https://notify.example:8443/", "https://sub.notify.example/"] {
+            let changed = try #require(URL(string: raw))
+            #expect(!Fetcher.sameOrigin(original, changed))
+        }
+    }
+
     @Test func aHostWithAColonOrAPercentIsNeverReadAsASubdomain() {
         // Go: "::1%.www.example.com" is not a subdomain of "www.example.com".
         #expect(!Fetcher.shouldCopySensitiveHeaders(originalHost: "www.example.com",
