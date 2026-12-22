@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     name: Build & Test (ubuntu-latest, latest Swift)
@@ -18,19 +21,21 @@ jobs:
       - name: Set git's default branch name
         run: git config --global init.defaultBranch main
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Show Swift version
         run: swift --version
 
       - name: Build
-        run: swift build
+        run: swift build --force-resolved-versions
 
       - name: Test
         shell: bash
         run: |
           log="$RUNNER_TEMP/swift-test.log"
-          swift test 2>&1 | tee "$log"
+          swift test --force-resolved-versions 2>&1 | tee "$log"
           if grep -F 'SWIFT TASK CONTINUATION MISUSE' "$log"; then
             echo "::error::Swift reported a continuation misuse during the tests"
             exit 1

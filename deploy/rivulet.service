@@ -19,6 +19,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
+InaccessiblePaths=-/var/backups/rivulet
 PrivateDevices=yes
 RestrictSUIDSGID=yes
 ProtectKernelTunables=yes

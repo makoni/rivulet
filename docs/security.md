@@ -144,12 +144,45 @@ URL suites exercise the reference behavior. `MediaProxyRewriteTests` and
 [parity](parity.md#html-sanitizer-stage-3) for parser differences, including foreign
 content, and [testing](testing.md) for fixture provenance.
 
+## Deployment and release checks
+
+- Install only from a trusted directory that other users cannot modify. The installer
+  compares a single SHA-256 record against the staged executable. Obtain the script
+  and reference checksum from a trusted release. A checksum alone cannot establish who
+  supplied both files.
+- Check that root owns the binary, helper, unit and configuration. The service needs
+  read access to the configuration (0640, root:rivulet). Give the service user private
+  state and backup directories (0700). The systemd unit hides the backup directory
+  from the daemon. The maintenance helper drops privileges before loading settings.
+  Keep another copy outside the service account's control.
+- Use an HTTPS proxy and a loopback listener. Check that the proxy replaces forwarded
+  client addresses and keeps credentials out of access logs and caches. Audit error logs
+  separately. See the [Nginx configuration](../deploy/nginx-rivulet.conf).
+- For containers, check the effective UID, the volume owner and the published address.
+  The [Compose example](../deploy/compose.yml) uses UID and GID 10001, a read-only
+  root filesystem, no Linux capabilities and a loopback port.
+- CI uses the resolved package graph and read-only repository access. Pin GitHub Actions
+  by full commit SHA. When updating a pin, verify the commit against the upstream release.
+  For releases, check the Swift image digest against the [official image](https://hub.docker.com/_/swift)
+  and the SDK checksum against [Swift downloads](https://www.swift.org/install/linux/).
+  Keep write access in the publish job. Verify downloaded bytes against the build job's
+  digest and confirm that the tag still resolves to the tested commit before publication.
+  See [GitHub's secure use guidance](https://docs.github.com/en/actions/reference/security/secure-use).
+
 ## Dependency audit
 
-On 2026-12-20 we compared all 39 pins in `Package.resolved` with the Swift entries in the
+On 2026-12-22 we checked the 13 direct and 26 transitive packages in `Package.resolved`
+against local SwiftPM checkout revisions and version tags. We compared repository URLs
+and versions with the Swift entries in the
 [GitHub Advisory Database](https://github.com/advisories?query=ecosystem%3Aswift).
 Matching repository URLs yielded 26 distinct non-withdrawn advisories across eight packages.
-None of the pinned versions fell in the affected ranges. The table lists only packages
+None of the pinned versions fell in any of the 34 affected ranges. No version change was
+needed for these advisories. To repeat the check, fetch all pages from the [global advisories
+API](https://docs.github.com/en/rest/security-advisories/global-advisories) with
+`ecosystem=swift`, omit withdrawn records and match package URLs without the scheme or
+`.git` suffix. Check each range separately, including disjoint ranges for older branches.
+This review covers Swift packages. It cannot rule out issues in bundled C code, OS packages
+or the toolchain. The table lists only packages
 with matching advisories and uses the highest first-patched version across all ranges.
 
 | Package | Pin here | Advisories | Highest first patched |

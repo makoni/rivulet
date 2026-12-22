@@ -51,10 +51,12 @@ scp -r "$package/deploy" "$package"/rivulet-linux-x86_64-musl* admin@example.org
 The server needs no Swift tools. Work in the directory with the two files and `deploy/`
 on the server. Use a trusted copy in a directory other users cannot modify. The checksum
 checks for corruption in transit. Obtain the installer and checksum from a trusted source.
+Use regular files. The installer expects exactly one checksum line in the format produced
+by `sha256sum`, including the final newline.
 
 ## 2. Check and install
 
-The installer uses Bash, coreutils, systemd, `useradd`, `runuser`, `ss` and `curl`.
+The installer uses Bash, coreutils, systemd, `useradd`, `runuser`, `ss`, `cmp` and `curl`.
 On a minimal Debian or Ubuntu installation, install missing tools with
 `sudo apt-get install curl iproute2 passwd util-linux ca-certificates`.
 

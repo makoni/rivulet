@@ -2,8 +2,7 @@
 set -euo pipefail
 
 # Release build: the statically linked musl binary, built with the Swift Static Linux SDK, then
-# checked by running it. CI cannot build it (the SDK has no download URL a workflow can use), so
-# this runs by hand on a machine with the SDK installed.
+# checked by running it. Use the matching Swift toolchain and Static Linux SDK.
 #
 # Checks: the SDK is installed and declares the triple; the artifact is a statically linked
 # executable; `rivulet version` prints the version the source declares; `migrate` and
@@ -33,6 +32,9 @@ if ! command -v swift >/dev/null 2>&1; then
 fi
 
 # Check: the SDK is installed.
+version=${SDK#swift-}
+version=${version%%-RELEASE*}
+swift --version | grep -Fq "Swift version $version " || fail "expected Swift $version"
 if ! swift sdk list | grep -qx "$SDK"; then
     fail "the run names an SDK that is not installed (${SDK})"
 fi
@@ -48,7 +50,7 @@ if ! grep -q "\"$TRIPLE\"" "$sdk_json"; then
 fi
 
 if [ "$SKIP_BUILD" != "1" ]; then
-    swift build -c release --swift-sdk "$SDK" --triple "$TRIPLE" --scratch-path "$OUT"
+    swift build -c release --force-resolved-versions --swift-sdk "$SDK" --triple "$TRIPLE" --scratch-path "$OUT"
 fi
 
 BIN="$OUT/out/Products/Release-staticlinux-${TRIPLE%%-*}/rivulet"
@@ -73,7 +75,9 @@ if [ "$answer" != "rivulet ${declared}" ]; then
 fi
 
 # Check: the storage layer works inside the static binary, on a database built for this run.
-db="$(mktemp -d)/release-check.db"
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+db="$work/release-check.db"
 applied="$(DATABASE_URL="$db" "$BIN" migrate 2>/dev/null | tail -1)"
 case "$applied" in
     "Applied "*) ;;
