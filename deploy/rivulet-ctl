@@ -1,5 +1,6 @@
 #!/bin/sh
 # Give operator commands the same database, environment and file owner as the daemon.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 set -eu
 if [ "$(id -u)" = 0 ]; then
     exec runuser -u rivulet -- env -i PATH=/usr/bin:/bin HOME=/var/lib/rivulet \

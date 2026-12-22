@@ -112,7 +112,9 @@ request without a restart or a confirmation prompt. Other keys keep working. You
 The [systemd installer](install.md) installs `deploy/rivulet.service`. The unit expects the
 `rivulet` system user and group, `/usr/local/bin/rivulet`, and a configuration file at
 `/etc/rivulet/rivulet.env`. It restricts writes to the state directory and private temporary
-storage. Use `sudo rivulet-ctl` for maintenance commands with this installation.
+storage. The service cannot see the backup directory. Use `sudo rivulet-ctl` for
+maintenance commands with this installation. The helper runs as the service user outside
+the daemon's filesystem restrictions.
 
 Workers prepare entries in memory while downloading articles. On a small server
 with many crawler feeds, lower `WORKER_POOL_SIZE` to limit concurrent downloads.
@@ -125,8 +127,12 @@ notifications, attempts a WAL checkpoint and exits with status 0 on a clean stop
 Notifications interrupted at shutdown are not replayed on restart.
 
 `deploy/compose.yml` with the `Dockerfile` is the container alternative: copy the static binary into
-the build context as `rivulet`, put the configuration in `.env` (see `.env.example`), and the compose
-file mounts a volume for the database.
+the build context as `rivulet` and put the configuration in `.env` (see `.env.example`).
+Keep `LISTEN_ADDR=0.0.0.0:8080` inside the container. The host publishes only
+`127.0.0.1:8080` for the HTTPS proxy. A new Docker volume inherits the image directory's
+ownership. Before upgrading an existing volume, stop the service, make a backup and
+give UID and GID 10001 ownership of the database directory and its contents. The root
+filesystem is read-only. Use a separate writable mount for backups.
 
 ## Health checks
 

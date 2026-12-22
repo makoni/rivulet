@@ -15,14 +15,14 @@ This command requires a published release with an `install.sh` asset. For an unr
 use the [local files](#1-prepare-a-matching-set-of-files) below.
 
 ```sh
-curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
 ```
 
 On first install, enter the public HTTPS URL in the terminal. The default local port is 8080. To pass both
 settings directly, use this form instead.
 
 ```sh
-curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh -s -- https://example.org/api/rivulet 18083
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh -s -- https://example.org/api/rivulet 18083
 ```
 
 The script contains the service files, release version and expected SHA-256 digest.
@@ -32,7 +32,7 @@ To inspect a particular release first, download its script in an empty directory
 it and check the package without installing it.
 
 ```sh
-curl -fsSLO https://github.com/makoni/rivulet/releases/download/v0.1.0/install.sh
+curl -q --proto '=https' --proto-redir '=https' -fsSLO https://github.com/makoni/rivulet/releases/download/v0.1.0/install.sh
 less install.sh
 sh install.sh --check https://example.org/rivulet
 ```
@@ -87,6 +87,8 @@ scp -r "$package/deploy" "$package"/rivulet-linux-x86_64-musl* admin@example.org
 The server needs no Swift tools. Work in the directory with the two files and `deploy/`
 on the server. Use a trusted copy in a directory other users cannot modify. The checksum
 checks for corruption in transit. Obtain the installer and checksum from a trusted source.
+Use regular files. The installer expects exactly one checksum line in the format produced
+by `sha256sum`, including the final newline.
 
 ## 2. Check and install
 
@@ -204,7 +206,7 @@ For a running service installed with this guide, repeat the installation command
 maintenance window. Stop any other CLI jobs or database writers before you begin.
 
 ```sh
-curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
 ```
 
 The installer recognizes the service without prompting for a URL. Reusing your original
@@ -213,8 +215,9 @@ The installer leaves the service unit, CLI helper, accounts and Nginx configurat
 
 - **Same release.** If the installed executable already matches the release checksum,
   the script reuses the installed file. It still requests sudo, takes the installation lock,
-  checks the layout and waits for readiness. A different build reporting the same version
-  also leaves the service running. A second installer exits with an error while the lock is held.
+  checks the layout and waits for readiness. Different bytes reporting the installed version cause
+  an error before the service stops. Confirm the source of both binaries and use the manual
+  procedure if a rebuild is intentional. A second installer exits with an error while the lock is held.
 - **Newer release.** The installer checks the package and versions before stopping the
   service. The old binary writes and verifies a snapshot under `/var/backups/rivulet/`.
   Only a verified snapshot receives its final `.db` name. The new binary migrates a private
@@ -234,7 +237,13 @@ new package directory to upgrade. Check the result with `sudo rivulet-ctl versio
 
 Automatic upgrades require the standard database path, a loopback listener,
 `RUN_MIGRATIONS=false`, and the original systemd unit and helper with no unit overrides.
-Use the manual procedure for a customized installation or a build without `/readiness`.
+The installer checks the numeric owner, group and mode of the existing files before
+stopping the service. The executable and helper must be root:root 0755 and the unit
+root:root 0644. The configuration directory and file must be root:rivulet 0750 and
+0640 respectively. The database and backup directories must be rivulet:rivulet 0700
+and the database file rivulet:rivulet 0600. Check unexpected permissions before retrying.
+Use the manual procedure for an older unit, a customized installation or a build without
+`/readiness`.
 
 ### Recover an interrupted upgrade
 

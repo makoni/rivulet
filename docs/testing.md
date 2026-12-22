@@ -345,6 +345,12 @@ refusal, a missing download, concurrent installers and failed backup, migration 
 paths. Exercise stale SQLite journals, TERM and a hard stop between file replacements. Restore
 a verified snapshot with the matching executable and check account data through all three APIs. Keep test builds and VM configuration outside the repository.
 
+`ReleaseVersionTests` checks release tags against synthetic source versions.
+`ReleaseAssetTests` runs the local verification step from the workflow against dummy
+files, including simultaneous replacement of the binary and checksum. It requires no
+GitHub credentials and does not invoke publication. Verify the managed installation
+checks in disposable VMs before updating the installer.
+
 ## Build and manual checks
 
 These checks run outside `swift test`. The release workflow runs the static build and the
@@ -381,7 +387,8 @@ The release job uploads the checked binary and its checksum together.
 
 ### Diagnosing failed test runs
 
-CI (`.github/workflows/ci.yml`) runs `swift build` and `swift test` in the `swift:latest` container
+CI (`.github/workflows/ci.yml`) runs `swift build` and `swift test` with
+`--force-resolved-versions` in the `swift:latest` container
 on `ubuntu-latest` with a 15-minute timeout; keep the default suite well under that.
 The Test step keeps both output streams in the job log. It fails on a nonzero test exit or
 a `SWIFT TASK CONTINUATION MISUSE` diagnostic, which can appear even when every test passes.

@@ -25,6 +25,7 @@ import Testing
         [[ $SCENARIO != migrate ]]
         COMMAND
         sed "s/version=1.2.9/version=$TARGET/" "$binary" > candidate
+        if [[ $SCENARIO == mismatch ]]; then echo '# other bytes' >> candidate; fi
         cat > "$helper" <<'COMMAND'
         #!/bin/bash
         set -eu
@@ -72,6 +73,19 @@ import Testing
             fi
             echo OK
         }
+        if [[ $SCENARIO == permissions ]]; then
+            uid=$(id -u)
+            gid=$(id -g)
+            chmod 0600 "$database"
+            has_permissions "$database" "$uid:$gid:600"
+            ln -s "$database" alias
+            if has_permissions alias "$uid:$gid:600"; then exit 0; fi
+            if has_permissions "$database" "999999:$gid:600"; then exit 0; fi
+            chmod 0660 "$database"
+            if has_permissions "$database" "$uid:$gid:600"; then exit 0; fi
+            echo rejected-permissions >> calls
+            exit 1
+        fi
         if [[ $SCENARIO == settings ]]; then
             printf 'DATABASE_URL=%s\nRUN_MIGRATIONS=false\nLISTEN_ADDR=127.0.0.1:18083\n' "$database" > config
             managed_settings config
@@ -132,12 +146,13 @@ import Testing
         let calls = (try? read("calls")) ?? ""
         #expect(!calls.contains("mixed-pair"))
         if scenario == "current" { #expect(calls.contains("readiness")) }
+        if scenario == "permissions" { #expect(calls.contains("rejected-permissions")) }
         if scenario == "settings" { #expect(calls.contains("rejected-override")) }
         let migrates = ["success", "migrate", "start", "health", "partial", "interrupt"]
         #expect(calls.contains("migrating") == migrates.contains(scenario))
         #expect(calls.contains("candidate-start") == ["success", "start", "health", "partial"].contains(scenario))
         let snapshots = try fm.contentsOfDirectory(atPath: dir.appendingPathComponent("backups").path)
-        if ["current", "older", "invalid", "interrupted", "settings"].contains(scenario) {
+        if ["current", "mismatch", "permissions", "older", "invalid", "interrupted", "settings"].contains(scenario) {
             #expect(!calls.contains("stop"))
             #expect(snapshots.isEmpty)
         } else {
@@ -156,8 +171,13 @@ import Testing
 
     @Test func comparesVersionsBeforeStoppingTheDaemon() throws {
         try exercise("current", to: "1.2.9")
+        try exercise("mismatch", to: "1.2.9")
         try exercise("older", to: "1.2.8")
         try exercise("invalid", to: "unexpected")
+    }
+
+    @Test func checksOwnershipModeAndSymbolicLinks() throws {
+        try exercise("permissions")
     }
 
     @Test func rejectsAmbiguousServiceSettings() throws {
