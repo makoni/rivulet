@@ -7,6 +7,7 @@ on:
       - CHANGELOG.md
       - Dockerfile
       - Scripts/build-release.sh
+      - Scripts/release-version.sh
       - Scripts/smoke-release.sh
       - Scripts/package-installer.sh
       - deploy/**
@@ -22,24 +23,21 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
+    outputs:
+      digest: ${{ steps.bundle.outputs.digest }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Check the version against the changelog and release tag
         run: |
-          version=$(sed -n 's/.*public static let version = "\([^"]*\)".*/\1/p' Sources/RivuletCore/RivuletCore.swift)
-          test -n "$version"
+          version=$(Scripts/release-version.sh)
           test "$(grep -m1 '^## ' CHANGELOG.md)" = "## $version"
-          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "v$version" ]]; then
-            echo "Expected tag v$version, got $GITHUB_REF_NAME" >&2
-            exit 1
-          fi
 
       - name: Build with the matching Swift toolchain and Static Linux SDK
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work swift:6.4.4-noble bash -euo pipefail -c '
+          docker run --rm -v "$GITHUB_WORKSPACE:/work" -w /work swift:6.4.4-noble@sha256:bebbd782deedca01bba833c13bc9c59fdedfe021d6ef297d257e2ea316998a64 bash -euo pipefail -c '
             apt-get update
             apt-get install -y --no-install-recommends binutils file
             swift sdk install \
@@ -51,7 +49,16 @@ jobs:
       - name: Exercise the binary in an empty Linux image
         run: Scripts/smoke-release.sh
 
-      - uses: actions/upload-artifact@v7
+      - name: Record the tested release files
+        id: bundle
+        working-directory: .build/static/assets
+        shell: bash
+        run: |
+          asset=rivulet-linux-x86_64-musl
+          digest=$(sha256sum install.sh "$asset" "$asset.sha256" | sha256sum)
+          echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         with:
           name: static-linux
@@ -71,9 +78,21 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: static-linux
+
+      - name: Verify downloaded release files
+        shell: bash
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          asset=rivulet-linux-x86_64-musl
+          [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
+          digest=$(sha256sum install.sh "$asset" "$asset.sha256" | sha256sum)
+          test "${digest%% *}" = "$DIGEST"
+          sha256sum --check --strict "$asset.sha256"
+          sh -n install.sh
 
       - name: Create the GitHub release
         env:
@@ -81,8 +100,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           asset=rivulet-linux-x86_64-musl
-          sha256sum --check "$asset.sha256"
-          sh -n install.sh
+          test "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
           notes="Static Linux x86-64 binary. [Changelog]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md) · [Installation]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_REF_NAME/docs/install.md)"
           gh release create "$GITHUB_REF_NAME" --verify-tag \
             --title "Rivulet ${GITHUB_REF_NAME#v}" --notes "$notes" install.sh "$asset" "$asset.sha256"

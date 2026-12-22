@@ -17,10 +17,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-install -m 0755 "$assets/$asset" "$work/rivulet"
+install -m 0700 "$assets/$asset" "$work/rivulet"
 image=$(docker build --quiet --file Dockerfile "$work")
 volume=$(docker volume create)
-options=(--volume "$volume:/data" --env DATABASE_URL=/data/rivulet.db)
+options=(--read-only --cap-drop ALL --security-opt no-new-privileges:true
+    --tmpfs "/tmp:mode=1777,noexec,nosuid,nodev" --volume "$volume:/var/lib/rivulet"
+    --env DATABASE_URL=/var/lib/rivulet/rivulet.db)
+test "$(docker inspect --format '{{.Config.User}}' "$image")" = "10001:10001"
 version=$(sed -n 's/.*public static let version = "\([^"]*\)".*/\1/p' Sources/RivuletCore/RivuletCore.swift)
 test -n "$version"
 test "$(docker run --rm --network none "$image" version)" = "rivulet $version"
@@ -30,7 +33,7 @@ server=$(docker run --detach "${options[@]}" --env RUN_MIGRATIONS=false \
 address=$(docker port "$server" 8080/tcp)
 # Docker can accept and reset a connection before the application starts listening.
 for attempt in {1..11}; do
-    if curl --fail --silent --max-time 5 "http://$address/healthz" | grep -qx OK; then
+    if curl -q --noproxy '*' --fail --silent --max-time 5 "http://$address/healthz" | grep -qx OK; then
         break
     fi
     if [ "$attempt" -eq 11 ]; then
@@ -40,7 +43,7 @@ for attempt in {1..11}; do
     fi
     sleep 1
 done
-curl --fail --silent --show-error --max-time 15 "http://$address/readiness" >/dev/null
+curl -q --noproxy '*' --fail --silent --show-error --max-time 15 "http://$address/readiness" >/dev/null
 docker stop --timeout 15 "$server" >/dev/null
 test "$(docker inspect --format '{{.State.ExitCode}}' "$server")" = 0
 echo "rivulet $version passed the static Linux smoke test"

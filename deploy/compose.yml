@@ -9,8 +9,14 @@ services:
     # The image's ENTRYPOINT is the binary alone, so the subcommand comes from here.
     command: serve
     restart: on-failure
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,noexec,nosuid,nodev
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     env_file:
       - ../.env
     volumes:

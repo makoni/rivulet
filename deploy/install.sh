@@ -1,5 +1,6 @@
 #!/bin/bash
 # Run from the directory containing the static Linux asset and its checksum.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 set -euo pipefail
 export LC_ALL=C
 fail() { echo "install: $*" >&2; exit 1; }
@@ -20,14 +21,17 @@ fi
 
 asset=rivulet-linux-x86_64-musl
 dir=$(cd -- "$(dirname -- "$0")" && pwd)
-for file in "$asset" "$asset.sha256" "$dir/rivulet.service" "$dir/rivulet-ctl" "$dir/upgrade.sh"; do
-    [[ -f $file && -r $file ]] || fail "missing or unreadable file: $file"
+files=("$asset" "$asset.sha256" "$dir/rivulet.service" "$dir/rivulet-ctl" "$dir/upgrade.sh")
+snippet="$dir/nginx-rivulet.conf"
+if [[ -e $snippet || -L $snippet ]]; then files+=("$snippet"); fi
+for file in "${files[@]}"; do
+    [[ -f $file && -r $file && ! -L $file ]] || fail "missing or unreadable file: $file"
 done
 # Compare the one expected record. A checksum file naming a different file cannot pass.
 verify() {
     local digest
     digest=$(sha256sum -- "$1")
-    [[ $(<"$asset.sha256") == "${digest%% *}  $asset" ]] || fail "checksum mismatch for $asset"
+    printf '%s  %s\n' "${digest%% *}" "$asset" | cmp -s - "$asset.sha256" || fail "checksum mismatch for $asset"
 }
 settings() {
     printf 'BASE_URL=%s\nLISTEN_ADDR=127.0.0.1:%s\n' "$url" "$port"
@@ -48,7 +52,7 @@ done
 umask 077
 exec 9>/run/rivulet-install.lock
 flock -n 9 || fail 'another installation is in progress'
-work=$(mktemp -d)
+work=$(mktemp -d /tmp/rivulet-install.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 install -m 0755 "$asset" "$work/$asset"
 verify "$work/$asset"
@@ -90,8 +94,8 @@ install -d -m 0750 -o root -g rivulet /etc/rivulet
 install -m 0640 -o root -g rivulet "$work/rivulet.env" /etc/rivulet/rivulet.env
 install -Dm 0755 "$work/$asset" /usr/local/bin/rivulet
 install -Dm 0755 "$dir/rivulet-ctl" /usr/local/sbin/rivulet-ctl
-if [[ -f $dir/nginx-rivulet.conf ]]; then
-    install -m 0644 "$dir/nginx-rivulet.conf" /etc/rivulet/nginx-rivulet.conf.example
+if [[ -f $snippet && ! -L $snippet && -r $snippet ]]; then
+    install -m 0644 "$snippet" /etc/rivulet/nginx-rivulet.conf.example
 fi
 install -m 0644 "$dir/rivulet.service" "$unit"
 systemctl daemon-reload

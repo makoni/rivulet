@@ -31,16 +31,30 @@ upgrade_installed() {
     upgrade_release "$1"
 }
 
+has_permissions() {
+    [[ ! -L $1 && $(stat -c '%u:%g:%a' -- "$1") == "$2" ]]
+}
+
 managed_installation() {
-    local file dropins
-    for file in "$binary" "$helper" "$unit" /etc/rivulet/rivulet.env; do
-        [[ -f $file && ! -L $file && $(stat -c %u "$file") == 0 ]] || return 1
+    local file dropins uid gid
+    uid=$(id -u rivulet) || return 1
+    gid=$(id -g rivulet) || return 1
+    [[ $uid != 0 && $gid != 0 ]] || return 1
+    for file in "$binary" "$helper"; do
+        [[ -f $file ]] && has_permissions "$file" 0:0:755 || return 1
     done
+    [[ -f $unit && -f /etc/rivulet/rivulet.env ]] || return 1
+    has_permissions "$unit" 0:0:644 || return 1
+    has_permissions /etc/rivulet "0:$gid:750" || return 1
+    has_permissions /etc/rivulet/rivulet.env "0:$gid:640" || return 1
+    has_permissions "${database%/*}" "$uid:$gid:700" || return 1
+    has_permissions "$backups" "$uid:$gid:700" || return 1
+    [[ -f $database && -d $backups ]] || return 1
+    has_permissions "$database" "$uid:$gid:600" || return 1
     cmp -s "$unit" "$dir/rivulet.service" && cmp -s "$helper" "$dir/rivulet-ctl" || return 1
     [[ $(systemctl show -p FragmentPath --value rivulet.service) == "$unit" ]] || return 1
     dropins=$(systemctl show -p DropInPaths --value rivulet.service) || return 1
     [[ -z $dropins && $(systemctl show -p NeedDaemonReload --value rivulet.service) == no ]] || return 1
-    [[ -f $database && ! -L $database && ! -L ${database%/*} && -d $backups && ! -L $backups ]] || return 1
     managed_settings /etc/rivulet/rivulet.env
 }
 
@@ -152,6 +166,10 @@ upgrade_release() (
     current=$(release_version "$binary")
     target=$(release_version "$bin_stage/candidate")
     if [[ $current == "$target" ]]; then
+        if ! cmp -s "$binary" "$bin_stage/candidate"; then
+            echo "Different executable for the installed version $current. Check the release." >&2
+            exit 1
+        fi
         wait_ready "$port"
         echo "Already installed: v$current"
         exit 0

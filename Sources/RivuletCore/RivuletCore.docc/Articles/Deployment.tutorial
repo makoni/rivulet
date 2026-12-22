@@ -10,7 +10,7 @@
     release version and verifies the binary before requesting sudo.
 
     ```sh
-    curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
+    curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
     sudo rivulet-ctl create-admin
     sudo rivulet-ctl integration-credentials
     curl -fsS --max-time 15 http://127.0.0.1:8080/readiness
@@ -27,7 +27,8 @@
     your database backups. Repeat the installation command to upgrade a running systemd service
     during a maintenance window. It keeps your settings, verifies a backup and migrates a copy
     of the database. If the new service fails its readiness check, the installer restores the
-    previous executable and database. The same version needs no restart.
+    previous executable and database. An identical binary needs no restart. If a different
+    executable reports the installed version, the installer stops before changing the service.
 
     After an interruption, stop the service and preserve the database together with any
     SQLite journals. Keep the installer's staging directories until you have checked the

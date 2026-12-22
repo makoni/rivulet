@@ -30,6 +30,10 @@ if ! command -v swift >/dev/null 2>&1; then
     fail "the run needs the Swift toolchain on PATH"
 fi
 
+version=${SDK#swift-}
+version=${version%%-RELEASE*}
+swift --version | grep -Fq "Swift version $version " || fail "expected Swift $version"
+
 # Let SwiftPM locate the SDK and validate the target using the same environment as the build.
 if ! swift sdk configure --show-configuration "$SDK" "$TRIPLE" >/dev/null; then
     fail "SwiftPM could not resolve ${SDK} for ${TRIPLE}"

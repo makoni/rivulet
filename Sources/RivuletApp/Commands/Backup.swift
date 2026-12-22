@@ -59,6 +59,7 @@ extension RivuletCLI {
                     throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
                 }
             } else {
+                try Self.protectEmptyDestination(path)
                 try await writeBackup(config, to: path, verify: signature.verify)
             }
 
@@ -85,6 +86,27 @@ extension RivuletCLI {
                 }
             } catch StorageError.databaseCorrupt(let details) {
                 throw CLIError("Backup verification failed: " + details.joined(separator: " | "))
+            }
+        }
+
+        /// SQLite accepts an existing empty file, whose mode is unaffected by the process umask.
+        private static func protectEmptyDestination(_ path: String) throws {
+            let descriptor = open(path, O_WRONLY | O_NOFOLLOW | O_NONBLOCK)
+            guard descriptor >= 0 else {
+                if errno == ENOENT { return }
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            defer { _ = close(descriptor) }
+            var info = stat()
+            guard fstat(descriptor, &info) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            guard info.st_size == 0 else { return }
+            guard info.st_nlink == 1 else {
+                throw CLIError("Choose a backup destination without hard links.")
+            }
+            guard fchmod(descriptor, 0o600) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             }
         }
 
