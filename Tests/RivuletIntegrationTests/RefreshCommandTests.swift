@@ -143,6 +143,19 @@ import RivuletApp
         }
     }
 
+    @Test func anInvalidRedirectKeepsItsDestinationOutOfDiagnostics() async throws {
+        try await withRun(behaviors: [
+            "/bad": StubFeedServer.Behavior(status: 302, headers: ["Location": "http://[private-marker"])
+        ], feeds: [spec(path: "/bad", due: -1000)]) { _, console, storage, rows in
+            let message = try await storage.withConnection { connection in
+                try await FeedRepository(connection).fetch(id: rows[0].feedID)?.parsingErrorMessage
+            }
+            #expect(message == "fetcher: failed to parse Location header")
+            #expect(console.output.contains("failed to parse Location header"))
+            #expect(!console.output.contains("private-marker"))
+        }
+    }
+
     @Test func aFailedJobIsReportedAndDoesNotStopTheRest() async throws {
         try await withRun(behaviors: [
             "/failed": StubFeedServer.Behavior(status: 500, body: Data("nope".utf8)),

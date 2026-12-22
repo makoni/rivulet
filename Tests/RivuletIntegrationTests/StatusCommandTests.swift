@@ -87,6 +87,16 @@ import RivuletApp
         }
     }
 
+    @Test func diagnosticsHideStoredRedirectDetailsAndSchemeRelativeURLs() async throws {
+        let feed = spec(id: 1, url: "https://host.test/", errors: 1,
+            message: "fetcher: failed to parse Location header \"/private-token\"",
+            title: "//host.test/private-title")
+        try await withRun(feeds: [feed]) { document, output in
+            #expect(document != nil)
+            #expect(!output.contains("private-"))
+        }
+    }
+
     @Test func anAbsentStampStaysNullInTheDocument() async throws {
         // A row written without a schedule or a fetch: the create path stamps `next_check_at` with
         // the instant the reference reads, so this pin inserts the row the way the storage layer

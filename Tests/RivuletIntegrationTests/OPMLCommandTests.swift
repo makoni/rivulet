@@ -183,8 +183,9 @@ import RivuletApp
                     arguments: ["import", server.url("/feeds.opml").absoluteString, "--user", "alice"],
                     environment: ["FETCHER_ALLOW_PRIVATE_NETWORKS": "true"])
                 #expect(!outcome.failed, "the run: \(outcome.output)")
-                #expect(outcome.output.contains(server.url("/feeds.opml").absoluteString),
-                    "the line names the URL the run read, not a path: \(outcome.output)")
+                let origin = String(server.url("/feeds.opml").absoluteString.dropLast("/feeds.opml".count))
+                #expect(outcome.output.contains("Imported \(origin) for alice"))
+                #expect(!outcome.output.contains("/feeds.opml"))
 
                 try await storage.withConnection { connection in
                     let written = try await feedRows(connection)
@@ -223,6 +224,19 @@ import RivuletApp
                     let written = try await feedRows(connection)
                     #expect(written.isEmpty, "the run that failed writes nothing")
                 }
+            }
+        }
+    }
+
+    @Test func invalidImportAddressesStayOutOfErrors() async throws {
+        try await withMigratedStorage { database, _ in
+            do {
+                try await RivuletCLI.run(console: TestConsole(), environment: ["DATABASE_URL": database.path],
+                    arguments: ["rivulet", "import", "http://[private-marker"])
+                Issue.record("An invalid URL must fail before import")
+            } catch {
+                #expect(String(describing: error).contains("URL"))
+                #expect(!String(describing: error).contains("private-marker"))
             }
         }
     }
@@ -272,8 +286,9 @@ import RivuletApp
                     arguments: ["import", "  \(url)  ", "--user", "alice"],
                     environment: ["FETCHER_ALLOW_PRIVATE_NETWORKS": "true"])
                 #expect(!outcome.failed, "the run: \(outcome.output)")
-                #expect(outcome.output.contains(url) && !outcome.output.contains("  \(url)"),
-                    "the line names the trimmed value: \(outcome.output)")
+                let origin = String(server.url("/feeds.opml").absoluteString.dropLast("/feeds.opml".count))
+                #expect(outcome.output.contains("Imported \(origin) for alice"))
+                #expect(!outcome.output.contains("/feeds.opml"))
 
                 try await storage.withConnection { connection in
                     let written = try await feedRows(connection)

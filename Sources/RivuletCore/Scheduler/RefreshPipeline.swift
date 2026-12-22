@@ -215,10 +215,13 @@ public struct RefreshPipeline: Sendable {
         }
     }
 
-    /// Describe parse failures without copying arbitrary XML names or JSON literals
+    /// Describe failures without copying URLs, response headers or arbitrary input
     /// into the database and command output. The caller still receives the typed error.
     package static func failureMessage(_ error: any Error) -> String {
         switch error {
+        case FetchError.invalidURL: "fetcher: invalid HTTP(S) URL"
+        case FetchError.redirectTargetUnparseable: "fetcher: failed to parse Location header"
+        case FetchError.network: "fetcher: network operation failed"
         case XMLError.maxDepthExceeded: "XML nesting limit exceeded"
         case XMLError.unexpectedEOF: "Unexpected end of XML document"
         case XMLError.unexpectedRoot(let expected):

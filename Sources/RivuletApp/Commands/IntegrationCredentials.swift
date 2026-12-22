@@ -199,7 +199,7 @@ extension RivuletCLI {
                     stored: resolved.pushoverToken)
                 resolved.pushoverDevice = try promptText(console, "Pushover device: ",
                     stored: resolved.pushoverDevice)
-                resolved.pushoverPrefix = try promptText(console, "Pushover prefix: ",
+                resolved.pushoverPrefix = try promptText(console, "Pushover prefix: ", secure: true,
                     stored: resolved.pushoverPrefix)
 
             default:

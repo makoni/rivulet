@@ -5,6 +5,14 @@ import ConsoleKit
 import Foundation
 import RivuletCore
 
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#else
+import Darwin
+#endif
+
 /// What the account commands share: the storage they open, the console reads `askCredentials`
 /// makes, the wording the port prints for a user rule, and the creation path `create-admin` and
 /// `create-user` run with the admin flag as the only difference.
@@ -109,6 +117,15 @@ enum AccountCommand {
                 throw CLIError("Unexpected end of input. Run this command in an interactive terminal.")
             }
             return line.trimmingCharacters(in: .whitespaces)
+        }
+        if secure, console is Terminal {
+            // ConsoleKit treats failure to open the controlling terminal as a blank
+            // password. A blank prompt can retain credentials and still commit other edits.
+            guard isatty(STDIN_FILENO) == 1,
+                let terminal = FileHandle(forUpdatingAtPath: "/dev/tty") else {
+                throw CLIError("Secure input requires an interactive terminal.")
+            }
+            try terminal.close()
         }
         let input = console.input(isSecure: secure)
         // ConsoleKit reserves one byte of its 1024-byte buffer for the terminator.

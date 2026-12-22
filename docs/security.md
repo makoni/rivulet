@@ -95,13 +95,16 @@ not authenticate the operator. Protect the SQLite file, backups and OPML exports
 
 ### Output and diagnostics
 
-Secure prompts reject a full ConsoleKit buffer before saving. Only a supplied Fever password
-or a newly generated webhook secret triggers the corresponding disclosure. Direct command
+Hidden prompts require terminal input and access to the controlling terminal. Rivulet
+rejects a full ConsoleKit buffer before saving. It displays a Fever key only when the
+operator supplies its password and shows a webhook secret only when generating one. Direct command
 arguments can appear in process listings and shell history. Use `feed-notifications --prompt`
 for provider overrides. Its summary reports whether each override is set. The positional
 feed URL is still an argument. Import private subscriptions from a protected OPML file.
 
-Status keeps feed IDs and reports URL origins. It hides a title or error containing `://`.
+Status keeps feed IDs and reports URL origins. It hides a title or error containing `//`.
+Feed confirmations also use origins. Treat `list` and `export` output as private.
+Refresh and remote OPML import omit raw redirect locations, invalid URLs and network details.
 This does not make arbitrary text or hostnames safe to publish. Delivery logs contain the
 provider name, IDs and counts. They omit destinations, topics and provider error text.
 Keep access logs private and avoid logging query strings, authorization headers or request

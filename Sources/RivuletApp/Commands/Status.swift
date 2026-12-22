@@ -64,15 +64,19 @@ extension RivuletCLI {
             try await rivulet.shutdown()
         }
 
-        /// The console form: one line per row with the values, then the counts. The words are the
-        /// port's own, so the tests read the values on the line rather than the wording.
         private func diagnosticRow(_ feed: StatusSnapshot.Feed) -> StatusSnapshot.Feed {
             // The initial title may be the feed URL. Fetch errors can also quote a URL.
-            func text(_ value: String) -> String { value.contains("://") ? "[redacted]" : value }
+            func text(_ value: String) -> String { value.contains("//") ? "[redacted]" : value }
+            let error = feed.parsingErrorMessage
+            // Older databases can contain raw redirect locations and transport error text.
+            let hideDetail = error.hasPrefix("fetcher: failed to parse Location header ")
+                || error.hasPrefix("fetcher: network operation failed:")
+                || error.hasSuffix(" is not an http(s) URL")
             return .init(id: feed.id, userID: feed.userID, title: text(feed.title),
                 url: diagnosticOrigin(feed.url), siteURL: diagnosticOrigin(feed.siteURL),
                 enabled: feed.enabled, fetchedAt: feed.fetchedAt, nextCheckAt: feed.nextCheckAt,
-                parsingErrorCount: feed.parsingErrorCount, parsingErrorMessage: text(feed.parsingErrorMessage))
+                parsingErrorCount: feed.parsingErrorCount,
+                parsingErrorMessage: hideDetail ? "[redacted]" : text(error))
         }
 
         private func printHumanForm(_ snapshot: StatusSnapshot, to console: any Console) {

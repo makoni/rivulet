@@ -869,7 +869,7 @@ is 10 at the version `go.mod` pins.
 | Revision marker | writes hashes as `$2a$` | writes `$2b$` | The same algorithm at the same cost. A hash written at the reference's marker verifies through this port, which is what `BcryptHasherTests` pins; which marker this port writes, and whether its hashes read back through the reference, is not pinned, so a stored hash from either is readable here |
 | Rule identity | four localized error names resolved through the locale catalog | the rule as a named case, and the sentence a command prints for it is the port's own | The text differs; which rule an input fails on is the same, and that is what is pinned. The reference's names are recorded in `docs/reference-notes.md` |
 | Report wording | two `slog` records with fixed sentences, sent to the log | console lines, with the port's own wording | Pins read the outcome and the name carried on the line, not the sentence |
-| Interactive-terminal check | refuses input without a terminal | accepts plain lines from standard input and uses ConsoleKit for secure input | EOF at a plain text prompt exits with status 1. `CommandLineTests` runs the executable with closed input. |
+| Interactive-terminal check | refuses input without a terminal | accepts plain lines on standard input and requires an interactive terminal for hidden prompts | EOF at a plain prompt or a missing terminal for a secure prompt stops the command before it saves changes. Secure inputs are limited to 1022 UTF-8 bytes to prevent silent truncation. |
 | Plaintext that holds a NUL byte | hashes and compares the bytes it is given, up to the 72-byte limit | measures the key with `strlen`, so the key ends at the first NUL | A password with an embedded NUL hashes differently, and a hash created from such a password does not verify through this port. No patch of this port can change the measurement, which belongs to the C implementation, so the difference is stated here and named in `BcryptHasherTests` |
 | Environment path | `ADMIN_USERNAME` and `ADMIN_PASSWORD` with `CREATE_ADMIN` create the account on the daemon branch | not ported | The console path is pinned; the account is created with `rivulet create-admin` |
 | Transaction boundary | `CreateUser` writes the row and the default "All" category in one transaction | two statements, with the transaction left to the caller, because a repository must not open a nested connection | No pin can separate the two statements; the pair is asserted as what the run left behind, which is stated in the repository comment |
@@ -1169,6 +1169,11 @@ command applies and the storage rule it reads, not the shape of the command line
 `FeedCommandTests`, `FeedManagementReadsTests` and `FeedValidationTests`, and for the listings
 `ListingCommandTests` with the two reads pinned by `CategoryRepositoryTests` and
 `UserRepositoryTests`.
+
+Status and feed confirmations report URL origins. The JSON keys are stable, and feed IDs
+distinguish subscriptions on the same host. Explicit listings and OPML exports retain full
+URLs. Refresh and remote import omit invalid URLs, redirect locations and transport details
+from diagnostic messages. The typed fetch errors retain the underlying detail.
 
 `rivulet feed-notifications` is the port's own command too: the reference stores the per-feed
 notification values on the feeds table but reaches them only through its web form, so there is no

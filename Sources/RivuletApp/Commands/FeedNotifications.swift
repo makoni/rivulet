@@ -130,18 +130,19 @@ extension RivuletCLI {
             let pushoverEnabled = try Self.switch(name: "pushover", value: signature.pushover)
             let pushoverPriority = try Self.priority(name: "pushover-priority",
                 value: signature.pushoverPriority, words: ["lowest": -2, "low": -1])
-            func override(_ value: String?, _ label: String) throws -> String? {
+            func readOverride(_ flag: String?, _ label: String) throws -> String? {
+                var value = flag
                 if signature.prompt {
                     let input = try AccountCommand.read(console,
                         prompt: "\(label) (blank keeps, default clears): ", secure: true)
                     if input.isEmpty { return nil }
-                    return input == "default" ? "" : input
+                    value = input
                 }
                 return value == "default" ? "" : value
             }
-            let webhookURL = try override(signature.webhookURL, "Webhook URL")
-            let ntfyTopic = try override(signature.ntfyTopic, "Ntfy topic")
-            let appriseURLs = try override(signature.appriseServiceURLs, "Apprise service URLs")
+            let webhookURL = try readOverride(signature.webhookURL, "Webhook URL")
+            let ntfyTopic = try readOverride(signature.ntfyTopic, "Ntfy topic")
+            let appriseURLs = try readOverride(signature.appriseServiceURLs, "Apprise service URLs")
 
             return try await storage.withConnection { connection in
                 let users = UserRepository(connection)

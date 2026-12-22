@@ -189,8 +189,8 @@ import RivuletApp
             #expect(stored.pushoverToken == "tokenvalue", "the token as read: \(stored)")
             #expect(stored.pushoverDevice == "all", "the device as read: \(stored)")
             #expect(stored.pushoverPrefix == "true", "the prefix is a text field, not a flag: \(stored)")
-            #expect(outcome.secureReads == [false, false, true, true, false, false],
-                "the user key and token are hidden: \(outcome.secureReads)")
+            #expect(outcome.secureReads == [false, false, true, true, false, true],
+                "the user key, token and URL prefix are hidden: \(outcome.secureReads)")
             #expect(outcome.output.contains("Saved pushover settings for bob."),
                 "the run names what it saved: \(outcome.output)")
         }
