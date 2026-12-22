@@ -1,3 +1,4 @@
+import AsyncHTTPClient
 import Foundation
 import Testing
 @testable import RivuletCore
@@ -10,7 +11,11 @@ import Testing
         ]) { server in
             try await FetchTestSupport.withFetcher(options: FetchTestSupport.options(), resolver: resolver) { fetcher in
                 let request = FetchRequest(url: server.url("/start"), headers: [:])
-                await #expect(throws: FetchError.self) { try await fetcher.fetch(request) }
+                let error = HTTPClientError.unsupportedScheme("ftp")
+                await #expect(throws: FetchError.network(String(describing: error))) {
+                    try await fetcher.fetch(request)
+                }
+                #expect(server.received(for: "/start").count == 1)
                 #expect(await resolver.hosts.isEmpty)
             }
         }
@@ -19,9 +24,12 @@ import Testing
     @Test func invalidDestinationsDoNotReachTheResolver() async throws {
         let resolver = SeededResolver(answers: [:])
         try await FetchTestSupport.withFetcher(options: FetchTestSupport.options(), resolver: resolver) { fetcher in
-            for value in ["http:///feed", "http://feed.example:65536/", "https://feed.example:0/"] {
+            for value in ["http:///feed", "http://feed.example:65536/", "https://feed.example:0/",
+                "https://notify.example:70000/private-path?topic=private-query"] {
                 let request = FetchRequest(url: try #require(URL(string: value)), headers: [:])
-                await #expect(throws: FetchError.invalidURL(value)) { try await fetcher.fetch(request) }
+                await #expect(throws: FetchError.network("invalid HTTP host or port")) {
+                    try await fetcher.fetch(request)
+                }
             }
             #expect(await resolver.hosts.isEmpty)
         }

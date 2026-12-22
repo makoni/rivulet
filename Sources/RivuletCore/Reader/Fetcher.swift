@@ -163,7 +163,8 @@ public actor Fetcher {
         guard NIODeadline.now() < deadline else { throw FetchError.timeout }
         guard let scheme = request.url.scheme, let host = request.url.host, !host.isEmpty,
             (1...65535).contains(request.url.port ?? 80) else {
-            throw FetchError.invalidURL(request.url.absoluteString)
+            // A provider URL can carry credentials in its path or query.
+            throw FetchError.network("invalid HTTP host or port")
         }
 
         guard ["http", "https"].contains(scheme.lowercased()) else {
