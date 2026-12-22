@@ -21,8 +21,7 @@ import RivuletApp
 /// that writes those columns fails.
 ///
 /// What they cannot fail on: the wording of the rule's error, which is the port's own, so the pin
-/// reads that the run failed; the reference's interactive-terminal check, which this port does not
-/// have (see `CreateAdminTests`); and the prompts. Nothing here sleeps or polls.
+/// reads that the run failed. CommandLineTests exercises the terminal check in a child process.
 @Suite struct ResetPasswordTests {
     init() {
         TestLogging.bootstrapOnce()

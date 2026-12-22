@@ -51,7 +51,7 @@ extension RivuletCLI {
                 throw error
             }
 
-            context.console.print("Removed feed \(outcome.accountName): \(outcome.url)")
+            context.console.print("Removed feed \(outcome.accountName): \(diagnosticOrigin(outcome.url))")
 
             try await rivulet.shutdown()
         }

@@ -68,7 +68,9 @@ extension RivuletCLI {
         private func resolve(_ signature: Signature, config: Config, on rivulet: RivuletApplication)
             async throws -> Outcome {
             let value = signature.file.trimmingCharacters(in: .whitespacesAndNewlines)
-            let data = try await readDocument(value, config: config, fetcher: rivulet.fetcher)
+            let lowered = value.lowercased()
+            let remote = lowered.hasPrefix("http://") || lowered.hasPrefix("https://")
+            let data = try await readDocument(value, remote: remote, config: config, fetcher: rivulet.fetcher)
 
             let account = try await rivulet.storage.withConnection { connection in
                 let resolved = try await FeedCommandAccount.resolve(
@@ -78,7 +80,7 @@ extension RivuletCLI {
             }
 
             try await OPMLHandler(rivulet.storage).importFeeds(userID: account.userID, data: data)
-            return Outcome(accountName: account.accountName, value: value)
+            return Outcome(accountName: account.accountName, value: remote ? diagnosticOrigin(value) : value)
         }
 
         /// Answers the bytes for either a path or a URL. The read is the run's own one-shot file read:
@@ -86,19 +88,20 @@ extension RivuletCLI {
         /// mirror. For a URL the fetcher answers the document with its own timeout, size cap and
         /// address policy, and the response is judged the way the refresh pipeline judges one — the
         /// failure a failing status carries is reported before the body is imported.
-        private func readDocument(_ value: String, config: Config, fetcher: Fetcher) async throws
-            -> Data {
-            let lowered = value.lowercased()
-            guard lowered.hasPrefix("http://") || lowered.hasPrefix("https://") else {
+        private func readDocument(_ value: String, remote: Bool, config: Config, fetcher: Fetcher)
+            async throws -> Data {
+            guard remote else {
                 return try Data(contentsOf: URL(fileURLWithPath: value))
             }
 
-            let response = try await fetcher.fetch(
-                try FetchRequestBuilder(options: config.fetcher).build(url: value))
-            if let failure = response.error() {
-                throw failure
+            do {
+                let response = try await fetcher.fetch(
+                    try FetchRequestBuilder(options: config.fetcher).build(url: value))
+                if let failure = response.error() { throw failure }
+                return response.body
+            } catch let error as FetchError {
+                throw CLIError(RefreshPipeline.failureMessage(error))
             }
-            return response.body
         }
     }
 }

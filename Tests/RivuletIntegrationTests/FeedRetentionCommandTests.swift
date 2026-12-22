@@ -43,7 +43,8 @@ import RivuletApp
             #expect(row.unreadDays == 45, "the value the unread flag names: \(row)")
             #expect(outcome.output.contains("read 30 days") && outcome.output.contains("unread 45 days"),
                 "the run reports the values it wrote: \(outcome.output)")
-            #expect(outcome.output.contains("https://example.com/feed") && outcome.output.contains("alice"),
+            #expect(!outcome.output.contains("/feed"))
+            #expect(outcome.output.contains("https://example.com") && outcome.output.contains("alice"),
                 "the run names the account and the row it wrote: \(outcome.output)")
         }
     }

@@ -214,22 +214,21 @@ public struct IntegrationDispatcher: Sendable {
     public func sendSaveEntries(_ prepared: [PreparedSaveEntry]) async {
         for event in prepared {
             if Task.isCancelled { break }
-            let metadata = entryMetadata(userID: event.entry.userID, entryID: event.entry.id,
-                url: event.entry.url, webhookURL: event.webhookURL)
+            let metadata = entryMetadata(userID: event.entry.userID, entryID: event.entry.id)
             log(.debug, "Sending entry to Webhook", metadata: metadata)
 
             do {
                 try await WebhookClient(url: event.webhookURL, secret: event.webhookSecret)
                     .sendSaveEntry(event.entry, feed: event.feed, using: client)
             } catch {
-                log(.error, "Unable to send entry to Webhook", metadata: with(metadata, error))
+                log(.error, "Unable to send entry to Webhook", metadata: metadata)
             }
         }
     }
 
     // MARK: - The reference's log lines
 
-    /// One `slog` call: the level, the message text, and the attribute keys the reference gives. Internal
+    /// One `slog` call: the reference level and message with limited metadata. Internal
     /// because the branches in `IntegrationDispatcher+Push.swift` log through it.
     internal func log(_ level: Logger.Level, _ message: Logger.Message, metadata: Logger.Metadata) {
         logger.log(level: level, message, metadata: metadata)
@@ -241,25 +240,9 @@ public struct IntegrationDispatcher: Sendable {
             "nb_entries": .string("\(count)")]
     }
 
-    /// The keys the reference attaches for one row: the account, the row and its url, plus the webhook
-    /// url when the save-entry path adds it.
-    internal func entryMetadata(userID: Int, entryID: Int, url: String, webhookURL: String? = nil)
-        -> Logger.Metadata {
-        var metadata: Logger.Metadata = ["user_id": .string("\(userID)"),
-            "entry_id": .string("\(entryID)"), "entry_url": .string(url)]
-        if let webhookURL {
-            metadata["webhook_url"] = .string(webhookURL)
-        }
-        return metadata
-    }
-
-    /// The same keys plus the error the reference appends when a send fails.
-    internal func with(_ metadata: Logger.Metadata, _ added: Logger.Metadata) -> Logger.Metadata {
-        metadata.merging(added) { $1 }
-    }
-
-    internal func with(_ metadata: Logger.Metadata, _ error: any Error) -> Logger.Metadata {
-        with(metadata, ["error": .string("\(error)")])
+    /// Destinations, entry URLs and provider errors may contain credentials.
+    internal func entryMetadata(userID: Int, entryID: Int) -> Logger.Metadata {
+        ["user_id": .string("\(userID)"), "entry_id": .string("\(entryID)")]
     }
 }
 

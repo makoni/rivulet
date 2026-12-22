@@ -5,6 +5,14 @@ import ConsoleKit
 import Foundation
 import RivuletCore
 
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#else
+import Darwin
+#endif
+
 /// What the account commands share: the storage they open, the console reads `askCredentials`
 /// makes, the wording the port prints for a user rule, and the creation path `create-admin` and
 /// `create-user` run with the admin flag as the only difference.
@@ -33,8 +41,7 @@ enum AccountCommand {
     /// `askCredentials`: the name as plain console input, then the password as the secure input,
     /// both trimmed.
     ///
-    /// The reference refuses to read when the input is not a terminal; this port reads through the
-    /// console seam, where a captured console has no terminal to test, so that check is not ported.
+    /// The CLI requires a terminal before a secure prompt. Tests supply a scripted console.
     /// The trim is Swift's `whitespaces` (the space separators and the tab), which is narrower than
     /// Go's `TrimSpace`: Go's also trims the carriage return, the line and form feeds, the vertical
     /// tab, `U+0085`, `U+2028` and `U+2029`. A console read returns one line without its ending, so
@@ -110,6 +117,21 @@ enum AccountCommand {
             }
             return line.trimmingCharacters(in: .whitespaces)
         }
-        return console.input(isSecure: secure).trimmingCharacters(in: .whitespaces)
+        if secure, console is Terminal {
+            // ConsoleKit treats failure to open the controlling terminal as a blank
+            // password. A blank prompt can retain credentials and still commit other edits.
+            guard isatty(STDIN_FILENO) == 1,
+                let terminal = FileHandle(forUpdatingAtPath: "/dev/tty") else {
+                throw CLIError("Secure input requires an interactive terminal.")
+            }
+            try terminal.close()
+        }
+        let input = console.input(isSecure: secure)
+        // ConsoleKit reserves one byte of its 1024-byte buffer for the terminator.
+        // A full buffer cannot distinguish an exact fit from a truncated credential.
+        if secure && input.utf8.count >= 1023 {
+            throw CLIError("Secure input exceeds 1022 bytes. No changes were saved.")
+        }
+        return input.trimmingCharacters(in: .whitespaces)
     }
 }

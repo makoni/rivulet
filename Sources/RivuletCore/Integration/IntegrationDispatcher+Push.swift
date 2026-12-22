@@ -43,14 +43,13 @@ extension IntegrationDispatcher {
         entries: [NotificationEntry], base: Logger.Metadata) async {
         let settings = inputs.settings
         let webhookURL = inputs.feed.webhookURL.isEmpty ? settings.webhookURL : inputs.feed.webhookURL
-        let metadata = with(base, ["webhook_url": .string(webhookURL)])
-        log(.debug, "Sending new entries to Webhook", metadata: metadata)
+        log(.debug, "Sending new entries to Webhook", metadata: base)
 
         do {
             try await WebhookClient(url: webhookURL, secret: settings.webhookSecret)
                 .sendNewEntries(feed: feed, entries: entries, using: client)
         } catch {
-            log(.warning, "Unable to send new entries to Webhook", metadata: with(metadata, error))
+            log(.warning, "Unable to send new entries to Webhook", metadata: base)
         }
     }
 
@@ -59,8 +58,7 @@ extension IntegrationDispatcher {
         entries: [NotificationEntry], base: Logger.Metadata) async {
         let settings = inputs.settings
         let topic = inputs.feed.ntfyTopic.isEmpty ? settings.ntfyTopic : inputs.feed.ntfyTopic
-        let metadata = with(base, ["topic": .string(topic)])
-        log(.debug, "Sending new entries to Ntfy", metadata: metadata)
+        log(.debug, "Sending new entries to Ntfy", metadata: base)
 
         do {
             try await NtfyClient(url: settings.ntfyURL, topic: topic,
@@ -69,7 +67,7 @@ extension IntegrationDispatcher {
                 priority: inputs.feed.ntfyPriority)
                 .send(feed: feed, entries: entries, using: client)
         } catch {
-            log(.warning, "Unable to send new entries to Ntfy", metadata: ["error": .string("\(error)")])
+            log(.warning, "Unable to send new entries to Ntfy", metadata: base)
         }
     }
 
@@ -85,8 +83,7 @@ extension IntegrationDispatcher {
             try await AppriseClient(servicesURL: services, baseURL: settings.appriseURL)
                 .send(feed: feed, entries: entries, using: client)
         } catch {
-            log(.warning, "Unable to send new entries to Apprise",
-                metadata: ["error": .string("\(error)")])
+            log(.warning, "Unable to send new entries to Apprise", metadata: base)
         }
     }
 
@@ -102,8 +99,7 @@ extension IntegrationDispatcher {
                 urlPrefix: settings.pushoverPrefix)
                 .send(feed: feed, entries: entries, using: client)
         } catch {
-            log(.warning, "Unable to send new entries to Pushover",
-                metadata: ["error": .string("\(error)")])
+            log(.warning, "Unable to send new entries to Pushover", metadata: base)
         }
     }
 
@@ -121,13 +117,13 @@ extension IntegrationDispatcher {
 
         for entry in entries {
             if Task.isCancelled { break }
-            let metadata = entryMetadata(userID: userID, entryID: entry.id, url: entry.url)
+            let metadata = entryMetadata(userID: userID, entryID: entry.id)
             log(.debug, "Sending a new entry to Telegram", metadata: metadata)
 
             do {
                 try await telegram.send(feed: feed, entry: entry, using: client)
             } catch {
-                log(.error, "Unable to send entry to Telegram", metadata: with(metadata, error))
+                log(.error, "Unable to send entry to Telegram", metadata: metadata)
             }
         }
     }

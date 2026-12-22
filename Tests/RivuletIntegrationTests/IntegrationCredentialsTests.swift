@@ -6,8 +6,8 @@ import RivuletApp
 @testable import RivuletCore
 
 /// `rivulet integration-credentials`: read the account name and the two credential pairs from the
-/// console, check each name against the other users, write what the run derived, and print the
-/// Fever `api_key`. The reference has this path only as its web form
+/// console, check each name against the other users, write what the run derived, and print a newly
+/// derived Fever key. The reference has this path only as its web form
 /// (`internal/ui/integration_update.go` at `c4d54f87`), so the console prompts are the port's own;
 /// what is ported is what that handler does with the values it is given. What these pins can fail
 /// on, each checked by patching the rule and reverting: the stored Fever value is the digest of the
@@ -19,8 +19,8 @@ import RivuletApp
 /// derived from it; a read that comes back empty keeps what the row already holds, which a patch
 /// that writes the empty read fails; the rule order, read here as the answer of the rule function
 /// pinned by `IntegrationValidationTests`, ends the run before anything is written, which a patch
-/// that writes first fails; the run prints the value it stored, which a patch that prints the
-/// password instead fails; the passwords are read as the secure input and the names as the plain
+/// that writes first fails; only a supplied Fever password prints a key.
+/// Check that the passwords are read as the secure input and the names as the plain
 /// one, which a patch that reads everything plainly fails, because the console records the flag of
 /// each read; the account must have a row, which a patch that creates one fails; and the migration
 /// flag gates this command, which a patch that migrates regardless of it fails — that pin reads the
@@ -100,6 +100,8 @@ import RivuletApp
             #expect(user.feverUsername == "Fever1", "the stored name was not cleared: \(user)")
             #expect(user.feverToken == "71e9d7c8fd7d2b3dc94c3de389826bd8",
                 "the stored value was not re-derived: \(user)")
+            #expect(!outcome.output.contains("Fever api_key:"))
+            #expect(!outcome.output.contains("71e9d7c8fd7d2b3dc94c3de389826bd8"))
             #expect(user.googleReaderUsername == "Gr1", "the stored name was not cleared: \(user)")
             #expect(user.googleReaderPasswordHash == "stored-hash",
                 "the stored hash was not replaced: \(user)")

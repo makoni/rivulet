@@ -72,7 +72,7 @@ extension RivuletCLI {
             // The name reported is the stored one, not the text the flag carried, because the row
             // is written for the account the lookup found.
             let id = outcome.feedID.map(String.init) ?? "-"
-            context.console.print("Added feed \(id) for \(outcome.accountName): \(outcome.url)")
+            context.console.print("Added feed \(id) for \(outcome.accountName): \(diagnosticOrigin(outcome.url))")
 
             try await rivulet.shutdown()
         }

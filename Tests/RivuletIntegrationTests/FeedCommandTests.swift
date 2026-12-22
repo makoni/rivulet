@@ -60,10 +60,9 @@ import RivuletApp
             #expect(row.nextCheckAt >= before && row.nextCheckAt <= nowInSeconds(),
                 "the next check is the time the command ran at: \(row)")
 
-            // The report carries the url as it was stored, which is the part of the line a pin can
-            // read; the sentence around it is the command's own wording.
-            #expect(outcome.output.contains("utm_source=x"),
-                "the run reports the row it wrote: \(outcome.output)")
+            #expect(outcome.output.contains("https://example.com"))
+            #expect(!outcome.output.contains("feed.xml"))
+            #expect(!outcome.output.contains("utm_source=x"))
         }
     }
 
@@ -197,7 +196,8 @@ import RivuletApp
             #expect(remaining.count == 1, "the row with the same url is read once: \(all)")
             #expect(remaining.first?.userID == seed.userIDs["alice"],
                 "the row of the other account with the same url is not deleted: \(all)")
-            #expect(outcome.output.contains("https://shared.example/feed"),
+            #expect(!outcome.output.contains("/feed"))
+            #expect(outcome.output.contains("https://shared.example"),
                 "the run reports the row it removed: \(outcome.output)")
         }
     }
