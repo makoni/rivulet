@@ -8,9 +8,8 @@ extension RivuletCLI {
     /// `rivulet create-admin` — the first account, then exit.
     ///
     /// Reads the username as plain console input and the password as the secure input, and trims
-    /// both before using them, which is what `askCredentials` does. Two things the reference does
-    /// here are not ported: the check that the input is an interactive terminal, because this port
-    /// reads through the console seam where a captured console has no terminal to test, and the
+    /// both before using them, which is what `askCredentials` does. The password prompt requires
+    /// an interactive terminal. Rivulet omits the reference's
     /// environment path (`ADMIN_USERNAME` and `ADMIN_PASSWORD` with `CREATE_ADMIN`).
     ///
     /// The path is `AccountCommand.create` with the admin flag on, which `create-user` runs with it

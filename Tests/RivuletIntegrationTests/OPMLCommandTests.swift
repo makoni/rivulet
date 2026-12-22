@@ -35,8 +35,8 @@ import RivuletApp
 ///
 /// The URL pins are the fetch half of the same import run, against a server started for this test
 /// only on port 0: that an argument read as an `http(s)` URL goes to the fetcher rather than to the
-/// file read, so the rows are the ones the fetched document names and the line names the URL the run
-/// read; that the answer a failing status carries is reported before its bytes reach the import path,
+/// file read, so the rows are the ones the fetched document names and the line reports the origin.
+/// Also check that the answer a failing status carries is reported before its bytes reach the import path,
 /// which a patch that imported the body of an error status fails by writing rows; that the
 /// private-network guard the fetcher applies is the one that refuses the loopback address when the
 /// hatch is off — a patch that checked the address after the connection would still answer for the

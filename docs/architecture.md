@@ -130,9 +130,9 @@ non-zero exit status — everything else lives in `RivuletApp`.
   category. The existence read runs before the rules, as the reference has it, so a stored name is
   skipped whatever its characters are, and a rule failure ends the command with nothing written.
   The stored value is the bcrypt hash at the reference's cost, and the migrations run when the flag
-  is on, as the other commands have them gated. Two parts of the reference's command are not
-  ported: the terminal check, because this port reads through the console seam, and the environment
-  path (`CREATE_ADMIN` with `ADMIN_USERNAME` and `ADMIN_PASSWORD`).
+  is on, as the other commands have them gated. Before reading a password the CLI checks
+  that standard input is a terminal and that it can open the controlling terminal. Rivulet
+  omits the environment path (`CREATE_ADMIN` with `ADMIN_USERNAME` and `ADMIN_PASSWORD`).
 - `create-user` — another account, then exit: the same run as `create-admin` (the two commands
   share one path), with the row written as a regular account rather than an admin.
 - `reset-password` — a new password for an existing account, then exit (`internal/cli/
