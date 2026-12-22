@@ -163,11 +163,33 @@ import RivuletCore
     func closedInputReportsAnErrorInsteadOfCrashing(_ arguments: [String]) throws {
         let directory = try TemporaryDirectory()
         defer { directory.remove() }
+        let message = try runWithoutInput(arguments, database: directory.path("input.db"))
+        #expect(message.contains("Unexpected end of input"), "\(message)")
+    }
+
+    @Test func hiddenOverridesRequireATerminalBeforeEnablingNotifications() async throws {
+        try await withMigratedStorage { database, storage in
+            let url = "https://example.com/feed"
+            let ids = try await storage.withConnection { connection in
+                try await seedFeed(connection, feedURL: url)
+            }
+            let message = try runWithoutInput(
+                ["feed-notifications", url, "--user", "alice", "--prompt", "--ntfy", "on"],
+                database: database.path)
+            #expect(message.contains("interactive terminal"))
+            let enabled = try await storage.withConnection { connection in
+                try await FeedRepository(connection).fetch(userID: ids.userID, url: url)?.ntfyEnabled
+            }
+            #expect(enabled == false)
+        }
+    }
+
+    private func runWithoutInput(_ arguments: [String], database: String) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
             .deletingLastPathComponent().appendingPathComponent("rivulet")
         process.arguments = arguments
-        process.environment = ["DATABASE_URL": directory.path("input.db")]
+        process.environment = ["DATABASE_URL": database]
         process.standardInput = FileHandle.nullDevice
         let output = Pipe()
         process.standardOutput = output
@@ -178,6 +200,6 @@ import RivuletCore
         #expect(process.terminationReason == .exit)
         #expect(process.terminationStatus == 1)
         #expect(!message.contains("Application.shutdown() was not called"))
-        #expect(message.contains("Unexpected end of input"), "\(message)")
+        return message
     }
 }

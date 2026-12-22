@@ -27,6 +27,9 @@
     nest up to 128 levels, counting the root. Atom 1.0 and RDF require the correct XML
     namespace. If a feed fails to parse, the previous entries and HTTP validators stay
     intact. Check `rivulet status --json` for the latest error and next check time.
+    Match feeds by ID. Status reports only the scheme, host and port of feed and site URLs.
+    It hides titles and error messages that contain `//`. Review feed names, hostnames
+    and error text before sharing diagnostics.
 
     A feed imported with Miniflux's `miniflux:crawler="true"` attribute has the page of each new entry
     fetched, and the CSS selectors in its `miniflux:scraperRules` attribute pick the article out of
@@ -63,7 +66,19 @@
     Pushover need the feed's own flag as well as the account's setting, so a feed reaches them only when
     `rivulet feed-notifications <url> --ntfy on` or `--pushover on` has turned that flag on. The settings
     come from `rivulet integration-credentials --provider`, and a feed can carry its own notification
-    values through `rivulet feed-notifications`. A provider reaches a private or loopback address only
+    values through `rivulet feed-notifications`. Copy a new webhook secret when you enable the
+    provider. Later edits keep it hidden. To generate a replacement, disable the webhook, then
+    enable it again and enter its URL.
+
+    Use `rivulet feed-notifications <url> --user alice --prompt` to enter a webhook URL, ntfy
+    topic and Apprise service URLs without echoing them. Leave a prompt blank to keep a value
+    or enter `default` to use the account setting. The summary shows `set` or `default`.
+    Hidden prompts require an interactive terminal and accept up to 1022 UTF-8 bytes.
+    Direct arguments, including the feed URL,
+    may appear in shell history and process listings. For private subscriptions, import a
+    local OPML file. Keep the output of `list` and `export` private. Both show full feed URLs.
+
+    A provider reaches a private or loopback address only
     with `INTEGRATION_ALLOW_PRIVATE_NETWORKS`. Configure the final provider URL directly.
     A redirect that changes the scheme, host or effective port stops delivery to that provider.
   }

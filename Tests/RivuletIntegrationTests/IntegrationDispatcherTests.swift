@@ -87,7 +87,7 @@ import Testing
                 #expect(line.message == "Sending new entries to \(provider.sentName)",
                     "the message the reference writes")
                 #expect(line.metadata.keys.sorted() == keysBeforeSend(of: provider),
-                    "the keys the reference gives before the send")
+                    "only identifiers and counts before the send")
             }
 
             try await withCase(values: values(provider, flag: false, hashes: ["h1"],
@@ -262,8 +262,12 @@ import Testing
                 == "Unable to send new entries to \(Provider.webhook.sentName)" })
             #expect(failure.level == .warning, "the reference's `Warn`")
             #expect(failure.metadata.keys.sorted()
-                == ["error", "feed_id", "nb_entries", userKey, "webhook_url"],
-                "the attribute keys the reference gives")
+                == ["feed_id", "nb_entries", userKey])
+            for line in log.lines() {
+                let fields = String(describing: line.metadata)
+                #expect(!fields.contains("account-topic"))
+                #expect(!fields.contains(hookPath))
+            }
         }
     }
 
@@ -275,8 +279,8 @@ import Testing
             // One Debug line per row, then one Error line per row: the loop sent both rows and did
             // not stop at the first failure. The snapshot is read as strings so each expectation names
             // the level, the message and the keys of one line together.
-            let sendKeys = [entryKey, entryURLKey, userKey]
-            let failureKeys = [entryKey, entryURLKey, errorKey, userKey]
+            let sendKeys = [entryKey, userKey]
+            let failureKeys = [entryKey, userKey]
             let observed = log.lines().map { "\($0.level)|\($0.message)|\($0.metadata.keys.sorted())" }
             #expect(observed == [
                 "debug|Sending a new entry to \(Provider.telegram.sentName)|\(sendKeys)",
@@ -312,7 +316,6 @@ import Testing
 
     private let userKey = "user_id"
     private let entryKey = "entry_id"
-    private let entryURLKey = "entry_url"
     private let feedKey = "feed_id"
     private let countKey = "nb_entries"
     private let errorKey = "error"
@@ -330,14 +333,11 @@ import Testing
         }
     }
 
-    /// The keys the reference attaches before the send, for one provider.
+    /// Only identifiers and counts belong in delivery logs.
     private func keysBeforeSend(of provider: Provider) -> [String] {
         switch provider {
-        case .webhook: [feedKey, countKey, userKey, "webhook_url"].sorted()
-        case .ntfy: [feedKey, countKey, userKey, "topic"].sorted()
-        case .apprise: [feedKey, countKey, userKey].sorted()
-        case .pushover: [feedKey, countKey, userKey].sorted()
-        case .telegram: [entryKey, entryURLKey, userKey].sorted()
+        case .webhook, .ntfy, .apprise, .pushover: [feedKey, countKey, userKey].sorted()
+        case .telegram: [entryKey, userKey].sorted()
         }
     }
 

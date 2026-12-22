@@ -52,12 +52,57 @@ import RivuletApp
             #expect(row.pushoverEnabled == true, "the pushover flag: \(row)")
             #expect(row.pushoverPriority == 5, "the priority the other flag names: \(row)")
             #expect(row.appriseURLs == "telpush://user:token@host", "the services the flag names: \(row)")
-            #expect(outcome.output.contains("https://example.com/feed") && outcome.output.contains("alice"),
+            #expect(outcome.output.contains("https://example.com") && outcome.output.contains("alice"),
                 "the run names the account and the row it wrote: \(outcome.output)")
-            #expect(outcome.output.contains("webhook https://hooks.example.com/hook, "
-                + "ntfy on (topic digests, priority 4), pushover on (priority 5), "
-                + "apprise telpush://user:token@host"),
-                "the run reports the values it wrote, in the order the line groups them: \(outcome.output)")
+            for value in [row.webhookURL, row.ntfyTopic, row.appriseURLs] {
+                #expect(!outcome.output.contains(value))
+            }
+            #expect(outcome.output.contains("webhook set, "
+                + "ntfy on (topic set, priority 4), pushover on (priority 5), "
+                + "apprise set"),
+                "the run reports override presence and priorities: \(outcome.output)")
+        }
+    }
+
+    @Test func hiddenOverridesOnlyChangeTheSelectedAccount() async throws {
+        let url = "https://example.com/private-feed"
+        let inputs = ["https://example.com/private-hook", "private-topic", "telpush://user:private-key@host"]
+        try await withRun(accounts: ["alice", "bob"], seed: [
+            seedRow(owner: "alice", url: url), seedRow(owner: "bob", url: url, ntfyTopic: "private-bob")
+        ], arguments: ["feed-notifications", url, "--user", "alice", "--prompt"], inputs: inputs) { outcome, rows in
+            #expect(!outcome.failed)
+            let alice = try #require(rows.first { $0.account == "alice" })
+            #expect([alice.webhookURL, alice.ntfyTopic, alice.appriseURLs] == inputs)
+            let bob = try #require(rows.first { $0.account == "bob" })
+            #expect(bob.ntfyTopic == "private-bob")
+            #expect(bob.updatedAt == bob.stamp)
+            #expect(!outcome.output.contains("private-"))
+        }
+    }
+
+    @Test func hiddenOverridesCanKeepOrClearStoredValues() async throws {
+        let url = "https://example.com/feed"
+        try await withRun(accounts: ["alice"], seed: [
+            seedRow(owner: "alice", url: url, webhookURL: "private-hook", ntfyTopic: "private-topic")
+        ], arguments: ["feed-notifications", url, "--user", "alice", "--prompt", "--ntfy", "on"],
+            inputs: ["", "default", ""]) { outcome, rows in
+            #expect(!outcome.failed)
+            let row = try #require(rows.first)
+            #expect(row.webhookURL == "private-hook")
+            #expect(row.ntfyTopic.isEmpty && row.ntfyEnabled)
+            #expect(!outcome.output.contains("private-"))
+        }
+    }
+
+    @Test func conflictingInputsFailBeforeWriting() async throws {
+        let url = "https://example.com/feed"
+        try await withRun(accounts: ["alice"], seed: [seedRow(owner: "alice", url: url)],
+            arguments: ["feed-notifications", url, "--user", "alice", "--prompt", "--ntfy-topic", "private-topic"]) {
+            outcome, rows in
+            #expect(outcome.failed && outcome.message.contains("--prompt"))
+            #expect(!outcome.message.contains("private-topic"))
+            let row = try #require(rows.first)
+            #expect(row.updatedAt == row.stamp && row.ntfyTopic.isEmpty)
         }
     }
 
@@ -146,7 +191,7 @@ import RivuletApp
                 "the values as the pin stored them: \(row)")
             #expect(row.updatedAt == row.stamp, "the run that writes nothing leaves the stamp alone: \(row)")
             // The empty text fields are the account's values applying, which the line names as default.
-            #expect(outcome.output.contains("webhook default, ntfy on (topic digests, priority 4), "
+            #expect(outcome.output.contains("webhook default, ntfy on (topic set, priority 4), "
                 + "pushover off (priority low), apprise default"),
                 "the run reports the values it read, the empty ones as the word: \(outcome.output)")
         }
@@ -268,7 +313,7 @@ import RivuletApp
     /// Seeds `accounts` and the rows each pin names, runs `rivulet feed-notifications` once with
     /// `arguments`, and hands the body the outcome of that run with the rows read back after it.
     private func withRun(accounts: [String], seed: [SeedRow], arguments: [String],
-        _ body: (RunOutcome, [FeedRow]) async throws -> Void) async throws {
+        inputs: [String] = [], _ body: (RunOutcome, [FeedRow]) async throws -> Void) async throws {
         try await withMigratedStorage { database, storage in
             let stamp = 1_700_000_000
             try await storage.withConnection { connection in
@@ -294,6 +339,7 @@ import RivuletApp
             }
 
             let console = TestConsole()
+            for input in inputs { console.pushInput(input) }
             var failed = false
             var message = ""
             do {
@@ -304,6 +350,7 @@ import RivuletApp
                 message = String(describing: error)
             }
 
+            if !inputs.isEmpty { #expect(console.secureReads == [true, true, true]) }
             let rows = try await storage.withConnection { connection in
                 try await Self.readFeeds(connection)
             }

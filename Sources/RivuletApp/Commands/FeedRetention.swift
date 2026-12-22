@@ -67,7 +67,7 @@ extension RivuletCLI {
                 throw error
             }
 
-            context.console.print("Retention for \(outcome.accountName): \(outcome.url): "
+            context.console.print("Retention for \(outcome.accountName): \(diagnosticOrigin(outcome.url)): "
                 + "read \(Self.daysLabel(outcome.readDays)), unread \(Self.daysLabel(outcome.unreadDays))")
 
             try await rivulet.shutdown()

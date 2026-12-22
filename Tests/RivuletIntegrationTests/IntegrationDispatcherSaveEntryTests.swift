@@ -196,12 +196,11 @@ import Testing
             ], "the failure is logged, and the loop goes on")
             #expect(lines.map(\.level) == [.debug, .error, .debug, .error],
                 "Debug for the send, Error for the failure")
-            #expect(lines.filter { $0.metadata.keys.sorted() == keys }.count == 2,
-                "the attribute keys the reference gives")
+            #expect(lines.allSatisfy { $0.metadata.keys.sorted() == keys })
         }
     }
 
-    private let keys = ["entry_id", "entry_url", "error", "user_id", "webhook_url"]
+    private let keys = ["entry_id", "user_id"]
 
     // MARK: - A settings read that cannot work
 

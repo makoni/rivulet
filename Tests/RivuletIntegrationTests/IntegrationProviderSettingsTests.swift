@@ -1,26 +1,7 @@
 // `rivulet integration-credentials --provider`: read one provider's fields from the console,
-// resolve them against the stored settings, write the row, print what was written. The reference has
-// this path only as its web form (`internal/ui/integration_update.go`), so the prompts, their order,
-// and the wording of the lines and failures are the port's own; what is ported is what that handler
-// does with the values it is given — the webhook rule (its lines 64-74). The reference's form posts
-// every field, so a blank submission clears its column there; "blank keeps, dash clears" is the
-// port's own, as the command line reads blank as "not given". What these pins can fail on, each checked by patching the rule and reverting: the
-// field is written to the column its prompt names, which a patch that wrote one field to another
-// column fails on, because every input carries a value the stored one is not; the order the prompts
-// run in, read through the values they answer and through the flag of each read; the four fields the
-// port reads as secure input (its own choice: the reference's form shows them as text fields) — the
-// ntfy api token, the ntfy password, the Pushover token and the Telegram bot token — which a patch that read a name or a url as secure input fails on, because the
-// console records the flag of every read; the webhook rule, which pins for each of its four branches
-// fail on a patch that reads the flag alone: a run with no url turns the flag off and clears the
-// secret, a run with a url and no stored secret writes a 64-character lowercase hex, an already-set
-// secret is kept, and a disabled run clears the url and the secret; the rule that a blank read keeps
-// what the row holds and a dash clears the text field, which a patch that wrote the blank read fails
-// on, and the nullable topic id, which a patch that stored the blank read as the empty string rather
-// than as null fails on; that an unparsable flag or topic id ends the run before anything is written,
-// which a patch that wrote before it checked fails; that an unknown provider ends the run before any
-// prompt, which a patch that prompts first fails on the recorded reads; and the two printed lines,
-// which are the port's own wording pinned as written. The existing pins for the run without
-// `--provider` are `IntegrationCredentialsTests`, which this command must not change.
+// resolve them against the stored settings and check the row. The webhook rule follows
+// Miniflux internal/ui/integration_update.go. Rivulet chooses which prompts to hide, keeps
+// existing values on blank input, clears text with a dash and shows newly generated secrets once.
 
 import ConsoleKit
 import Foundation
@@ -57,9 +38,9 @@ import RivuletApp
             #expect(stored.webhookSecret.count == 64 && stored.webhookSecret.allSatisfy(
                 { $0.isHexDigit && !$0.isUppercase }), "the generated secret: \(stored.webhookSecret)")
 
-            // The secret is not a prompt: three reads, none secure. A patch that prompted for the
+            // The secret is not a prompt: three reads, only the URL hidden. A patch that prompted for the
             // secret and wrote what it read fails here on the count, and on the value.
-            #expect(outcome.secureReads == [false, false, false], "the flag of each read: \(outcome.secureReads)")
+            #expect(outcome.secureReads == [false, false, true], "the flag of each read: \(outcome.secureReads)")
             #expect(outcome.output.contains("Webhook secret: \(stored.webhookSecret)"),
                 "the run prints the secret it generated: \(outcome.output)")
             #expect(outcome.output.contains("Saved webhook settings for bob."),
@@ -99,6 +80,17 @@ import RivuletApp
         }
     }
 
+    @Test func aFullSecureInputBufferCannotReplaceTheStoredDestination() async throws {
+        let url = "https://example.com/" + String(repeating: "x", count: 1003)
+        #expect(url.utf8.count == 1023)
+        try await withRun(provider: "webhook", inputs: ["bob", "yes", url], seed: "bob",
+            seedSettings: IntegrationSettings(webhookURL: "original")) { outcome in
+            #expect(outcome.failed)
+            #expect(!outcome.message.contains(url))
+            #expect(outcome.settings?.webhookURL == "original")
+        }
+    }
+
     @Test func anAlreadyStoredWebhookSecretIsKept() async throws {
         try await withRun(provider: "webhook", inputs: ["bob", "y", "https://hooks.example.com/hook"],
             seed: "bob", seedSettings: IntegrationSettings(webhookSecret: "kept-secret")) { outcome in
@@ -106,8 +98,8 @@ import RivuletApp
             let stored = try #require(outcome.settings)
             #expect(stored.webhookSecret == "kept-secret",
                 "the rule generates only when nothing is stored: \(stored)")
-            #expect(outcome.output.contains("Webhook secret: kept-secret"),
-                "the run prints what it stored: \(outcome.output)")
+            #expect(!outcome.output.contains("Webhook secret:"))
+            #expect(!outcome.output.contains("kept-secret"))
         }
     }
 
@@ -165,9 +157,7 @@ import RivuletApp
             #expect(stored.ntfyIconURL == "https://icon.example", "the icon url as read: \(stored)")
             #expect(stored.ntfyInternalLinks == false, "the flag as read: \(stored)")
 
-            // The two secure reads are the api token and the password, at the positions the column
-            // order puts them: a patch that read the topic as secure input fails on the pattern.
-            #expect(outcome.secureReads == [false, false, false, false, true, false, true, false, false],
+            #expect(outcome.secureReads == [false, false, true, true, true, false, true, true, false],
                 "the flag of each read, in the order the command made them: \(outcome.secureReads)")
             #expect(outcome.output.contains("Saved ntfy settings for bob."),
                 "the run names what it saved: \(outcome.output)")
@@ -182,8 +172,8 @@ import RivuletApp
             #expect(stored.appriseEnabled == true, "the flag as read: \(stored)")
             #expect(stored.appriseURL == "https://api.example", "the url as read: \(stored)")
             #expect(stored.appriseServicesURL == "telpush://user:token@host", "the services as read: \(stored)")
-            #expect(outcome.secureReads == [false, false, false, false],
-                "no apprise field is read as secure input: \(outcome.secureReads)")
+            #expect(outcome.secureReads == [false, false, true, true],
+                "both URL fields are hidden: \(outcome.secureReads)")
             #expect(outcome.output.contains("Saved apprise settings for bob."),
                 "the run names what it saved: \(outcome.output)")
         }
@@ -199,8 +189,8 @@ import RivuletApp
             #expect(stored.pushoverToken == "tokenvalue", "the token as read: \(stored)")
             #expect(stored.pushoverDevice == "all", "the device as read: \(stored)")
             #expect(stored.pushoverPrefix == "true", "the prefix is a text field, not a flag: \(stored)")
-            #expect(outcome.secureReads == [false, false, false, true, false, false],
-                "the token is the only secure read: \(outcome.secureReads)")
+            #expect(outcome.secureReads == [false, false, true, true, false, true],
+                "the user key, token and URL prefix are hidden: \(outcome.secureReads)")
             #expect(outcome.output.contains("Saved pushover settings for bob."),
                 "the run names what it saved: \(outcome.output)")
         }

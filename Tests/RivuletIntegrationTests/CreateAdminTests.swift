@@ -32,12 +32,8 @@ import RivuletApp
 /// database, and which rule a failing input fails on is pinned by `UserValidationTests`; which of
 /// the two reports the command writes (the skip line or the created line), since both pins read the
 /// outcome and the name carried on the line rather than the sentence; the prompts themselves; the
-/// interactive-terminal check the reference makes before reading (`term.IsTerminal`), which this
-/// port does not have because it reads through the console seam and a captured console has no
-/// terminal to test; the environment path the reference's `create-admin` also has
-/// (`ADMIN_USERNAME`, `ADMIN_PASSWORD` with `CREATE_ADMIN`), which belongs to the daemon branch and
-/// arrives with `serve`; and the bcrypt cost, which `BcryptHasherTests` pins. Nothing here sleeps
-/// or polls.
+/// terminal check, covered by CommandLineTests, and the bcrypt cost, covered by BcryptHasherTests.
+/// The environment-based account creation path in Miniflux is not available here.
 @Suite struct CreateAdminTests {
     init() {
         TestLogging.bootstrapOnce()
