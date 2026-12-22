@@ -63,11 +63,17 @@ public actor Fetcher {
     /// without redirects is answered by the first response it got — the address check, the deadline
     /// and the body cap are the same for it, because it goes through the same `send`.
     public func fetch(_ request: FetchRequest) async throws -> FetchResponse {
+        try await fetch(request, sameOriginRedirectsOnly: false)
+    }
+
+    func fetch(_ request: FetchRequest, sameOriginRedirectsOnly: Bool) async throws -> FetchResponse {
         try checkRunning()
         let deadline = NIODeadline.now() + Self.amount(for: options.timeout)
         let id = nextRequestID
         nextRequestID += 1
-        let requestTask = Task { try await followRedirects(request, deadline: deadline) }
+        let requestTask = Task {
+            try await followRedirects(request, deadline: deadline, sameOriginRedirectsOnly: sameOriginRedirectsOnly)
+        }
         requests[id] = requestTask
         defer { requests.removeValue(forKey: id) }
         return try await withTaskCancellationHandler {
@@ -83,7 +89,8 @@ public actor Fetcher {
         }
     }
 
-    private func followRedirects(_ request: FetchRequest, deadline: NIODeadline) async throws -> FetchResponse {
+    private func followRedirects(_ request: FetchRequest, deadline: NIODeadline,
+        sameOriginRedirectsOnly: Bool) async throws -> FetchResponse {
         var hop = request
         var followed = 0
         // Go's headers copier reads the initial request's headers on every hop and makes the strip
@@ -113,6 +120,9 @@ public actor Fetcher {
                 throw FetchError.redirectTargetUnparseable(location)
             }
 
+            if sameOriginRedirectsOnly && !Self.sameOrigin(request.url, target.absoluteURL) {
+                throw FetchError.network("notification redirect changed origin")
+            }
             followed += 1
 
             // The next hop is built as Go's `Client.do` builds it: `redirectBehavior` decides the
@@ -151,9 +161,15 @@ public actor Fetcher {
     private func send(_ request: FetchRequest, deadline: NIODeadline) async throws -> FetchResponse {
         try checkRunning()
         guard NIODeadline.now() < deadline else { throw FetchError.timeout }
-        guard let host = request.url.host else {
+        guard let scheme = request.url.scheme, let host = request.url.host, !host.isEmpty,
+            (1...65535).contains(request.url.port ?? 80) else {
             throw FetchError.invalidURL(request.url.absoluteString)
         }
+
+        guard ["http", "https"].contains(scheme.lowercased()) else {
+            throw mapError(HTTPClientError.unsupportedScheme(scheme))
+        }
+        let proxy = try request.proxyURL.map(Self.proxyTarget)
 
         // A proxied hop is answered by the proxy, which resolves the target itself, so there is
         // nothing to pin: upstream treats an explicitly configured proxy as a trusted hop and keeps
@@ -168,7 +184,7 @@ public actor Fetcher {
         guard NIODeadline.now() < deadline else { throw FetchError.timeout }
         let key = Self.cacheKey(host: host, proxyURL: request.proxyURL)
         let entry = cache.checkout(key: key, now: cacheTime()) {
-            makeClient(host: host, pinned: pinned, proxyURL: request.proxyURL)
+            makeClient(host: host, pinned: pinned, proxy: proxy)
         }
         let response: FetchResponse
         do {
@@ -310,7 +326,8 @@ public actor Fetcher {
 
     // MARK: - Client
 
-    private func makeClient(host: String, pinned: NetworkAddress?, proxyURL: URL?) -> HTTPClient {
+    private func makeClient(host: String, pinned: NetworkAddress?,
+        proxy: HTTPClient.Configuration.Proxy?) -> HTTPClient {
         var configuration = HTTPClient.Configuration()
         if let pinned {
             configuration.dnsOverride = [host: pinned.text]
@@ -328,9 +345,7 @@ public actor Fetcher {
         // fetch shares, passed to `execute` per hop, the way the reference's client timeout covers
         // the whole call including redirects.
         configuration.timeout = .init(connect: Self.amount(for: FetcherOptions.defaultConnectTimeout))
-        if let proxyURL {
-            configuration.proxy = Self.proxyTarget(from: proxyURL)
-        }
+        configuration.proxy = proxy
 
         // AsyncHTTPClient 1.37.1 can release a reused HTTP/1 connection after shutdown
         // if the upload delegate runs on another loop (#173). Give each pool one shared
@@ -351,23 +366,20 @@ public actor Fetcher {
     var cachedKeys: [String] { cache.keys }
     var cachedClientLoopCounts: [Int] { cache.loopCounts }
 
-    /// The proxy target, with the ports upstream assumes when the URL gives none.
-    ///
-    /// Deviation: AsyncHTTPClient connects to the proxy in plain HTTP, so an `https` proxy URL does
-    /// not reach the proxy over TLS the way the reference does.
-    ///
-    /// Internal rather than private so the port defaults can be tested: a stub proxy on port 0
-    /// cannot show them, because the proxy URL would have to name a fixed port, which
-    /// `docs/testing.md` forbids.
-    static func proxyTarget(from url: URL) -> HTTPClient.Configuration.Proxy {
-        let host = url.host ?? ""
+    /// AsyncHTTPClient negotiates TLS with the destination after CONNECT. It cannot
+    /// negotiate TLS with the proxy itself, so never downgrade an HTTPS proxy to HTTP.
+    static func proxyTarget(from url: URL) throws -> HTTPClient.Configuration.Proxy {
+        guard let host = url.host, !host.isEmpty, url.user == nil, url.password == nil,
+            (1...65535).contains(url.port ?? 80) else {
+            throw FetchError.invalidProxyURL(url.absoluteString)
+        }
         switch url.scheme?.lowercased() {
         case "socks5", "socks5h":
             return .socksServer(host: host, port: url.port ?? 1080)
-        case "https":
-            return .server(host: host, port: url.port ?? 443)
-        default:
+        case "http", nil:
             return .server(host: host, port: url.port ?? 80)
+        default:
+            throw FetchError.invalidProxyURL(url.absoluteString)
         }
     }
 

@@ -140,12 +140,10 @@ the targets it was asked to connect to.
 cares about named at the call site, a server, proxy or fetcher started for one test and closed on
 both the success and the failure path, and the two resolvers a fetch test injects (one seeded from a
 table, one counting the lookups).
-- `GzipStream.swift` — writes a gzip stream with stored DEFLATE blocks so the stub server can serve
-a compressed body without a compression dependency. The fetch test uses this same encoder, so it
-shows that the client decompresses the fixture; the encoder itself is checked against `gunzip` by
-hand when it changes, which is why no test can prove it. Stored blocks cannot reach a compression
-ratio above 1, so the decompression guard `docs/reference-notes.md` records is not exercised by any
-test either.
+- `GzipStream.swift` writes stored DEFLATE blocks for ordinary stub responses and fixed
+  Huffman blocks for the small, highly compressible fixture in `FetcherHostileInputTests`.
+  `RefreshPipelineTests` also serves a compact gzip RSS document that fits on the wire
+  but exceeds the decoded limit. It checks the failure through SQLite.
 - `TestConsole.swift` — in-process console that captures output and replays input; CLI smoke tests
 run commands against a temp database through it. It records the `isSecure` flag of every read, in
 the order the reads happened, so a pin can name which path a read took rather than only the value

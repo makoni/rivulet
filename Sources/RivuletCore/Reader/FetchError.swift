@@ -85,8 +85,8 @@ extension FetchError: CustomStringConvertible {
             return "fetcher: unable to resolve request hostname \(host)"
         case .redirectTargetUnparseable(let location):
             return "fetcher: failed to parse Location header \"\(location)\""
-        case .invalidProxyURL(let value):
-            return "fetcher: invalid feed proxy URL \"\(value)\""
+        case .invalidProxyURL:
+            return "fetcher: invalid feed proxy URL (expected HTTP or SOCKS5 without credentials)"
         case .bodyTooLarge(let limit):
             return "fetcher: response body too large: \(limit) bytes"
         case .emptyBody:

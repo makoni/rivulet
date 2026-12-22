@@ -1108,7 +1108,8 @@ builds — `parsing_error_count DESC, title` — and the category title through 
     hop drops the body. Go also sets `Referer` on a hop and compares IDN hosts in punycode form; Rivulet
     does neither. Rivulet's feed request builder sets none of those names (the reference's sets
     `Authorization` for feed credentials, which are not ported), so this matters only for the
-    integration client's requests.
+    integration client's requests. Rivulet also confines provider redirects to the original
+    origin, as described in [parity](parity.md#integration-http-client-stage-9).
   - A response name that appears twice is read as its first value: `textproto.ReadMIMEHeader`
     appends the values in the order they arrive, and `Header.Get` answers the first of that list, so
     the first `Location` is the hop `Client.Get` follows. The key is the canonical spelling
@@ -1163,9 +1164,12 @@ builds — `parsing_error_count DESC, title` — and the category title through 
     also proxies from the environment (`ProxyFromEnvironment`), and proxy URLs may carry
     credentials; both are deferred. A per-feed proxy URL is not stored yet, so only the application
     proxy can apply.
-  - AsyncHTTPClient tunnels through a proxy with `CONNECT` even for plain `http` targets, and
-    reaches an `https` proxy in plain HTTP, so a proxied target is resolved by the proxy and cannot
-    be pinned — the policy is skipped for that hop, as it is upstream.
+  - Rivulet permits only HTTP and HTTPS targets on every hop, before resolution. An explicit
+    proxy resolves the target, so the direct address policy cannot check the result. HTTP
+    proxies use CONNECT even for plain HTTP targets. SOCKS5 and SOCKS5h are also supported.
+    Unlike Go, AsyncHTTPClient does not negotiate TLS to the proxy. Rivulet rejects HTTPS
+    proxy URLs and proxy credentials before sending a request. A proxy URL without a scheme
+    but with an authority (`//host:port`) selects HTTP.
 - Relevant packages: `internal/reader/fetcher` (request building, response handling),
   `internal/urllib` (IP helpers) — not `internal/http`, which is the integrations/REST client.
 

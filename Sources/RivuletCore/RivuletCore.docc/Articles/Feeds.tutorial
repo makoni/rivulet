@@ -64,6 +64,7 @@
     `rivulet feed-notifications <url> --ntfy on` or `--pushover on` has turned that flag on. The settings
     come from `rivulet integration-credentials --provider`, and a feed can carry its own notification
     values through `rivulet feed-notifications`. A provider reaches a private or loopback address only
-    with `INTEGRATION_ALLOW_PRIVATE_NETWORKS`.
+    with `INTEGRATION_ALLOW_PRIVATE_NETWORKS`. Configure the final provider URL directly.
+    A redirect that changes the scheme, host or effective port stops delivery to that provider.
   }
 }

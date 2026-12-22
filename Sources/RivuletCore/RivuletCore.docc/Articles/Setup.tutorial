@@ -29,6 +29,11 @@
     `HTTP_CLIENT_PROXY`, `FETCHER_IGNORE_HTTP_CACHE`) and the scheduler settings (`BATCH_SIZE`,
     `WORKER_POOL_SIZE`, `POLLING_LIMIT_PER_HOST`).
 
+    Only feeds configured to use a proxy send requests through `HTTP_CLIENT_PROXY`.
+    Choose a trusted HTTP or SOCKS5 proxy without credentials. It must enforce its own
+    network restrictions because it resolves destinations. HTTPS feed URLs can use an
+    HTTP tunnel. TLS to the proxy itself is unsupported.
+
     The media proxy rewrites the media links of the entries the client APIs serve so they point at
     `BASE_URL/proxy/…`, and that route fetches the media for the client. By default
     (`MEDIA_PROXY_MODE=http-only`) only `http` images are rewritten, so a client on an https page

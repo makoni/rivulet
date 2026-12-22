@@ -2,9 +2,21 @@
 // sensitive headers of the copier), which the reference's clients follow (BSD-3-Clause); adapted for
 // Swift.
 
+import Foundation
 import NIOHTTP1
 
 extension Fetcher {
+    /// A notification may contain credentials in the body or provider-specific headers.
+    /// Keep it on the configured origin, including across redirects that change the method.
+    static func sameOrigin(_ original: URL, _ target: URL) -> Bool {
+        guard let scheme = original.scheme?.lowercased(), scheme == target.scheme?.lowercased(),
+            let host = original.host?.lowercased(), host == target.host?.lowercased() else {
+            return false
+        }
+        let defaultPort = scheme == "https" ? 443 : 80
+        return (original.port ?? defaultPort) == (target.port ?? defaultPort)
+    }
+
     /// Go's `redirectBehavior` (`net/http/client.go`): for 301, 302 and 303 the body is dropped and
     /// every method other than GET and HEAD becomes GET, while 307 and 308 keep the method and the
     /// body. These are the only statuses `fetch` follows. Internal so the rule can be pinned.
