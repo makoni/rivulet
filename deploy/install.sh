@@ -21,7 +21,10 @@ fi
 
 asset=rivulet-linux-x86_64-musl
 dir=$(cd -- "$(dirname -- "$0")" && pwd)
-for file in "$asset" "$asset.sha256" "$dir/rivulet.service" "$dir/rivulet-ctl" "$dir/upgrade.sh"; do
+files=("$asset" "$asset.sha256" "$dir/rivulet.service" "$dir/rivulet-ctl" "$dir/upgrade.sh")
+snippet="$dir/nginx-rivulet.conf"
+if [[ -e $snippet || -L $snippet ]]; then files+=("$snippet"); fi
+for file in "${files[@]}"; do
     [[ -f $file && -r $file && ! -L $file ]] || fail "missing or unreadable file: $file"
 done
 # Compare the one expected record. A checksum file naming a different file cannot pass.
@@ -91,8 +94,8 @@ install -d -m 0750 -o root -g rivulet /etc/rivulet
 install -m 0640 -o root -g rivulet "$work/rivulet.env" /etc/rivulet/rivulet.env
 install -Dm 0755 "$work/$asset" /usr/local/bin/rivulet
 install -Dm 0755 "$dir/rivulet-ctl" /usr/local/sbin/rivulet-ctl
-if [[ -f $dir/nginx-rivulet.conf ]]; then
-    install -m 0644 "$dir/nginx-rivulet.conf" /etc/rivulet/nginx-rivulet.conf.example
+if [[ -f $snippet && ! -L $snippet && -r $snippet ]]; then
+    install -m 0644 "$snippet" /etc/rivulet/nginx-rivulet.conf.example
 fi
 install -m 0644 "$dir/rivulet.service" "$unit"
 systemctl daemon-reload

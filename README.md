@@ -27,7 +27,7 @@ On a fresh Debian or Ubuntu x86-64 server with systemd, install the latest publi
 from a terminal. This command becomes available with the first release.
 
 ```sh
-curl -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
 ```
 
 Enter your public HTTPS URL when prompted. The installer checks the binary before requesting

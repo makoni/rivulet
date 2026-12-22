@@ -3,7 +3,8 @@ import Testing
 
 /// Exercise the same offline checks a server operator can run without root or systemd.
 @Suite struct LinuxInstallerTests {
-    private func check(_ url: String, port: String = "18083", checksum: String? = nil) throws -> (Int32, String) {
+    private func check(_ url: String, port: String = "18083", checksum: String? = nil,
+        snippet: String = "regular") throws -> (Int32, String) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -15,9 +16,17 @@ import Testing
 
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
+        let deploy = directory.appendingPathComponent("deploy")
+        try FileManager.default.copyItem(at: root.appendingPathComponent("deploy"), to: deploy)
+        let config = deploy.appendingPathComponent("nginx-rivulet.conf")
+        if snippet != "regular" { try FileManager.default.removeItem(at: config) }
+        if snippet == "symlink" {
+            try FileManager.default.createSymbolicLink(at: config,
+                withDestinationURL: directory.appendingPathComponent(asset))
+        }
         let process = Process()
         process.currentDirectoryURL = directory
-        process.executableURL = root.appendingPathComponent("deploy/install.sh")
+        process.executableURL = deploy.appendingPathComponent("install.sh")
         process.arguments = ["--check", url, port]
         let output = Pipe()
         process.standardOutput = output
@@ -44,6 +53,11 @@ import Testing
         let record = other.replacingOccurrences(of: "other", with: "rivulet-linux-x86_64-musl")
         #expect(try check(url, checksum: record + "\n").0 != 0)
         #expect(try check(url, checksum: record + "\0").0 != 0)
+    }
+
+    @Test func optionalNginxExampleMayBeAbsentButCannotBeASymlink() throws {
+        #expect(try check("https://example.org", snippet: "absent").0 == 0)
+        #expect(try check("https://example.org", snippet: "symlink").0 != 0)
     }
 
     @Test func rejectsUnsafeOrUnusableSettings() throws {
