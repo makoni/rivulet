@@ -18,7 +18,12 @@ rivulet backup --verify "/var/backups/rivulet/snapshot-$(date +%F).db"
 rivulet backup --force --verify /var/backups/rivulet/latest.db
 ```
 
-Choose a local file in an existing, private directory. Relative paths start at the current
+Choose a local file in an existing, private directory (mode 0700). The executable uses
+a private file creation mask. It restricts an existing empty backup target to mode 0600
+before writing and refuses an empty target with multiple hard links. Check permissions
+on databases and snapshots created by older versions. Keep them readable only by their
+owner.
+Relative paths start at the current
 working directory. SQLite URIs and `:memory:` are unsupported. Keep the destination separate
 from the live database and its journal files, including links to them. Use a fresh name if
 the destination has a `-wal`, `-shm` or `-journal` file beside it. Never replace a database

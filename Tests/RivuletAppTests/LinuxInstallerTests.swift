@@ -41,6 +41,9 @@ import Testing
         #expect(try check(url, checksum: bad).0 != 0)
         let other = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  other\n"
         #expect(try check(url, checksum: other).0 != 0)
+        let record = other.replacingOccurrences(of: "other", with: "rivulet-linux-x86_64-musl")
+        #expect(try check(url, checksum: record + "\n").0 != 0)
+        #expect(try check(url, checksum: record + "\0").0 != 0)
     }
 
     @Test func rejectsUnsafeOrUnusableSettings() throws {

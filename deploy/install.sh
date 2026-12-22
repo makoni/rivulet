@@ -1,5 +1,6 @@
 #!/bin/bash
 # Run from the directory containing the static Linux asset and its checksum.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 set -euo pipefail
 export LC_ALL=C
 fail() { echo "install: $*" >&2; exit 1; }
@@ -19,13 +20,13 @@ fi
 asset=rivulet-linux-x86_64-musl
 dir=$(cd -- "$(dirname -- "$0")" && pwd)
 for file in "$asset" "$asset.sha256" "$dir/rivulet.service" "$dir/rivulet-ctl"; do
-    [[ -f $file && -r $file ]] || fail "missing or unreadable file: $file"
+    [[ -f $file && -r $file && ! -L $file ]] || fail "missing or unreadable file: $file"
 done
 # Compare the one expected record. A checksum file naming a different file cannot pass.
 verify() {
     local digest
     digest=$(sha256sum -- "$1")
-    [[ $(<"$asset.sha256") == "${digest%% *}  $asset" ]] || fail "checksum mismatch for $asset"
+    printf '%s  %s\n' "${digest%% *}" "$asset" | cmp -s - "$asset.sha256" || fail "checksum mismatch for $asset"
 }
 settings() {
     printf 'BASE_URL=%s\nLISTEN_ADDR=127.0.0.1:%s\n' "$url" "$port"
@@ -39,7 +40,7 @@ fi
 [[ $EUID == 0 ]] || fail 'run as root or use --check'
 [[ $(uname -sm) == 'Linux x86_64' && -d /run/systemd/system ]] ||
     fail 'requires x86-64 Linux running systemd'
-for tool in systemctl useradd getent ss curl od tr runuser; do
+for tool in systemctl useradd getent ss curl od tr runuser cmp; do
     command -v "$tool" >/dev/null || fail "missing command: $tool"
 done
 unit=/etc/systemd/system/rivulet.service
@@ -56,7 +57,7 @@ listeners=$(ss -H -ltn "sport = :$port")
 [[ -z $listeners ]] || fail "port $port is in use"
 
 umask 077
-work=$(mktemp -d)
+work=$(mktemp -d /tmp/rivulet-install.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 install -m 0755 "$asset" "$work/$asset"
 verify "$work/$asset"
@@ -82,7 +83,7 @@ systemctl daemon-reload
 /usr/local/sbin/rivulet-ctl migrate
 systemctl start rivulet.service
 for _ in {1..15}; do
-    if [[ $(curl --noproxy '*' -fs --max-time 15 "http://127.0.0.1:$port/readiness") == OK ]] &&
+    if [[ $(curl -q --noproxy '*' -fs --max-time 15 "http://127.0.0.1:$port/readiness") == OK ]] &&
         systemctl is-active --quiet rivulet.service; then
         systemctl enable rivulet.service
         echo 'Ready. Next run sudo /usr/local/sbin/rivulet-ctl create-admin'

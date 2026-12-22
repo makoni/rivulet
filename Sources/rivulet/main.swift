@@ -14,6 +14,8 @@ import Darwin
 // named once here instead of read from the module, which keeps the answer the same on all three.
 private let failureExitCode: Int32 = 1
 
+// Apply before SQLite or the worker threads can create databases and journals.
+umask(0o077)
 let console = Terminal()
 do {
     try await RivuletCLI.run(console: console)
