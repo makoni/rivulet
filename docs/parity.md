@@ -1720,15 +1720,12 @@ out of a lookup and dials that — the same difference the fetcher section recor
 - The user agent is `Rivulet/<version>`; the reference writes `Miniflux/<version>` on this path.
 - The body cap applies. The reference has none for this client, so a large answer from a
   notification endpoint is refused here where it is read there.
-- Redirects follow Go's method and body rule (`redirectBehavior`), its sensitive-header rule
-  (`shouldCopyHeaderOnRedirect` and `isDomainOrSubdomain`, the IPv6 guard included, with the strip
-  kept for the rest of the chain) and its body-header rule (`stripBodyHeaders`), with two
-  differences: `Referer` is not set on a hop, because the port adds no header of its own there; and
-  hosts are compared in the spelling Foundation's `URL.host` gives, which is the punycode form for a
-  non-ASCII host as Go's is, except that Go refuses to copy for a host it cannot convert.
-- A 307 or 308 sends the request body again to whatever host the `Location` names, as Go does: the
-  sensitive-header rule covers headers, not the body, so a provider's body can leave the original
-  host on such a hop. The address rule still applies to that hop.
+- Miniflux uses Go's redirect rules. Rivulet additionally restricts notification redirects
+  to the [origin](https://www.rfc-editor.org/rfc/rfc9110.html#section-4.3.1) of the configured
+  endpoint. A different scheme, host (including a subdomain) or effective port fails the
+  send. Provider payloads and custom headers can carry credentials. A same-origin 307 or
+  308 keeps the method and body. A 301, 302 or 303 drops the POST body and its body
+  headers. Rivulet does not add a `Referer` header on redirects.
 - A caller's `User-Agent` in any case is replaced by the client's, as Go canonicalizes the name
   before `Header.Set`.
 

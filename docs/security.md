@@ -1,110 +1,76 @@
 # Security checklist
 
-The security review of stage 7, rule by rule: what the rule is, where Rivulet enforces it, which
-test fails if it breaks, and what no test can show. Each rule was compared with Miniflux at
-`c4d54f87`, and each test was checked to fail on a patch that breaks its rule (see "Checking that a
-test can fail" in `docs/testing.md`).
+## Outbound requests
 
-## The finding this pass closed — a repeated response header name
+Every outbound HTTP request goes through `Fetcher`. The application has independent client
+pools for feeds, media and notifications. The CLI uses the feed fetcher for URL imports.
+No request relies on the HTTP library to follow redirects.
 
-Rule: when a response name appears twice, the value read is the first one. The reference keeps a
-list per name (`textproto.ReadMIMEHeader` appends in the order the values arrive) and `Header.Get`
-answers the first of that list, so the first `Location` is the hop the client follows. The key is
-the canonical spelling `CanonicalMIMEHeaderKey` builds, so `location` and `Location` are one name.
+| Source | Request path | Network policy |
+| --- | --- | --- |
+| Scheduled, manual and CLI refreshes | `RefreshPipeline` builds a request from the stored feed | Direct unless the feed opts into the configured proxy |
+| OPML URL import | The import command downloads the OPML document before parsing it | Direct. A local file has no network request or HTTP byte limit. Imported feed settings can enable the proxy on later refreshes. |
+| Subscription discovery | `SubscriptionFinder` reads the site and probes known feed paths | Direct. Probes stop at the first response, including a redirect. |
+| Article extraction and icons | `Scraper` fetches the article. `IconFinder` fetches pages and candidate icons. | Direct, even for a proxied feed |
+| Built-in media proxy | `MediaProxyRoutes` validates the link before fetching the origin | Direct with the media timeout. A custom media proxy receives requests from the client instead. |
+| Webhook, Telegram, ntfy, Apprise and Pushover | `IntegrationHTTPClient` sends the provider request | Direct with an independent private-network flag and same-origin redirects only |
 
-Where the port reads it: `Fetcher.send` builds the header map from what the client delivered,
-keeping the first value for a name compared without case. Before this pass it kept the last value,
-which is the divergence the pins close; the value is stored in the spelling the wire gave, which the
-reference would have canonicalized.
+### Addresses and redirects
 
-Which test can fail on it: `RepeatedResponseHeadersTests`: first-wins for a
-repeated name, one name written two ways is one entry, and the first `Location` is the hop taken.
-The stub server writes headers as ordered pairs for these (`Behavior.headerPairs`), because
-`Behavior.headers` is a dictionary and cannot hold two values for one name. Red before the fix: the
-repeated-name pin and the hop pin failed on the last-wins rule; the case pin as first written
-passed, for the reason its header names — a case-insensitive lookup answers one of the two entries,
-and dictionary order is not fixed — so it now reads the count first, and under the pre-fix rule,
-which is its probe, that count fails. The first probe is the pre-fix rule itself, so all three pins
-are red on the rule they name.
+Each hop must have an HTTP or HTTPS URL, a nonempty host and a port in 1–65535 if specified.
+The fetcher checks these before resolving a name or contacting a proxy. It uses the first
+`Location` header, compares header names case-insensitively, and follows at most ten redirects.
+A missing or empty location leaves the response unchanged.
 
-What this pass cannot pin: which spelling of the name the one entry holds; both values for one name,
-which the port does not model; the canonical spelling a key gets upstream; the case rules of the
-client's decoder, which decides the name before this code sees it; the header value of a hop that is
-not the last one, because `fetch` returns the last response, which is why the hop pin reads the path
-the stub was asked for; and a response whose two values are identical, which no wrong rule can be
-caught on.
+Direct requests check IP literals and every address returned by the resolver. One disallowed
+answer rejects the whole lookup. `NetworkAddressPolicy` rejects loopback, private, link-local,
+multicast, unspecified and shared IPv4 addresses (100.64.0.0/10). IPv4-mapped IPv6 addresses
+use the IPv4 rules. These checks follow Miniflux's address categories. They cannot determine
+which public addresses an operator routes to internal services.
 
-## SSRF
+A new client pins the first validated address with `dnsOverride`. The cache key includes the
+host and proxy. Even on reuse, the current answers must pass the policy. A cached connection
+may still use the earlier validated address. The client lifetime is 60 seconds.
 
-Rule: a direct hop may connect only to a public address. The set refused is the reference's:
-private, loopback, link-local, multicast, unspecified and the RFC 6598 shared address space; an
-answer that is not an address counts as non-public, like Go's `nil`. A 4-in-6 address is classified
-through its IPv4 form, as Go unmaps it. The escape hatch is the environment flag, off by default. A
-hop to a proxy is not checked, because the reference installs its dialer `Control` callback on the
-direct dialer only and the proxy resolves the target.
+`FETCHER_ALLOW_PRIVATE_NETWORKS` applies to feed, discovery, import, article, icon and media
+requests. `INTEGRATION_ALLOW_PRIVATE_NETWORKS` applies to notifications. Both default to off.
+Neither flag relaxes the HTTP scheme or notification redirect rules. Notification endpoints
+must keep the same scheme, host and effective port across every redirect. Configure the
+final endpoint directly if a service redirects to another origin.
 
-Where the port reads it: `NetworkAddressPolicy.allows`, called by `Fetcher.resolveAndPin` for every
-direct hop — the seam's answers for a name, or the URL's own address when it already carries one.
-The client is then pinned with `dnsOverride` to an address validated when it was built, so a later
-lookup cannot steer the connection; that is the guarantee the reference's callback gives by another
-mechanism, and it is the reason the check is not a lookup at dial time here. A scheme the client
-will not serve is refused before a connection, which is the same guard the reference has for a
-redirect to a scheme its transport cannot dial.
+### Proxy trust
 
-Which tests can fail on it: `NetworkAddressPolicyTests` — the classes, the nil case and the unmap,
-the ported `TestIsNonPublicIP`; `AddressResolutionTests` — one lookup per hop, every answer
-validated before connecting, the pin equal to the answer; `FetcherSecurityTests` — the refusal with
-the hatch off and the same target admitted with it on, the seam consulted for each hop, the policy
-running on the hop that took its client from the cache, the proxy hop skipped, and the ports the
-reference assumes for a proxy URL that names none.
+Only feeds marked `fetchViaProxy` use `HTTP_CLIENT_PROXY`. Use a trusted HTTP or SOCKS5
+proxy that enforces its own destination restrictions. The proxy resolves the target and
+Rivulet cannot check or pin its answers. Redirects keep the same proxy. An HTTPS destination
+can use an HTTP CONNECT tunnel. TLS to the proxy itself and proxy credentials are unsupported.
 
-What this pass cannot pin: a refusal on a cached hop, because the only address the stub can be
-reached through is loopback, which a denying policy refuses on the first hop too — so the cached-hop
-pin reads the seam's call count instead of an answer; that the connection used the pinned address
-rather than re-resolving, which is read through the names the seam was asked for, not through the
-socket; the reference's reading of the environment proxy, which this port does not read at all, so
-there is no counterpart to pin; and the order between the policy and the client cache, which no
-patch can show because the cached client keeps the address it was built with.
+`NetworkAddressPolicyTests`, `AddressResolutionTests`, `FetcherSecurityTests`,
+`OutboundPolicyTests`, `RepeatedResponseHeadersTests`, `FetcherMethodTests` and
+`IntegrationHTTPClientTests` cover address selection, client reuse, proxy routing and redirects.
 
-## Size and time caps
+## Size, time and parsing limits
 
-Rule: the response body is capped at `HTTP_CLIENT_MAX_BODY_SIZE` (15 MiB default), counted on the
-bytes the decoder produces, because the reference's `MaxBytesReader` wraps the decompression reader.
-There is no limit on how far a stream may expand upstream, and the port's own ratio guard was
-removed for the same reason: it refused a body the reference would have read. The time rule is one
-deadline shared by all hops (`HTTP_CLIENT_TIMEOUT`, 20 seconds default), covering connection,
-redirects and body reading together; the connect timeout is 10 seconds, the reference's dialer
-value. The redirect cap is 10, with the boundary divergence recorded in `docs/reference-notes.md`.
-The numeric options are validated as at least 1, and an absurd duration is clamped rather than
-trapping. In the parsing path, the open-element stack limit of 512 and the `TruncateHTML` limit
-counted per code point are the caps the sanitizer reads.
+- The feed defaults are 20 seconds (`HTTP_CLIENT_TIMEOUT`) and 15 MiB per response
+  (`HTTP_CLIENT_MAX_BODY_SIZE`). A single deadline covers DNS, connection, redirects and
+  body reads. The connect timeout is ten seconds. The deadline does not cover subsequent
+  parsing or storage. A cancelled lookup can finish on the resolver thread after its result
+  has been discarded.
+- The response accumulator counts decoded bytes for feeds and notifications. There is no
+  expansion-ratio limit. The cap bounds the accepted body, not total process memory.
+  Notifications have a ten-second deadline and a fixed 15 MiB cap. The built-in media
+  proxy uses `MEDIA_PROXY_HTTP_CLIENT_TIMEOUT` and the configured byte limit on the
+  encoded representation because it passes the body through without decompression.
+- XML feed and OPML trees allow 128 open elements including the root. JSON trees allow
+  128 open arrays and objects combined. The standalone JSON scanner has a separate
+  10,000-container limit. Feed refresh records a fetch or parse failure without storing
+  new entries or replacing existing validators.
+- The article scraper limits nesting before extraction and checks the resulting tree.
+  When extraction fails, the refresh uses the feed content. Both sources pass through
+  the sanitizer before storage. The scraper and sanitizer each enforce a 512-element limit.
 
-Where the port reads them: `FetcherOptions` for the values, `ResponseAccumulator` for the body cap,
-one `NIODeadline` for the deadline, the redirect loop in `Fetcher.send`, `Fetcher.amount(for:)` for
-the clamp, and the sanitizer's depth limit and text limit.
-
-Which tests can fail on them: `FetcherHostileInputTests`, which covers the removal of the ratio
-guard; `FetcherTests` — the cap at a configured size, the deadline covering
-the body after the head, the deadline not restarting per hop, the redirect loop capped, a redirect
-status with an empty `Location` returned as the response, and a scheme the client refuses;
-`FetcherOptionsTests` — the defaults, the ≥1 validators, the accepted boolean words;
-`FetcherTimingTests` — the clamp at both ends; `SanitizerHostileCorpusTests` — the two cases
-mirroring `TestDeeplyNestedpage`, where the reference's own parse recovers the limit as an error, so
-a chain one past it answers with nothing; `TruncateHTMLTests` — the limit counted per code point,
-not per Swift grapheme.
-
-What this pass cannot pin: the connect timeout as a limit of its own, because a pin would need a
-client-creation seam or a listener that never accepts, and the plan has neither — the value is
-stated in the code comment; the response header-block size, because this port reads no limit of its
-own: Go's `DefaultMaxHeaderBytes` is a server-side limit, so what this port has is the dependency's
-cap, and a pin here could only read the dependency's number, not a rule the port has; what the
-accumulator is given, since no patch can change what the pipeline hands it, so the cap rule is read
-through the guard being absent; the fixture encoder, checked against `gunzip` by hand; memory, which
-no pin reads, so the budget is a documented number; the numbers of another machine, which the timed
-pin reads as a bound; and which entry the client cache's trim closes is not observable through a
-fetch — that pin reads the cache through an internal accessor, together with the limit of eight idle
-clients after a burst (`FetcherClientCacheTests`, `FetcherLifetimeTests`). The order of eviction
-for clients expiring at the same instant is unspecified.
+`FetcherTests`, `FetcherHostileInputTests`, `FetcherTimingTests`, `MediaProxyRouteTests`,
+`RefreshPipelineTests` and `RefreshScraperTests` cover the limits and downstream behavior.
 
 ## Auth behavior
 
@@ -150,32 +116,25 @@ model, because the reference's `IsAdminUser` check gates its API user endpoints 
 such endpoint yet — the admin flag is read by `create-admin` and by `list`, and nothing treats it as
 a gate, so there is nothing to pin.
 
-## Sanitizer bypass surface
+## Sanitized content
 
-Rule: the tag allowlist and the per-tag attribute lists, the three mandatory attributes, the scheme
-allowlist, the tracking-parameter removal, the data URL and in-document anchor kept as read, the
-one-pixel, script and hidden elements skipped with their content, and the depth limit. The value the
-scheme check reads is the value the tokenizer unescaped, so membership in the entity table is part
-of the rule before the scheme is read — `http&colon;example.org` is checked as `http:example.org`,
-and a case pinned for it writes the link with the decoded address. `isPositiveInteger` is
-`strconv.Atoi`, which reads a leading `+` as part of the number, so `width="+10"` is kept. Both
-expected values are the reference's own output, produced by running it at `c4d54f87` on Go 1.26.0
-through the method `docs/testing.md` records; the port matches them today, so both are red only
-under their probes.
+The HTML tokenizer decodes entities before the sanitizer checks attributes. Only allowed
+tags and per-tag attributes are emitted. Missing mandatory attributes can remove the
+element. The sanitizer drops scripts, hidden content and tracking pixels. A fragment over
+the nesting limit produces an empty string.
 
-Which tests can fail on them: `SanitizerHostileCorpusTests` — 146 inputs, each with the reference's
-output and the rule it pins, 145 from stage 3 and the entity-table case this pass added, which fails
-if `colon;` is removed from `HTMLEntityTable.swift`; `SanitizerTests` — the sign as
-`Atoi` reads it; `SanitizerTableModeTests` — the two insertion-mode rules;
-`HTMLTokenizerTests` — the NUL removal and the entity decoding at the token layer;
-`URISchemeAllowlistTests` — the allowlist and the case-insensitive comparison.
+External resource URLs are resolved against the entry or article base, then checked
+against the URI scheme allowlist. Image data URLs and in-page anchors have separate rules.
+The sanitizer checks every image candidate in `srcset` and restricts iframe domains.
+A URI allowed in rendered HTML does not automatically qualify as a server request.
+API media rewriting operates on the stored HTML and the built-in media route applies
+the network policy again when the client requests a signed link.
 
-What this pass cannot pin: content inside `math` or `svg`, which the reference writes through the
-foreign-content rules this port does not have; the entity table as a whole, because a name the port
-resolves to the same value by another route is pinned by no case; a NUL in the tokenizer text, which
-is read through the tokenizer itself rather than through the sanitizer output; the fuzz target
-`FuzzSanitizer`, whose expectation needs a fuzz harness Swift Testing has neither; and the values
-the reference answers from `config.Opts`, which the corpus pins only through the option defaults.
+The 146-case `SanitizerHostileCorpusTests` fixture and the sanitizer, tokenizer and
+URL suites exercise the reference behavior. `MediaProxyRewriteTests` and
+`MediaProxyReadTests` check rewriting and the three client APIs. See
+[parity](parity.md#html-sanitizer-stage-3) for parser differences, including foreign
+content, and [testing](testing.md) for fixture provenance.
 
 ## Dependency audit
 
@@ -197,7 +156,7 @@ with matching advisories and uses the highest first-patched version across all r
 | vapor | 4.122.4 | 7 | 4.90.0 |
 
 Two of them touch the rules this document names. The unbounded HTTP/1 header block
-(GHSA-rj37-6j9x-74q6, CVE-2026-28980, high) is the size rule named as unpinnable above: this port
+(GHSA-rj37-6j9x-74q6, CVE-2026-28980, high) is a dependency-level rule. This port
 reads no header-block limit of its own, so what it has is the cap the dependency added at 2.100.0,
 which the pin is above — a pin here could only read the dependency's number, not a rule the port
 has. The decompressor ratio limit bypass through an inflated `Content-Length` (GHSA-6ph5-fww6-vfwv,

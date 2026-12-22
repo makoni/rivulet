@@ -125,7 +125,7 @@ Configuration is read from environment variables. Only `DATABASE_URL` is require
 | `HTTP_CLIENT_TIMEOUT` | `20` | Fetch timeout, in seconds |
 | `HTTP_CLIENT_MAX_BODY_SIZE` | `15` | Largest feed body, in MiB |
 | `HTTP_CLIENT_USER_AGENT` | Rivulet's own | User-Agent sent with fetches |
-| `HTTP_CLIENT_PROXY` | — | Proxy URL for fetches |
+| `HTTP_CLIENT_PROXY` | — | Trusted HTTP or SOCKS5 proxy without credentials for opted-in feeds. [Network policy](docs/security.md#proxy-trust) |
 | `FETCHER_IGNORE_HTTP_CACHE` | `false` | Ignore ETag / Last-Modified for every feed |
 | `FETCHER_ALLOW_PRIVATE_NETWORKS` | `false` | Allow fetching from private and loopback addresses |
 | `INTEGRATION_ALLOW_PRIVATE_NETWORKS` | `false` | Lets the notification integrations reach private and loopback addresses |

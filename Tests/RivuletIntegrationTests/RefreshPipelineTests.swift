@@ -4,33 +4,8 @@ import SQLKit
 import Testing
 @testable import RivuletCore
 
-/// The refresh pipeline for one feed: the seam where the fetcher, the parser, the sanitizer and the
-/// storage layer meet — the caller `docs/plan/stage-2-fetching.md` left open for the fetch result
-/// and the error state.  Every expected value is the reference's behavior, read from
-/// `internal/reader/handler/handler.go` (`RefreshFeed`), `internal/model/feed.go` (`CheckedNow`,
-/// `ScheduleNextCheck`), `internal/reader/processor/processor.go` and
-/// `internal/reader/urlcleaner/urlcleaner.go` at commit `c4d54f87`, not this implementation's, so a
-/// failure here is a difference in the port and `docs/parity.md` is the only way a difference can
-/// stay. The clock is injected, so every stamp a pin reads is the injected instant, which the
-/// process clock could not produce.  What these tests can fail on, checked by patching each rule
-/// and reverting: the entry processing order, the sanitizer base, the tracking-parameter rule and
-/// the hash taken before the cleaner runs, the validator storage on each of the three paths, the
-/// error counter on both sides, the conditional-hit rule, the schedule computed before the answer
-/// is read, the delay that wins over the interval, the source of the interval, the force-refresh
-/// rule, the entry-update branch, the stored feed URL in the outbound rule, the user scope, the
-/// date fallback, the stored site URL, and that the failure record is committed rather than
-/// rolled back with the entry batch.  What they cannot
-/// fail on: the wording of a recorded message, because Rivulet has no locale keys, so a pin
-/// compares the error case and the counter, not the text; the single write transaction itself,
-/// because nothing here can make one statement inside it fail while the others succeed; the
-/// entry-frequency scheduler, which this suite runs with the round-robin policy and which
-/// `EntryFrequencyPipelineTests` pins on its own; the crawler flag and the scraper, which
-/// `RefreshScraperTests` pins, and `ignore_entry_updates`, which the schema does not have; the user
-/// rules the reference applies in its processor — filters and rewrite — which the plan puts in later
-/// stages; the
-/// duplicate check and the reading time, which land with those stages; the icon rules, which this
-/// suite does not read at all and which `IconCheckerTests` and `RefreshIconTests` pin; and nothing
-/// here sleeps or polls.
+/// Exercises the fetcher, parser, sanitizer and SQLite writes with a fixed clock.
+/// Each refresh owns its transaction, including recording errors on rejected responses.
 @Suite struct RefreshPipelineTests {
     /// The instant every stamp is read from, so a pin can tell the injected clock from the process
     /// one.
@@ -157,6 +132,30 @@ import Testing
             let stored = try #require(await storedFeed(storage, feedID: feedID))
             #expect(stored.title == "")
             #expect(stored.siteURL == server.url("/feed").absoluteString)
+        }
+    }
+
+    @Test func rejectedDocumentsKeepEntriesAndValidatorsUnchanged() async throws {
+        // gzip of <rss><channel><item><title>, 1,024 As and the closing tags.
+        let body = try #require(Data(base64Encoded:
+            "H4sIAAAAAAAC/7MpKi62s0nOSMzLS82xs8ksSc21synJLMlJtXMcBaNgFIxYYKMPKQds9CGlgj68lNAHFRoABTbzVjoEAAA="))
+        let deep = "<rss><channel>" + String(repeating: "<x>", count: 127)
+            + String(repeating: "</x>", count: 127) + "</channel></rss>"
+        let compressed = StubFeedServer.Behavior(
+            headers: ["Content-Encoding": "gzip", "ETag": "rejected"], body: body)
+        try await withCase(behaviors: ["/feed": compressed]) { server, storage, userID, feedID, pipeline in
+            try await storeValidators(storage, feedID: feedID, etag: "original", lastModified: "")
+            await #expect(throws: FetchError.bodyTooLarge(1024)) {
+                try await pipeline.refresh(userID: userID, feedID: feedID)
+            }
+            server.setBehavior("/feed", answer(deep))
+            await #expect(throws: XMLError.maxDepthExceeded) {
+                try await pipeline.refresh(userID: userID, feedID: feedID)
+            }
+            let feed = try #require(await storedFeed(storage, feedID: feedID))
+            #expect(feed.etag == "original")
+            #expect(feed.parsingErrorCount == 2)
+            #expect(try await entryCount(storage, feedID: feedID) == 0)
         }
     }
 

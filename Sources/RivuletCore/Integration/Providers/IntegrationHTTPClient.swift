@@ -95,7 +95,7 @@ public actor IntegrationHTTPClient {
     /// Ported from Miniflux `internal/http/client/client.go` (`Do`, Apache-2.0); adapted for
     /// Swift/SQLite. The URL is checked before anything is sent, the way `http.NewRequest` answers an
     /// endpoint it cannot read, and `User-Agent` is set last so it wins over a header the caller
-    /// gave, as `req.Header.Set` does.
+    /// gave, as `req.Header.Set` does. Redirects must stay on the configured origin.
     ///
     /// - Throws: ``FetchError/invalidURL(_:)`` for an endpoint that cannot be read, the fetcher's
     ///   ``FetchError/privateNetworkHost(_:)`` when the target is private and the flag is off, and the
@@ -117,7 +117,7 @@ public actor IntegrationHTTPClient {
             headers: headers,
             method: request.method,
             body: request.body
-        ))
+        ), sameOriginRedirectsOnly: true)
     }
 
     /// Cancels pending sends and closes the cached HTTP clients. Later sends may start again.
