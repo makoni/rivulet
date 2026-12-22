@@ -42,9 +42,9 @@ extension RivuletCLI {
 
             let rivulet = try await ApplicationFactory.makePrepared(config: config)
 
-            let snapshot: StatusSnapshot
+            let stored: StatusSnapshot
             do {
-                snapshot = try await rivulet.storage.withConnection { connection in
+                stored = try await rivulet.storage.withConnection { connection in
                     try await FeedRepository(connection).statusSnapshot(
                         now: SystemClock().now(), options: config.scheduler)
                 }
@@ -53,6 +53,7 @@ extension RivuletCLI {
                 throw error
             }
 
+            let snapshot = StatusSnapshot(feeds: stored.feeds.map(diagnosticRow), totals: stored.totals)
             if signature.json {
                 let encoded = try JSONEncoder().encode(snapshot)
                 context.console.print(String(decoding: encoded, as: UTF8.self))
@@ -65,6 +66,15 @@ extension RivuletCLI {
 
         /// The console form: one line per row with the values, then the counts. The words are the
         /// port's own, so the tests read the values on the line rather than the wording.
+        private func diagnosticRow(_ feed: StatusSnapshot.Feed) -> StatusSnapshot.Feed {
+            // The initial title may be the feed URL. Fetch errors can also quote a URL.
+            func text(_ value: String) -> String { value.contains("://") ? "[redacted]" : value }
+            return .init(id: feed.id, userID: feed.userID, title: text(feed.title),
+                url: diagnosticOrigin(feed.url), siteURL: diagnosticOrigin(feed.siteURL),
+                enabled: feed.enabled, fetchedAt: feed.fetchedAt, nextCheckAt: feed.nextCheckAt,
+                parsingErrorCount: feed.parsingErrorCount, parsingErrorMessage: text(feed.parsingErrorMessage))
+        }
+
         private func printHumanForm(_ snapshot: StatusSnapshot, to console: any Console) {
             for feed in snapshot.feeds {
                 let fetched = feed.fetchedAt.map(String.init) ?? "-"
@@ -77,4 +87,14 @@ extension RivuletCLI {
                 + " \(snapshot.totals.atErrorLimit) at the error limit.")
         }
     }
+}
+
+/// Feed paths and query strings can contain private subscription keys.
+func diagnosticOrigin(_ value: String) -> String {
+    guard !value.isEmpty else { return "" }
+    guard let url = URLComponents(string: value), let scheme = url.scheme?.lowercased(),
+        scheme == "http" || scheme == "https", let host = url.percentEncodedHost, !host.isEmpty
+    else { return "[redacted]" }
+    let port = url.port.map { ":\($0)" } ?? ""
+    return "\(scheme)://\(host)\(port)"
 }

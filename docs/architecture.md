@@ -150,10 +150,12 @@ non-zero exit status — everything else lives in `RivuletApp`.
   Google Reader pair as the bcrypt hash at the reference's cost, and the names as read, without the
   lowercase the account name gets. A blank read keeps what the row already holds. The duplicate
   checks run in the reference's order, with the reference's guard that an empty name is not read at
-  all, and a hit ends the command with nothing written; the command prints the value it stored.
+  all, and a hit ends the command with nothing written. Only a supplied Fever password
+  produces a key on the console.
   Migrations run when the flag is on, as the other commands have them gated. With `--provider`
   (`webhook`, `ntfy`, `apprise`, `pushover` or `telegram`) it reads that provider's settings into the
-  account's `integrations` row instead, keeping the other providers' values.
+  account's `integrations` row instead, keeping the other providers' values. The command
+  displays a webhook secret only when it generates one.
 - The rest: `create-api-key`, `api-keys` and `remove-api-key` (REST v1 keys), the feed commands `add`, `remove`, `retention`, `feed-notifications` and `list`, the OPML
   commands `import` and `export`, and the maintenance commands `backup`, `vacuum` and `cleanup` (the
   retention pass once with the `CLEANUP_ARCHIVE_*` values, then exit). The README has

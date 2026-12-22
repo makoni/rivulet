@@ -40,6 +40,12 @@
     password with basic auth, or an API key from `rivulet create-api-key` in the `X-Auth-Token`
     header.
 
+    To rotate a client login, run `rivulet integration-credentials` and supply a new password
+    for that client. Leave the other fields blank to keep them. When changing a Fever username,
+    also enter its password so the key matches the new pair. The command displays the Fever
+    key only when you supply a Fever password. Changing the account password with
+    `rivulet reset-password` leaves both client logins and REST keys in place.
+
     Use a different key for each app. Copy the token when you create it.
     `rivulet api-keys --user alice` lists descriptions and UTC creation and last-use times
     without revealing tokens. A last use of `never` means no use has been recorded.

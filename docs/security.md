@@ -78,43 +78,48 @@ The database logger uses at least the info level, even when the application runs
 level. Fluent and SQLiteKit include bound values in debug messages. Those values can contain
 credentials. `ApiKeyManagementTests` checks the output of the CLI and the running server.
 
-Rule: what the pins name. The bcrypt cost is the reference's 10, the marker the reference writes is
-`$2a$`, a plaintext longer than 72 bytes is refused on the hash path, and the compare path has no
-length check and reads at most the first 72 key bytes, so a longer plaintext that shares those bytes
-answers as a match. The Google Reader token is the name, a slash and the lowercase hex of
-`hmac_sha256(key: name + stored hash, message: empty)`; the structure rule reads exactly two parts
-with empty parts kept. The guard that an empty name ends the login before any read runs first. The
-Fever lookup lowercases both sides, the Google Reader read compares the name as read, and both
-answer nothing when no row matches; the admin flag is what `create-admin` writes, and the existence
-read runs before any rule.
+### Credential lifecycle
+
+The CLI assumes the operator has access to the database. `--user` selects a row. It does
+not authenticate the operator. Protect the SQLite file, backups and OPML exports accordingly.
+
+- `reset-password` replaces the account password used by REST Basic authentication.
+  REST keys remain valid until revoked individually with `remove-api-key` or until account
+  removal. `api-keys` lists metadata only. Create a separate key for each client.
+- `integration-credentials` stores a Fever key derived from the supplied username and
+  password and a separate Google Reader password hash. Blank inputs keep existing fields.
+  Supply the password when changing a Fever name. A new Google Reader password invalidates
+  existing login tokens. A different Fever pair produces a different key.
+- `remove-user` deletes the account and its keys, client credentials and provider settings.
+  The account's feeds and entries are deleted through the same database cascades.
+
+### Output and diagnostics
+
+Secure prompts reject a full ConsoleKit buffer before saving. Only a supplied Fever password
+or a newly generated webhook secret triggers the corresponding disclosure. Direct command
+arguments can appear in process listings and shell history. Use `feed-notifications --prompt`
+for provider overrides. Its summary reports whether each override is set. The positional
+feed URL is still an argument. Import private subscriptions from a protected OPML file.
+
+Status keeps feed IDs and reports URL origins. It hides a title or error containing `://`.
+This does not make arbitrary text or hostnames safe to publish. Delivery logs contain the
+provider name, IDs and counts. They omit destinations, topics and provider error text.
+Keep access logs private and avoid logging query strings, authorization headers or request
+bodies at a reverse proxy. Fever can receive its key in a query parameter.
+
+### Request authentication
 
 Google Reader login and REST Basic authentication release the SQLite connection before
 running bcrypt on Vapor's thread pool. Both compare a nonempty password against a dummy
 hash for unknown names. This reduces a timing difference without guaranteeing identical
 response times. `RequestPasswordTests` checks the comparisons and the storage failure response.
 
-Where the port reads it: `BcryptHasher`, `GoogleReaderToken`, the auth middleware of
-`Sources/RivuletApp/Routes`, `UserRepository` and `IntegrationRepository` reads.
-
-Which tests can fail on them: `BcryptHasherTests` — cost, stored value, verification, random salt,
-the 72-byte guard, the compare path, the marker direction; `GoogleReaderTokenTests` — the goldens
-from the reference's own run, the lowercase hex, the slash, the structure rule; `ClientAuthTests` —
-the two reads and the control pin that shows the account lookup lowercases what it is given while
-these do not; `GoogleReaderAuthTests` — the field names, the two shapes, the guards, the header
-shape rules, the two 401 shapes; `UserValidationTests` and `IntegrationValidationTests` — the
-character class read per Unicode scalar, the byte-counted minimum, the order of the two duplicate
-checks, the per-user exclusion, the rule that a blank password read keeps the stored value.
-
-What this pass cannot pin: the timing form of the constant-time compare, which the reference reads
-through `crypto/subtle` — a patch here that compared with `==` would answer the same for every input
-the suite can build, so the form is stated in the code comment; a plaintext that holds a NUL byte,
-which is the dependency's divergence, because Vapor's C implementation measures the key with
-`strlen` — `docs/parity.md` records it, and no patch of this port can change the measurement; the
-marker this port writes; the single-row limit of the reads; the wording of the reported failures;
-the guard's password half, which answers 401 for every input this suite can build; and the role
-model, because the reference's `IsAdminUser` check gates its API user endpoints and this port has no
-such endpoint yet — the admin flag is read by `create-admin` and by `list`, and nothing treats it as
-a gate, so there is nothing to pin.
+The REST API serves the authenticated account's data. Google Reader and Fever resolve
+their own credentials to a user ID before accessing the account. `ClientAuthTests`,
+`GoogleReaderAuthTests`, `FeverAuthTests` and `RestV1AuthTests` cover the transport and
+lookup rules. `IntegrationCredentialsTests`, `IntegrationProviderSettingsTests`,
+`FeedNotificationsCommandTests` and `StatusCommandTests` check console output against
+the stored rows. See `docs/parity.md` for differences from Miniflux.
 
 ## Sanitized content
 

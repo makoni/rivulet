@@ -906,10 +906,9 @@ field its form posts, and the form echoes the stored values, so that rule is the
 prompts are the port's own: they follow the provider's columns in schema order, a blank keeps what the row holds, the dash clears the text field
 (the nullable topic id to null), a flag reads `yes`/`no`/`y`/`n`/`true`/`false`/`1`/`0` in any case
 where the reference's checkbox posts `1` or nothing, an unknown provider ends the run before any
-prompt, the secret is never a prompt because the reference generates it, and the run prints, on the
-webhook, the secret it stored and then the provider it saved. The ntfy api token, the ntfy password,
-the Pushover token and the Telegram bot token are read as secure input; the reference's form shows
-them as plain text fields, so that is the port's own choice. An unparsable flag or topic id ends the
+prompt. Rivulet displays a newly generated webhook secret once and only prints the Fever
+key when a password is supplied for it. Provider URLs, ntfy topics, Pushover user keys, tokens
+and passwords use hidden input. An unparsable flag or topic id ends the
 run before anything is written, where the reference reads an unparsable topic id as `0`
 (`optionalInt64Field` ignores the parse error) and saves. The pins are
 `IntegrationProviderSettingsTests`.
@@ -1179,7 +1178,10 @@ apply, which is why the word `default` clears the stored value rather than stori
 switch flags and the priorities are the per-feed flags the form posts. The words `lowest` and `low`
 store the negative Pushover priorities because ConsoleKit reads a negative number on the command line
 as an option, and no word is read for `--ntfy-priority`, whose reference values are never negative.
-The name, the flags, and the line the command prints are the port's own. The pins are
+Rivulet also accepts the three text values through hidden prompts with `--prompt`. Output
+distinguishes an override from the account default without showing the destination.
+Delivery logs keep the provider, identifiers and counts and omit URLs, topics and raw
+provider errors, which can include credentials. The CLI tests are
 `FeedNotificationsCommandTests`.
 
 **Known differences.**

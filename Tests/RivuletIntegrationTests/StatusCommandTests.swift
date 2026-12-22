@@ -58,7 +58,7 @@ import RivuletApp
 
             // The values are the rows the storage holds, not the schema defaults.
             let first = try #require(row(parsed, id: 1))
-            #expect(first["url"] as? String == "http://host.test/due", "\(first)")
+            #expect(first["url"] as? String == "http://host.test", "\(first)")
             #expect(first["parsing_error_count"] as? Int == 2, "\(first)")
             #expect(first["parsing_error_message"] as? String == "parse failed", "\(first)")
             let second = try #require(row(parsed, id: 2))
@@ -66,6 +66,24 @@ import RivuletApp
             #expect(totals["feeds"] as? Int == 2, "\(totals)")
             #expect(totals["enabled"] as? Int == 1, "\(totals)")
             #expect(totals["disabled"] as? Int == 1, "\(totals)")
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func diagnosticsOmitPrivateURLs(_ json: Bool) async throws {
+        let url = "https://private-user:private-pass@host.test:8443/private-path?token=private-query"
+        let feed = spec(id: 9, url: url, errors: 1, message: "Invalid URL https://host.test/private-error",
+            title: url, siteURL: "https://site.test/private-page")
+        try await withRun(feeds: [feed], json: json) { document, output in
+            #expect(!output.contains("private-"))
+            if json {
+                let parsed = try #require(document)
+                let item = try #require(row(parsed, id: 9))
+                #expect(item["url"] as? String == "https://host.test:8443")
+                #expect(item["site_url"] as? String == "https://site.test")
+            } else {
+                #expect(output.contains("https://host.test:8443"))
+            }
         }
     }
 
@@ -91,7 +109,7 @@ import RivuletApp
         try await withRun(feeds: [row], json: false) { document, output in
             #expect(document == nil, "the default form is not a JSON document: \(output)")
             let line = try #require(output.split(separator: "\n")
-                .first { $0.contains("http://host.test/human") }, "the line for the row: \(output)")
+                .first { $0.contains("http://host.test") }, "the line for the row: \(output)")
             // The numbers the line carries are the row's values. The wording around them is the
             // port's own, so the pin reads the numbers as numbers: a patch printing the default
             // counter, or the clock instead of the stored instant, changes this set.
@@ -181,6 +199,8 @@ import RivuletApp
         let dueAt: Int?
         let fetchedAt: Int?
         let errors: Int
+        let title: String
+        let siteURL: String
         let message: String
         let disabled: Bool
     }
@@ -189,10 +209,11 @@ import RivuletApp
     /// can name the row it expects the due rule to pick; `nil` is the column the row has no
     /// value for.
     private func spec(id: Int, url: String, due: Int? = -3600, fetched: Int? = -7200,
-        errors: Int = 0, message: String = "", disabled: Bool = false) -> FeedSpec {
+        errors: Int = 0, message: String = "", disabled: Bool = false,
+        title: String = "", siteURL: String = "") -> FeedSpec {
         let now = Int(Date.now.timeIntervalSince1970)
         return FeedSpec(id: id, url: url, dueAt: due.map { now + $0 },
-            fetchedAt: fetched.map { now + $0 }, errors: errors, message: message, disabled: disabled)
+            fetchedAt: fetched.map { now + $0 }, errors: errors, title: title, siteURL: siteURL, message: message, disabled: disabled)
     }
 
     /// Seeds the rows, runs `rivulet status` against the same file with the values the pins
@@ -211,11 +232,11 @@ import RivuletApp
                 let categoryID = try await seedCategory(connection, userID: userID, title: "Tech")
                 for feed in feeds {
                     try await sqlDatabase(connection).raw("""
-                        INSERT INTO feeds (id, user_id, category_id, url, title, next_check_at,
+                        INSERT INTO feeds (id, user_id, category_id, url, title, site_url, next_check_at,
                             fetched_at, parsing_error_count, parsing_error_message, disabled,
                             created_at, updated_at)
                         VALUES (\(bind: feed.id), \(bind: userID), \(bind: categoryID),
-                            \(bind: feed.url), \(bind: ""), \(bind: feed.dueAt),
+                            \(bind: feed.url), \(bind: feed.title), \(bind: feed.siteURL), \(bind: feed.dueAt),
                             \(bind: feed.fetchedAt), \(bind: feed.errors), \(bind: feed.message),
                             \(bind: feed.disabled), \(bind: 1_000_000_000), \(bind: 1_000_000_000))
                         """).run()

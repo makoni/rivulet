@@ -59,7 +59,7 @@ A small, single-binary RSS/Atom reader for a personal server:
 | `rivulet version` | Prints the version |
 | `rivulet refresh` | Refreshes the feeds that are due once, then exits |
 | `rivulet cleanup` | Runs the retention pass once (archives old entries per `CLEANUP_ARCHIVE_*`), then exits |
-| `rivulet status` | Shows each feed's last fetch, errors and next check, plus totals; `--json` for machine-readable output |
+| `rivulet status` | Shows each feed's ID, URL origin, last fetch, errors and next check, plus totals. Use `--json` for machine-readable output |
 | `rivulet create-admin` | Creates the admin account (and its default category) |
 | `rivulet create-user` | Creates another, regular account (and its default category) |
 | `rivulet reset-password` | Sets a new password for an existing account |
@@ -71,7 +71,7 @@ A small, single-binary RSS/Atom reader for a personal server:
 | `rivulet add <url>` | Subscribes to a feed; it is fetched on the next refresh (`--user` picks the account when there is more than one) |
 | `rivulet remove <url>` | Unsubscribes from a feed and deletes its entries |
 | `rivulet retention <url>` | Shows or sets a feed's own retention ages (`--read-days`, `--unread-days`: a number of days, `never`, or `default`) |
-| `rivulet feed-notifications <url>` | Shows or sets a feed's own notification values (`--user` picks the account; `--webhook-url`, `--ntfy-topic`, `--apprise-service-urls`: a value or `default`; `--ntfy`, `--pushover`: `on` or `off`; `--ntfy-priority`: an integer; `--pushover-priority`: an integer, `lowest` or `low`) |
+| `rivulet feed-notifications <url>` | Shows override status or sets values for one feed. Use `--prompt` for hidden webhook, topic and service inputs. Direct values are visible in process arguments (`--user` picks the account, `--webhook-url`, `--ntfy-topic`, `--apprise-service-urls`: a value or `default`; `--ntfy`, `--pushover`: `on` or `off`; `--ntfy-priority`: an integer; `--pushover-priority`: an integer, `lowest` or `low`) |
 | `rivulet list` | Lists feeds; `--categories` lists categories, `--users` lists accounts |
 | `rivulet import <file>` | Imports subscriptions from an OPML file or an http(s) URL |
 | `rivulet export` | Writes the subscriptions as OPML to stdout, or to `--file` |

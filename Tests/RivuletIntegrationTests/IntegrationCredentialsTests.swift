@@ -100,6 +100,8 @@ import RivuletApp
             #expect(user.feverUsername == "Fever1", "the stored name was not cleared: \(user)")
             #expect(user.feverToken == "71e9d7c8fd7d2b3dc94c3de389826bd8",
                 "the stored value was not re-derived: \(user)")
+            #expect(!outcome.output.contains("Fever api_key:"))
+            #expect(!outcome.output.contains("71e9d7c8fd7d2b3dc94c3de389826bd8"))
             #expect(user.googleReaderUsername == "Gr1", "the stored name was not cleared: \(user)")
             #expect(user.googleReaderPasswordHash == "stored-hash",
                 "the stored hash was not replaced: \(user)")

@@ -110,6 +110,12 @@ enum AccountCommand {
             }
             return line.trimmingCharacters(in: .whitespaces)
         }
-        return console.input(isSecure: secure).trimmingCharacters(in: .whitespaces)
+        let input = console.input(isSecure: secure)
+        // ConsoleKit reserves one byte of its 1024-byte buffer for the terminator.
+        // A full buffer cannot distinguish an exact fit from a truncated credential.
+        if secure && input.utf8.count >= 1023 {
+            throw CLIError("Secure input exceeds 1022 bytes. No changes were saved.")
+        }
+        return input.trimmingCharacters(in: .whitespaces)
     }
 }

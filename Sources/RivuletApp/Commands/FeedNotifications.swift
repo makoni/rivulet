@@ -7,8 +7,7 @@
 // `default` clears the stored value rather than storing the word.
 //
 // The flags are the seven per-feed columns, so a flag the run is not given leaves its column as the
-// row holds it, and a run given no flag writes nothing. The line the run prints names the values as
-// the row holds them, an empty text field as `default` and a negative Pushover priority as its word.
+// row holds it. The summary reports only whether the three text overrides are set.
 
 import ConsoleKit
 import Foundation
@@ -35,6 +34,9 @@ extension RivuletCLI {
 
             @Option(name: "user", help: "Account the row belongs to")
             var user: String?
+
+            @Flag(name: "prompt", help: "Read the webhook URL, ntfy topic and Apprise services without echo")
+            var prompt: Bool
 
             @Option(name: "webhook-url",
                 help: "The feed's own webhook url, or default to follow the account's")
@@ -91,13 +93,13 @@ extension RivuletCLI {
 
             let outcome: Outcome
             do {
-                outcome = try await resolve(signature, on: rivulet.storage)
+                outcome = try await resolve(signature, on: rivulet.storage, console: context.console)
             } catch {
                 try? await rivulet.shutdown()
                 throw error
             }
 
-            context.console.print("Notifications for \(outcome.accountName): \(outcome.url): "
+            context.console.print("Notifications for \(outcome.accountName): \(diagnosticOrigin(outcome.url)): "
                 + "webhook \(Self.text(outcome.webhookURL)), "
                 + "ntfy \(outcome.ntfyEnabled ? "on" : "off") "
                 + "(topic \(Self.text(outcome.ntfyTopic)), priority \(outcome.ntfyPriority)), "
@@ -111,23 +113,35 @@ extension RivuletCLI {
         /// Resolves the account, reads the row it has with that url, writes the values the flags name
         /// and answers the values as the row stands after the write. The reads and the write run on one
         /// checkout, and every value is read before anything is written.
-        private func resolve(_ signature: Signature, on storage: SQLiteStorage) async throws
-            -> Outcome {
+        private func resolve(_ signature: Signature, on storage: SQLiteStorage,
+            console: any Console) async throws -> Outcome {
             let url = signature.url
             let userName = signature.user ?? ""
 
             // The values are read before the row is, so a run that cannot read one of them reports it
             // without writing anything.
-            let webhookURL = try Self.text(name: "webhook-url", value: signature.webhookURL)
+            if signature.prompt && (signature.webhookURL != nil || signature.ntfyTopic != nil
+                || signature.appriseServiceURLs != nil) {
+                throw CLIError("--prompt cannot be combined with --webhook-url, --ntfy-topic or --apprise-service-urls")
+            }
             let ntfyEnabled = try Self.switch(name: "ntfy", value: signature.ntfy)
-            let ntfyTopic = try Self.text(name: "ntfy-topic", value: signature.ntfyTopic)
             let ntfyPriority = try Self.priority(name: "ntfy-priority", value: signature.ntfyPriority,
                 words: [:])
             let pushoverEnabled = try Self.switch(name: "pushover", value: signature.pushover)
             let pushoverPriority = try Self.priority(name: "pushover-priority",
                 value: signature.pushoverPriority, words: ["lowest": -2, "low": -1])
-            let appriseURLs = try Self.text(name: "apprise-service-urls",
-                value: signature.appriseServiceURLs)
+            func override(_ value: String?, _ label: String) throws -> String? {
+                if signature.prompt {
+                    let input = try AccountCommand.read(console,
+                        prompt: "\(label) (blank keeps, default clears): ", secure: true)
+                    if input.isEmpty { return nil }
+                    return input == "default" ? "" : input
+                }
+                return value == "default" ? "" : value
+            }
+            let webhookURL = try override(signature.webhookURL, "Webhook URL")
+            let ntfyTopic = try override(signature.ntfyTopic, "Ntfy topic")
+            let appriseURLs = try override(signature.appriseServiceURLs, "Apprise service URLs")
 
             return try await storage.withConnection { connection in
                 let users = UserRepository(connection)
@@ -162,13 +176,6 @@ extension RivuletCLI {
             }
         }
 
-        /// One text flag as the command reads it: nil when the flag is not given, the empty string for
-        /// the word `default` — the row follows the account's settings — and the value itself otherwise.
-        private static func text(name: String, value: String?) throws -> String? {
-            guard let value else { return nil }
-            return value == "default" ? "" : value
-        }
-
         /// One switch flag as the command reads it: `on` or `off`, and anything else is reported.
         private static func `switch`(name: String, value: String?) throws -> Bool? {
             guard let value else { return nil }
@@ -195,7 +202,7 @@ extension RivuletCLI {
 
         /// A text field as the line prints it: `default` when the row has nothing for it, which is the
         /// value that means the account's settings apply.
-        private static func text(_ value: String) -> String { value.isEmpty ? "default" : value }
+        private static func text(_ value: String) -> String { value.isEmpty ? "default" : "set" }
 
         /// A Pushover priority as the line prints it: the word for the two negative values the flag
         /// reads as words, and the number otherwise.
