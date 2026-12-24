@@ -47,6 +47,17 @@ import RivuletCore
         #expect(console.output.contains("rivulet \(RivuletCore.version)"), "\(console.output)")
     }
 
+    @Test func concurrentCommandsKeepTheirOutputAndExitCodesSeparate() async throws {
+        async let version = SpawnedProcess.runCommand(["version"], environment: [:])
+        async let status = SpawnedProcess.runCommand(["status"], environment: [:])
+        let (success, failure) = try await (version, status)
+        #expect(success.exitCode == 0)
+        #expect(success.output.trimmingCharacters(in: .whitespacesAndNewlines) == "rivulet \(RivuletCore.version)")
+        #expect(failure.exitCode == 1)
+        #expect(failure.output.contains("DATABASE_URL"))
+        #expect(!failure.output.contains("rivulet \(RivuletCore.version)"))
+    }
+
     @Test func serveHelpMentionsTheServerOptions() async throws {
         let console = TestConsole()
 
@@ -209,24 +220,12 @@ import RivuletCore
 
     private func runWithoutInput(_ arguments: [String], database: String,
         environment: [String: String] = [:]) throws -> String {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
-            .deletingLastPathComponent().appendingPathComponent("rivulet")
-        process.arguments = arguments
         var variables = environment
         variables["DATABASE_URL"] = database
         variables["SWIFT_BACKTRACE"] = "enable=no"
-        process.environment = variables
-        process.standardInput = FileHandle.nullDevice
-        let output = Pipe()
-        process.standardOutput = output
-        process.standardError = output
-        try process.run()
-        let message = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        process.waitUntilExit()
-        #expect(process.terminationReason == .exit)
-        #expect(process.terminationStatus == 1)
-        #expect(!message.contains("Application.shutdown() was not called"))
-        return message
+        let result = try SpawnedProcess.runCommand(arguments, environment: variables)
+        #expect(result.exitCode == 1)
+        #expect(!result.output.contains("Application.shutdown() was not called"))
+        return result.output
     }
 }
