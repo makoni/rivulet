@@ -38,7 +38,7 @@ final class SpawnedProcess: @unchecked Sendable {
     private var lineWaiter: CheckedContinuation<String, Error>?
     private var lineCancelled = false
     private var outputClosed = false
-    private var pid: Int32 = 0
+    private(set) var pid: Int32 = 0
     private var reaped = false
 
     /// Runs `body` with the child spawned, and guarantees the child is dead after the run. The
@@ -179,7 +179,7 @@ final class SpawnedProcess: @unchecked Sendable {
         return Int(response.status.code)
     }
 
-    /// The event that the child is gone, read as the status the harness decoded: 0..127 is the exit
+    /// The event that the child is gone, read as the status the harness decoded: 0..255 is the exit
     /// code, and `128 + n` names the signal that ended it. The wait answers on the exit event, not
     /// on a timer, and the poll loop runs in the pin's own task context so the pin's time limit can
     /// fire on a child that never exits — a limit that could not fire would only rename a hang, and
@@ -254,9 +254,13 @@ final class SpawnedProcess: @unchecked Sendable {
     /// cancellation, so the loop is not a hot spin. Nothing a pin reads comes from this value.
     private let pollInterval: UInt32 = 50_000
 
+    /// Linux waitpid encodes a terminating signal in the low seven bits.
+    static func normalExitCode(_ raw: Int32) -> Int32? {
+        raw & 0x7f == 0 ? (raw >> 8) & 0xff : nil
+    }
+
     private func status(of raw: Int32) -> Int32 {
-        if raw & 0x7f == 0 { return (raw >> 8) & 0x7f }
-        return 128 + (raw & 0x7f)
+        Self.normalExitCode(raw) ?? (128 + (raw & 0x7f))
     }
 
     /// Sends the signal the pin names to the child, without waiting for anything, and answers
@@ -318,9 +322,8 @@ final class SpawnedProcess: @unchecked Sendable {
         while waitpid(pid, &raw, 0) == -1 {
             if errno != EINTR { throw SpawnedProcessError.noExitStatus }
         }
-        let exitCode = raw & 0x7f == 0 ? (raw >> 8) & 0xff : nil
         let data = try Data(contentsOf: URL(fileURLWithPath: output))
-        return (exitCode, String(decoding: data, as: UTF8.self))
+        return (normalExitCode(raw), String(decoding: data, as: UTF8.self))
     }
 
     /// Use the same POSIX launcher for concurrent CLI and server tests. Set up all redirections
@@ -337,6 +340,8 @@ final class SpawnedProcess: @unchecked Sendable {
         try check(posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0))
         try check(redirectOutput(&actions))
         try check(posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO))
+        // An inherited write end would keep another test's reader waiting for this child to exit.
+        try check(posix_spawn_file_actions_addclosefrom_np(&actions, STDERR_FILENO + 1))
 
         let binary = resolveBuiltBinary()
         let argv = ([binary] + arguments).map { strdup($0) } + [nil]
