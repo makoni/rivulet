@@ -67,7 +67,7 @@ public struct IntegrationDispatcher: Sendable {
     }
 
     /// Ends the tracker: starts made after this call are dropped, and the running sends are cancelled and
-    /// awaited, so no send outlives this call.
+    /// awaited. Overlapping calls all wait for the running sends to finish.
     ///
     /// A cancelled send fails and is logged like any failed send, by the send's own failure path; this is
     /// the reference's goroutines being cut short at exit. The difference `docs/parity.md` records is that
@@ -129,10 +129,9 @@ public struct IntegrationDispatcher: Sendable {
                     return .nothingToRun
                 }
 
-                let entries = try await EntryRepository(connection)
-                    .list(userID: userID, feedID: feedID, hashes: entryHashes)
-                let enclosures = try await EntryRepository(connection)
-                    .fetchEnclosures(entryIDs: entries.compactMap(\.id))
+                let store = EntryRepository(connection)
+                let entries = try await store.list(userID: userID, feedID: feedID, hashes: entryHashes)
+                let enclosures = try await store.fetchEnclosures(entryIDs: entries.compactMap(\.id))
                 let categoryTitle = try await CategoryRepository(connection)
                     .fetch(userID: userID, id: feed.categoryID)?.title ?? ""
                 return .inputs(PushInputs(settings: settings, feed: feed, entries: entries,
@@ -157,9 +156,8 @@ public struct IntegrationDispatcher: Sendable {
     /// The reference reads the settings after its write, so a failing read there answers the 500 with the
     /// write already done; here the read is the caller's first half, so the caller answers the 500 before
     /// writing. That difference is recorded in `docs/parity.md`. The rows are the rows as the caller read
-    /// them, so the document carries the state before the star, as the reference's does. A row whose feed
-    /// the read does not have is skipped; such a row cannot exist, because `entries.feed_id` references
-    /// `feeds`, so no pin can reach the guard.
+    /// them, so each event carries the state before the star. Entries for a different account
+    /// or without a matching feed are skipped.
     ///
     /// `readsEnclosures` is whether the caller's own read loaded the attachments. The reference reads them on
     /// the Fever path because `GetEntry()` calls `EnclosuresByEntryID`
@@ -179,30 +177,28 @@ public struct IntegrationDispatcher: Sendable {
     /// - Throws: The read failure, which the callers answer with the 500.
     public func prepareSaveEntries(_ connection: any Database, userID: Int, entries: [Entry],
         readsEnclosures: Bool) async throws -> [PreparedSaveEntry] {
-        if entries.isEmpty { return [] }
-
+        let owned = entries.filter { $0.userID == userID && $0.id != nil }
+        guard !owned.isEmpty else { return [] }
         let settings = try await IntegrationRepository(connection).settings(userID: userID)
         guard settings.webhookEnabled else { return [] }
 
+        let enclosures = readsEnclosures
+            ? try await EntryRepository(connection).fetchEnclosures(entryIDs: owned.compactMap(\.id))
+            : [:]
         let feeds = FeedRepository(connection)
         let categories = CategoryRepository(connection)
-        let store = EntryRepository(connection)
-
+        var sources: [Int: (feed: NotificationFeed, webhookURL: String)] = [:]
         var prepared: [PreparedSaveEntry] = []
-        for entry in entries {
-            guard let entryID = entry.id,
-                let feed = try await feeds.fetch(userID: userID, id: entry.feedID) else {
-                continue
+        for entry in owned {
+            if sources[entry.feedID] == nil {
+                guard let feed = try await feeds.fetch(userID: userID, id: entry.feedID) else { continue }
+                let title = try await categories.fetch(userID: userID, id: feed.categoryID)?.title ?? ""
+                sources[entry.feedID] = (Self.notificationFeed(from: feed, categoryTitle: title),
+                    feed.webhookURL.isEmpty ? settings.webhookURL : feed.webhookURL)
             }
-
-            let feedInput = IntegrationDispatcher.notificationFeed(from: feed,
-                categoryTitle: try await categories.fetch(userID: userID, id: feed.categoryID)?.title ?? "")
-            prepared.append(PreparedSaveEntry(
-                webhookURL: feed.webhookURL.isEmpty ? settings.webhookURL : feed.webhookURL,
-                webhookSecret: settings.webhookSecret,
-                entry: IntegrationDispatcher.notificationEntry(from: entry,
-                    enclosures: readsEnclosures ? try await store.fetchEnclosures(entryID: entryID) : []),
-                feed: feedInput))
+            guard let source = sources[entry.feedID], let id = entry.id else { continue }
+            prepared.append(PreparedSaveEntry(webhookURL: source.webhookURL, webhookSecret: settings.webhookSecret,
+                entry: Self.notificationEntry(from: entry, enclosures: enclosures[id] ?? []), feed: source.feed))
         }
         return prepared
     }
