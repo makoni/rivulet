@@ -48,9 +48,12 @@ Leave the server running. In a second terminal,
 On the same machine, enter `http://127.0.0.1:8080` in a reader that accepts local HTTP.
 Use your account password for Miniflux REST, the Google Reader login for NetNewsWire
 (FreshRSS) or FeedFlow (Miniflux), and the Fever login with `/fever` appended for
-NewsFlash. For a phone or remote client, [configure HTTPS](docs/install.md#4-serve-the-api-over-https)
-and use the public URL. See [client setup and limitations](docs/clients.md) for
-Capy Reader, Reeder Classic and servers under a path prefix.
+NewsFlash. See [client setup and limitations](docs/clients.md) for Capy Reader,
+Reeder Classic and servers under a path prefix.
+
+For a phone or remote client, [configure HTTPS](docs/install.md#4-serve-the-api-over-https).
+Set `BASE_URL` to your public HTTPS URL including the prefix, restart the server
+and enter that public address in the app.
 
 ## Guides
 

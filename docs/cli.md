@@ -90,7 +90,7 @@ Use `true` or `false` for booleans. Unknown names are ignored.
 | `FETCHER_ALLOW_PRIVATE_NETWORKS` | `false` | Allow fetching from private and loopback addresses |
 | `INTEGRATION_ALLOW_PRIVATE_NETWORKS` | `false` | Lets the notification integrations reach private and loopback addresses |
 | `MEDIA_PROXY_MODE` | `http-only` | Media links served through `/proxy/`: `none`, `http-only` or `all` |
-| `MEDIA_PROXY_RESOURCE_TYPES` | `image` | Media kinds the proxy covers: `image`, `video`, `audio` |
+| `MEDIA_PROXY_RESOURCE_TYPES` | `image` | Replaces the default list. Use `image,video,audio` to cover all three kinds |
 | `MEDIA_PROXY_PRIVATE_KEY` | random per start | Key the `/proxy/` links are signed with |
 | `MEDIA_PROXY_CUSTOM_URL` | — | Point media links at an external proxy instead of `/proxy/` |
 | `MEDIA_PROXY_HTTP_CLIENT_TIMEOUT` | `120` | Timeout of a `/proxy/` fetch, in seconds |

@@ -86,10 +86,17 @@ Notifications interrupted at shutdown are not replayed on restart.
 ## Docker Compose
 
 Use a fresh checkout. Place the static Linux x86-64 executable in the repository root
-as `rivulet`. The [Dockerfile](../Dockerfile) builds a minimal image. Copy
-[.env.example](../.env.example) to `.env` in the repository root and set `BASE_URL`
-and a private `MEDIA_PROXY_PRIVATE_KEY`. Keep `DATABASE_URL=/var/lib/rivulet/rivulet.db`
-and `LISTEN_ADDR=0.0.0.0:8080` inside the container. Run from the repository root.
+as `rivulet`. The [Dockerfile](../Dockerfile) builds a minimal image. Use a trusted
+local builder. From the repository root, create a private configuration file from
+[.env.example](../.env.example) only if you have no existing `.env`.
+
+```sh
+test ! -e .env && test ! -L .env && install -m 0600 .env.example .env
+```
+
+Check permissions before editing. Set `BASE_URL` and a private `MEDIA_PROXY_PRIVATE_KEY`.
+Keep an existing key unchanged. Use `DATABASE_URL=/var/lib/rivulet/rivulet.db` and
+`LISTEN_ADDR=0.0.0.0:8080` inside the container.
 
 ```sh
 docker compose -f deploy/compose.yml build
