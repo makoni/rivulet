@@ -69,7 +69,7 @@ public enum RivuletCLI {
         commands.use(FeedNotifications(environment: environment), as: "feed-notifications")
         commands.use(List(environment: environment), as: "list")
         commands.use(Backup(environment: environment, space: space, verifier: verifier), as: "backup")
-        commands.use(Vacuum(environment: environment, space: space), as: "vacuum")
+        commands.use(Vacuum(environment: environment), as: "vacuum")
         commands.use(Import(environment: environment), as: "import")
         commands.use(Export(environment: environment), as: "export")
         return commands.group(help: "A lightweight, self-hosted feed reader.")

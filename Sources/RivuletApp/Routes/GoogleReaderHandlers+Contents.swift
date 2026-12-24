@@ -28,7 +28,7 @@ extension GoogleReaderHandlers {
 
         let modifiers: GoogleReaderRequestModifiers
         do {
-            modifiers = try GoogleReaderRequestModifiers(query: GoogleReaderQuery(query: query),
+            modifiers = try GoogleReaderRequestModifiers(query: QueryParameters(query: query),
                 userID: userID)
         } catch {
             return GoogleReaderResponse.serverError(String(describing: error))

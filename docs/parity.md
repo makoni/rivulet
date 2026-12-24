@@ -968,7 +968,7 @@ the character, `;` is not a pair separator, and the error is reported for one pa
 carries a `;` anywhere, or whose name or value cannot be unescaped, is skipped and the read
 continues with the pairs after it — so `ParseForm` answers both that error and what it read, and the
 handler answers the error before reading any value; `r.URL.Query()` discards the error and keeps
-what parsed, which is what `GoogleReaderQuery` is, and `GoogleReaderQueryTests` pins which pairs
+what parsed, which is what `QueryParameters` is, and `QueryParametersTests` pins which pairs
 answer. A multipart body is never part of the form. The media type is read with its parameters
 ignored and compared lowercased, as Go's `mime.ParseMediaType` reads a type with its parameters
 dropped, which the pins read with a charset parameter and with the type written in upper case. The
@@ -988,7 +988,7 @@ newline is not one of the characters that skip takes; the scan works per Unicode
 character with a combining mark is the base character; the trim is Go's `unicode.IsSpace`, not this
 port's `.whitespaces`, which does not have the control forms; and the escape reads its two
 characters only after checking that both are there, so a `%` that runs off the end of the pair is
-the error rather than a read past the end. `GoogleReaderItemIDTests` and `GoogleReaderQueryTests`
+the error rather than a read past the end. `GoogleReaderItemIDTests` and `QueryParametersTests`
 pin each of these, and the values are in `docs/reference-notes.md`.
 
 - The catch-all answer is pinned on both halves the reference registers: the exact path and the

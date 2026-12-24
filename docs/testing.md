@@ -112,12 +112,17 @@ the authenticated account, the rows the pins write, and the values read back thr
 is that value rather than the process clock.
 - `AcceptanceJourney.swift` — the chain the acceptance journey pin runs: account and credentials,
 OPML import, one refresh pass, then client requests over the socket.
+- `CommandLineTests` runs the built executable with closed input and also sends an OPML export
+to a missing directory. The process must report the failure, shut down cleanly and exit with code 1.
 - `SpawnedProcess.swift` — the process harness: spawns the built `rivulet` executable, reads the
 line it writes once it serves, sends signals, and reports how the child exited (`ServeProcessTests`).
 The port it hands the child stays bound by the probe socket until the run ends, so a test running
 beside it cannot be given that port while the child starts.
 - `CallingSets.swift` — reads the acceptance clients' calling sets from
-`CallingSets/` as data for the replay pins.
+`CallingSets/` for `ClientSequenceReplayTests`. Run these alongside `RestV1SyncTests` when
+changing request parsing or write handlers. The sync tests check error precedence and read back
+changes across APIs. Repeating a REST bulk update sets the same starred value, while the
+bookmark route and Fever's saved action toggle it.
 - `StubFeedServer.swift` — in-process HTTP server serving feed fixtures with configurable behavior:
 status codes, `ETag`/ `Last-Modified`, gzip, redirects, delays (before the answer, or after the head
 so a body can arrive later than a deadline), cut connections, chunked responses, charset headers.

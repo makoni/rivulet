@@ -29,7 +29,7 @@ struct FeverHandlers: Sendable {
     /// `serve`, called after the transport read has passed. The form is the one that read built, so
     /// the mark names are answered by the same read the key was.
     func serve(request: Request, userID: Int, form: FeverForm) async throws -> Response {
-        let query = GoogleReaderQuery(query: request.url.query ?? "")
+        let query = QueryParameters(query: request.url.query ?? "")
 
         switch true {
         case query.has(named: "groups"):

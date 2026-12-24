@@ -109,42 +109,30 @@ extension RivuletCLI {
         func run(using context: CommandContext, signature: Signature) async throws {
             let listing = try Listing.select(categories: signature.categories, users: signature.users)
 
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
+            try await CommandRuntime.withStorage(environment: environment) { storage in
+                let outcome = try await resolve(listing, signature, on: storage)
+                let console = context.console
+                switch listing {
+                case .feeds:
+                    console.print("Feeds of \(outcome.accountName):")
+                case .categories:
+                    console.print("Categories of \(outcome.accountName):")
+                case .accounts:
+                    console.print("Accounts:")
+                }
 
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
-            let outcome: Outcome
-            do {
-                outcome = try await resolve(listing, signature, on: rivulet.storage)
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
-            }
-
-            let console = context.console
-            switch listing {
-            case .feeds:
-                console.print("Feeds of \(outcome.accountName):")
-            case .categories:
-                console.print("Categories of \(outcome.accountName):")
-            case .accounts:
-                console.print("Accounts:")
-            }
-
-            for row in outcome.rows {
-                switch row {
-                case .feed(let feed):
-                    let title = feed.title.isEmpty ? "-" : feed.title
-                    console.print("\(idText(feed.id)) \(title) \(feed.url) (\(feed.errorCount))")
-                case .category(let category):
-                    console.print("\(idText(category.id)) \(category.title) \(category.position)")
-                case .account(let account):
-                    console.print("\(idText(account.id)) \(account.username) \(account.isAdmin)")
+                for row in outcome.rows {
+                    switch row {
+                    case .feed(let feed):
+                        let title = feed.title.isEmpty ? "-" : feed.title
+                        console.print("\(idText(feed.id)) \(title) \(feed.url) (\(feed.errorCount))")
+                    case .category(let category):
+                        console.print("\(idText(category.id)) \(category.title) \(category.position)")
+                    case .account(let account):
+                        console.print("\(idText(account.id)) \(account.username) \(account.isAdmin)")
+                    }
                 }
             }
-
-            try await rivulet.shutdown()
         }
 
         /// Resolves the account the listing applies to and reads the rows in the order the rule
@@ -160,9 +148,8 @@ extension RivuletCLI {
             return try await storage.withConnection { connection in
                 switch listing {
                 case .feeds:
-                    let (userID, accountName, rule) = try await FeedCommandAccount.resolve(
+                    let (userID, accountName) = try await FeedCommandAccount.resolve(
                         name: userName, users: UserRepository(connection))
-                    if let rule { throw CLIError(rule.rawValue) }
 
                     let feeds = try await FeedRepository(connection)
                         .listSortedByErrorCountThenTitle(userID: userID)
@@ -170,9 +157,8 @@ extension RivuletCLI {
                         rows: feeds.map { Row.feed(.init(id: $0.id, title: $0.title, url: $0.url,
                             errorCount: $0.parsingErrorCount)) })
                 case .categories:
-                    let (userID, accountName, rule) = try await FeedCommandAccount.resolve(
+                    let (userID, accountName) = try await FeedCommandAccount.resolve(
                         name: userName, users: UserRepository(connection))
-                    if let rule { throw CLIError(rule.rawValue) }
 
                     let categories = try await CategoryRepository(connection).listByTitle(userID: userID)
                     return Outcome(accountName: accountName,

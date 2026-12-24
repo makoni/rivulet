@@ -49,7 +49,7 @@ import Testing
 /// comes on, so the only patch that made it fail was the one that skipped the decoder. The
 /// `Header.Del` that follows the comparison is not a rule here, because nothing reads the name after
 /// it. The urlencoded body half itself is pinned by `GoogleReaderAuthTests`; the pair rules shared
-/// with the query read are pinned by `GoogleReaderQueryTests`, and this read answers them the same
+/// with the query read are pinned by `QueryParametersTests`, and this read answers them the same
 /// way, as `r.Form` ends up holding them.
 @Suite struct FeverMultipartReadTests {
     @Test func theMediaIsReadLowercasedAndOnlyFormDataReaderTheBody() {

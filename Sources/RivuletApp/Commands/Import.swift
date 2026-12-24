@@ -42,24 +42,13 @@ extension RivuletCLI {
         var help: String { "Imports the feed rows an OPML file or an http(s) URL names and exits." }
 
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
-            let outcome: Outcome
-            do {
-                outcome = try await resolve(signature, config: config, on: rivulet)
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
+            let config = try CommandRuntime.configure(environment: environment)
+            try await CommandRuntime.withApplication(config: config) { rivulet in
+                let outcome = try await resolve(signature, config: config, on: rivulet)
+                // The name reported is the stored one, not the text the flag carried, because the rows
+                // are written for the account the lookup found.
+                context.console.print("Imported \(outcome.value) for \(outcome.accountName)")
             }
-
-            // The name reported is the stored one, not the text the flag carried, because the rows
-            // are written for the account the lookup found.
-            context.console.print("Imported \(outcome.value) for \(outcome.accountName)")
-
-            try await rivulet.shutdown()
         }
 
         /// Reads the bytes the document carries, resolves the account and runs the import path for it.
@@ -73,10 +62,8 @@ extension RivuletCLI {
             let data = try await readDocument(value, remote: remote, config: config, fetcher: rivulet.fetcher)
 
             let account = try await rivulet.storage.withConnection { connection in
-                let resolved = try await FeedCommandAccount.resolve(
+                try await FeedCommandAccount.resolve(
                     name: signature.user ?? "", users: UserRepository(connection))
-                if let rule = resolved.rule { throw CLIError(rule.rawValue) }
-                return (userID: resolved.userID, accountName: resolved.accountName)
             }
 
             try await OPMLHandler(rivulet.storage).importFeeds(userID: account.userID, data: data)

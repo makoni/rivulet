@@ -39,14 +39,6 @@ extension RivuletCLI {
             init() {}
         }
 
-        /// What one run resolved: the account, the url, and the two ages the row carries after it.
-        private struct Outcome: Sendable {
-            let accountName: String
-            let url: String
-            let readDays: Int?
-            let unreadDays: Int?
-        }
-
         /// The environment the configuration is read from.
         let environment: [String: String]
 
@@ -54,30 +46,18 @@ extension RivuletCLI {
         var help: String { "Shows or sets a feed's own retention ages, then exits." }
 
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
-            let outcome: Outcome
-            do {
-                outcome = try await resolve(signature, on: rivulet.storage)
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
+            try await CommandRuntime.withStorage(environment: environment) { storage in
+                let (accountName, feed) = try await settings(signature, on: storage)
+                context.console.print("Retention for \(accountName): \(diagnosticOrigin(signature.url)): "
+                    + "read \(Self.daysLabel(feed.archiveReadDays)), unread \(Self.daysLabel(feed.archiveUnreadDays))")
             }
-
-            context.console.print("Retention for \(outcome.accountName): \(diagnosticOrigin(outcome.url)): "
-                + "read \(Self.daysLabel(outcome.readDays)), unread \(Self.daysLabel(outcome.unreadDays))")
-
-            try await rivulet.shutdown()
         }
 
         /// Resolves the account, reads the row it has with that url, writes the values the flags name
         /// and answers the ages as the row stands after the write. The reads and the write run on one
         /// checkout, and every value is read before anything is written.
-        private func resolve(_ signature: Signature, on storage: SQLiteStorage) async throws
-            -> Outcome {
+        private func settings(_ signature: Signature, on storage: SQLiteStorage) async throws
+            -> (accountName: String, feed: Feed) {
             let url = signature.url
             let userName = signature.user ?? ""
 
@@ -86,28 +66,9 @@ extension RivuletCLI {
             let readDays = try Self.age(name: "read-days", value: signature.readDays)
             let unreadDays = try Self.age(name: "unread-days", value: signature.unreadDays)
 
-            return try await storage.withConnection { connection in
-                let users = UserRepository(connection)
-                let feeds = FeedRepository(connection)
-
-                let (userID, accountName, rule) = try await FeedCommandAccount.resolve(
-                    name: userName, users: users)
-                if let rule { throw CLIError(rule.rawValue) }
-
-                // The row is read through the account, so the row the write applies is the row the
-                // account has; a patch that read the url alone answered the row it found first.
-                guard let feed = try await feeds.fetch(userID: userID, url: url) else {
-                    throw CLIError(FeedValidationRule.feedNotFound.rawValue)
-                }
-
+            return try await FeedCommandAccount.settings(on: storage, name: userName, url: url) { feed in
                 if signature.readDays != nil { feed.archiveReadDays = readDays }
                 if signature.unreadDays != nil { feed.archiveUnreadDays = unreadDays }
-                if signature.readDays != nil || signature.unreadDays != nil {
-                    try await feeds.save(feed: feed)
-                }
-
-                return Outcome(accountName: accountName, url: url,
-                    readDays: feed.archiveReadDays, unreadDays: feed.archiveUnreadDays)
             }
         }
 

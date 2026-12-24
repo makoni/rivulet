@@ -17,38 +17,22 @@ extension RivuletCLI {
     /// than answered as a run that shrank nothing. The migrations run when `RUN_MIGRATIONS` is on,
     /// as the other commands have them gated.
     ///
-    /// The room is not checked here, which is the difference from `backup`: the rebuild works on
-    /// the file the storage layer already holds rather than writing a copy beside it, so the
-    /// estimate the free-space rule builds does not apply. The filesystem is still carried by the
-    /// command, so the pin that reads this as no check can fail on a patch that reads the room
-    /// here.
+    /// Only backup needs to estimate the space for a second file.
     struct Vacuum: AsyncCommand {
         struct Signature: CommandSignature {
             init() {}
         }
 
         let environment: [String: String]
-        let space: any FileSystemSpace
 
         var help: String { "Rebuilds the database file, releasing the free pages, then exits." }
 
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
-            // A reader that blocks the checkpoint leaves through the gate, so the app the command
-            // opened is shut down before the error does.
-            do {
+            let config = try CommandRuntime.configure(environment: environment)
+            try await CommandRuntime.withApplication(config: config) { rivulet in
                 try await rivulet.storage.vacuum()
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
+                context.console.print("Vacuumed \(config.databasePath)")
             }
-
-            context.console.print("Vacuumed \(config.databasePath)")
-            try await rivulet.shutdown()
         }
     }
 }

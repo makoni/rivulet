@@ -184,12 +184,23 @@ import RivuletCore
         }
     }
 
+    @Test func failedExportShutsDownBeforeReportingTheWriteError() async throws {
+        try await withMigratedStorage { database, storage in
+            _ = try await storage.withConnection { try await seedUser($0) }
+            let destination = database.directory.path + "/missing/feed.opml"
+            let message = try runWithoutInput(["export", "--file", destination], database: database.path)
+            #expect(message.contains("Error:"))
+            #expect(!message.contains("Wrote the document"))
+            #expect(!FileManager.default.fileExists(atPath: destination))
+        }
+    }
+
     private func runWithoutInput(_ arguments: [String], database: String) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
             .deletingLastPathComponent().appendingPathComponent("rivulet")
         process.arguments = arguments
-        process.environment = ["DATABASE_URL": database]
+        process.environment = ["DATABASE_URL": database, "SWIFT_BACKTRACE": "enable=no"]
         process.standardInput = FileHandle.nullDevice
         let output = Pipe()
         process.standardOutput = output

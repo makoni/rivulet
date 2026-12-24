@@ -38,22 +38,10 @@ extension RivuletCLI {
         var help: String { "Removes one feed row and the rows below it, then exits." }
 
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
-            let outcome: Outcome
-            do {
-                outcome = try await resolve(signature, on: rivulet.storage)
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
+            try await CommandRuntime.withStorage(environment: environment) { storage in
+                let outcome = try await resolve(signature, on: storage)
+                context.console.print("Removed feed \(outcome.accountName): \(diagnosticOrigin(outcome.url))")
             }
-
-            context.console.print("Removed feed \(outcome.accountName): \(diagnosticOrigin(outcome.url))")
-
-            try await rivulet.shutdown()
         }
 
         /// Resolves the account, reads the row it has with that url and deletes that row. The reads
@@ -67,9 +55,8 @@ extension RivuletCLI {
                 let users = UserRepository(connection)
                 let feeds = FeedRepository(connection)
 
-                let (userID, accountName, rule) = try await FeedCommandAccount.resolve(
+                let (userID, accountName) = try await FeedCommandAccount.resolve(
                     name: userName, users: users)
-                if let rule { throw CLIError(rule.rawValue) }
 
                 // The row is read through the account, so the row the delete applies is the row the
                 // account has; a patch that read the url alone answered the row it found first.

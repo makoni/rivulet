@@ -14,7 +14,7 @@ import RivuletCore
 /// `ParseMultipartForm` reports, so a body this read cannot read adds nothing and the guard that
 /// reads the key answers the empty value rather than a failure — the answer is the auth failure
 /// document, not the shape the Google Reader path answers for a form it cannot parse. The pair
-/// rules are the `parseQuery` ones, which `GoogleReaderQuery` pins: a pair with a `;` or a bad
+/// rules are the `parseQuery` ones, which `QueryParameters` pins: a pair with a `;` or a bad
 /// escape is skipped and the pairs after it are still read. What this read cannot show: Go's 10 MB
 /// memory threshold and its 1000-part cap, which nothing here reaches; the `filename` value as
 /// `filepath.Base` cuts it, which only the file half uses; and the order across names, which Go
@@ -33,9 +33,9 @@ struct FeverForm: Sendable {
         // its values after both.
         if Self.readsBodyHalf(method), FeverMultipartRead.mediaType(contentType ?? "")?.type
             == "application/x-www-form-urlencoded", let body {
-            for pair in GoogleReaderQuery(query: body).pairs { add(pair.name, pair.value) }
+            for pair in QueryParameters(query: body).pairs { add(pair.name, pair.value) }
         }
-        for pair in GoogleReaderQuery(query: query ?? "").pairs { add(pair.name, pair.value) }
+        for pair in QueryParameters(query: query ?? "").pairs { add(pair.name, pair.value) }
         for part in FeverMultipartRead.parts(contentType: contentType ?? "", body: body ?? "") ?? [] {
             add(part.name, part.value)
         }

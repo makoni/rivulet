@@ -46,15 +46,10 @@ Sources/
 │   │                       # and the HTTP client the notification providers send through
 │   └── Validation/         # user-name, password and duplicate-name rules, in the reference's order
 ├── RivuletApp/             # application layer — the only target that knows Vapor
-│   ├── Commands/           # serve, migrate, version, refresh, status, the account commands
-│   │                       # (create-admin, create-user, reset-password, remove-user),
-│   │                       # integration-credentials + stubs
+│   ├── Commands/           # server, maintenance, accounts, API keys, feeds and OPML
 │   ├── Hashing/            # bcrypt at cost 10, HTTP checks on Vapor's thread pool
 │   ├── Logging/            # text/JSON swift-log bootstrap
-│   └── Routes/             # the health probes, the Google Reader path: the login, the handlers the
-│   │                       # contract rules read, the write handlers, the content handler,
-│   │                       # the three subscription routes; and the Fever path: the form read,
-│   │                       # the dispatch switch, the document shapes, the write branches
+│   └── Routes/             # health, Google Reader, Fever, REST v1, icons and media proxy
 └── rivulet/                # executable: entry point only
 ```
 
@@ -104,8 +99,17 @@ and runs Fluent's migrator on that connection. The schema and log commit or roll
 
 ## CLI
 
-ConsoleKit; the executable is a thin entry point that runs `RivuletCLI.run` and maps errors to a
-non-zero exit status — everything else lives in `RivuletApp`.
+The executable calls `RivuletCLI.run` and maps errors to a non-zero exit status.
+ConsoleKit dispatches commands in `RivuletApp`.
+
+One-shot commands that use the prepared database run inside `CommandRuntime`. It loads the
+configuration, sets up logging and closes the application even if the command fails while
+writing its output. A shutdown error cannot mask the command's own error. Backup checks its
+destination before opening the database. With `--verify`, it checks the copy after shutdown.
+
+`FeedCommandAccount` resolves a named account or requires exactly one account when the name is
+omitted. Retention and notification settings use the same connection for this lookup, the
+account's feed lookup and any write. Reading settings leaves the feed timestamp unchanged.
 
 - `serve` — builds the app via `ApplicationFactory`, applies WAL, runs the startup integrity
   check (`PRAGMA quick_check`) before migrations, migrates when `RUN_MIGRATIONS=true`, boots,
@@ -164,6 +168,15 @@ non-zero exit status — everything else lives in `RivuletApp`.
 `--help` lists every command and, like `version`, works without configuration.
 
 ## HTTP surface
+
+`QueryParameters` reads URL queries for all three client APIs. Malformed pairs are skipped.
+The form parsers keep their own error handling and precedence rules.
+
+For REST v1, `RestV1Auth` authenticates once and passes the account ID and `RestV1Request` to
+the handler. Each handler decides when to read the ID and decode the body. For example, feed
+updates decode the body before looking up the row, while category updates look up the row
+first. `RestV1Response` maps errors to the JSON envelope and applies the common headers.
+`RestV1Query` builds the same entry filters for listing and counting rows.
 
 - `/healthz` and `/liveness` — liveness probes: every standard method answers `200 OK`, body `OK`, no
   database access (upstream registers them on a method-less pattern; Rivulet registers the standard NIO

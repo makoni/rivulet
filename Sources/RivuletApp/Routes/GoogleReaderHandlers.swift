@@ -134,7 +134,7 @@ struct GoogleReaderHandlers: Sendable {
         }
 
         do {
-            let modifiers = try GoogleReaderRequestModifiers(query: GoogleReaderQuery(query: query),
+            let modifiers = try GoogleReaderRequestModifiers(query: QueryParameters(query: query),
                 userID: userID)
 
             if modifiers.streams.count != 1 {
