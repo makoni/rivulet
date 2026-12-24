@@ -37,31 +37,20 @@ extension RivuletCLI {
         }
 
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
-            let stored: StatusSnapshot
-            do {
-                stored = try await rivulet.storage.withConnection { connection in
+            let config = try CommandRuntime.configure(environment: environment)
+            try await CommandRuntime.withApplication(config: config) { rivulet in
+                let stored = try await rivulet.storage.withConnection { connection in
                     try await FeedRepository(connection).statusSnapshot(
                         now: SystemClock().now(), options: config.scheduler)
                 }
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
+                let snapshot = StatusSnapshot(feeds: stored.feeds.map(diagnosticRow), totals: stored.totals)
+                if signature.json {
+                    let encoded = try JSONEncoder().encode(snapshot)
+                    context.console.print(String(decoding: encoded, as: UTF8.self))
+                } else {
+                    printHumanForm(snapshot, to: context.console)
+                }
             }
-
-            let snapshot = StatusSnapshot(feeds: stored.feeds.map(diagnosticRow), totals: stored.totals)
-            if signature.json {
-                let encoded = try JSONEncoder().encode(snapshot)
-                context.console.print(String(decoding: encoded, as: UTF8.self))
-            } else {
-                printHumanForm(snapshot, to: context.console)
-            }
-
-            try await rivulet.shutdown()
         }
 
         private func diagnosticRow(_ feed: StatusSnapshot.Feed) -> StatusSnapshot.Feed {

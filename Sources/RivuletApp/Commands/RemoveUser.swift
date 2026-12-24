@@ -34,7 +34,7 @@ extension RivuletCLI {
         func run(using context: CommandContext, signature: Signature) async throws {
             let console = context.console
             let name = signature.name
-            try await AccountCommand.withStorage(environment: environment) { storage in
+            try await CommandRuntime.withStorage(environment: environment) { storage in
                 let removed = try await storage.withConnection { connection in
                     let users = UserRepository(connection)
                     guard let user = try await users.fetch(username: name), let userID = user.id else {

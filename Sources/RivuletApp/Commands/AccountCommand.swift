@@ -13,31 +13,8 @@ import Musl
 import Darwin
 #endif
 
-/// What the account commands share: the storage they open, the console reads `askCredentials`
-/// makes, the wording the port prints for a user rule, and the creation path `create-admin` and
-/// `create-user` run with the admin flag as the only difference.
+/// Console prompts, validation messages and account creation.
 enum AccountCommand {
-    /// Loads the configuration, opens the storage, runs the migrations when `RUN_MIGRATIONS` is on,
-    /// as `serve` has them gated, then runs `body` and shuts the application down on both paths.
-    ///
-    /// - Parameters:
-    ///   - environment: Environment variables used for configuration.
-    ///   - body: The command's work on the prepared storage.
-    static func withStorage(environment: [String: String],
-        _ body: (SQLiteStorage) async throws -> Void) async throws {
-        let config = try Config.load(environment: environment)
-        LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-        let rivulet = try await ApplicationFactory.makePrepared(config: config)
-        do {
-            try await body(rivulet.storage)
-        } catch {
-            try? await rivulet.shutdown()
-            throw error
-        }
-        try await rivulet.shutdown()
-    }
-
     /// `askCredentials`: the name as plain console input, then the password as the secure input,
     /// both trimmed.
     ///

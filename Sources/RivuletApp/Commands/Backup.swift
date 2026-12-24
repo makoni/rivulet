@@ -34,8 +34,7 @@ extension RivuletCLI {
         var help: String { "Writes a point-in-time copy of the database to `destination`, then exits." }
 
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
+            let config = try CommandRuntime.configure(environment: environment)
 
             let path = signature.destination
             try SQLiteStorage.validateBackupPath(path)
@@ -70,14 +69,9 @@ extension RivuletCLI {
         }
 
         private func writeBackup(_ config: Config, to path: String, verify: Bool) async throws {
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-            do {
+            try await CommandRuntime.withApplication(config: config) { rivulet in
                 try await rivulet.storage.backup(to: path)
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
             }
-            try await rivulet.shutdown()
             guard verify else { return }
             do {
                 let problems = try await verifier.problems(at: path)

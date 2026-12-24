@@ -66,19 +66,6 @@ extension RivuletCLI {
             init() {}
         }
 
-        /// What one run resolved: the account, the url, and the seven values the row carries after it.
-        private struct Outcome: Sendable {
-            let accountName: String
-            let url: String
-            let webhookURL: String
-            let ntfyEnabled: Bool
-            let ntfyPriority: Int
-            let ntfyTopic: String
-            let pushoverEnabled: Bool
-            let pushoverPriority: Int
-            let appriseURLs: String
-        }
-
         /// The environment the configuration is read from.
         let environment: [String: String]
 
@@ -86,35 +73,23 @@ extension RivuletCLI {
         var help: String { "Shows or sets a feed's own notification values, then exits." }
 
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
-            let outcome: Outcome
-            do {
-                outcome = try await resolve(signature, on: rivulet.storage, console: context.console)
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
+            try await CommandRuntime.withStorage(environment: environment) { storage in
+                let (accountName, feed) = try await settings(signature, on: storage, console: context.console)
+                context.console.print("Notifications for \(accountName): \(diagnosticOrigin(signature.url)): "
+                    + "webhook \(Self.text(feed.webhookURL)), "
+                    + "ntfy \(feed.ntfyEnabled ? "on" : "off") "
+                    + "(topic \(Self.text(feed.ntfyTopic)), priority \(feed.ntfyPriority)), "
+                    + "pushover \(feed.pushoverEnabled ? "on" : "off") "
+                    + "(priority \(Self.pushoverLabel(feed.pushoverPriority))), "
+                    + "apprise \(Self.text(feed.appriseServiceURLs))")
             }
-
-            context.console.print("Notifications for \(outcome.accountName): \(diagnosticOrigin(outcome.url)): "
-                + "webhook \(Self.text(outcome.webhookURL)), "
-                + "ntfy \(outcome.ntfyEnabled ? "on" : "off") "
-                + "(topic \(Self.text(outcome.ntfyTopic)), priority \(outcome.ntfyPriority)), "
-                + "pushover \(outcome.pushoverEnabled ? "on" : "off") "
-                + "(priority \(Self.pushoverLabel(outcome.pushoverPriority))), "
-                + "apprise \(Self.text(outcome.appriseURLs))")
-
-            try await rivulet.shutdown()
         }
 
         /// Resolves the account, reads the row it has with that url, writes the values the flags name
         /// and answers the values as the row stands after the write. The reads and the write run on one
         /// checkout, and every value is read before anything is written.
-        private func resolve(_ signature: Signature, on storage: SQLiteStorage,
-            console: any Console) async throws -> Outcome {
+        private func settings(_ signature: Signature, on storage: SQLiteStorage,
+            console: any Console) async throws -> (accountName: String, feed: Feed) {
             let url = signature.url
             let userName = signature.user ?? ""
 
@@ -144,36 +119,14 @@ extension RivuletCLI {
             let ntfyTopic = try readOverride(signature.ntfyTopic, "Ntfy topic")
             let appriseURLs = try readOverride(signature.appriseServiceURLs, "Apprise service URLs")
 
-            return try await storage.withConnection { connection in
-                let users = UserRepository(connection)
-                let feeds = FeedRepository(connection)
-
-                let (userID, accountName, rule) = try await FeedCommandAccount.resolve(
-                    name: userName, users: users)
-                if let rule { throw CLIError(rule.rawValue) }
-
-                // The row is read through the account, so the row the write applies is the row the
-                // account has; a patch that read the url alone answered the row it found first.
-                guard let feed = try await feeds.fetch(userID: userID, url: url) else {
-                    throw CLIError(FeedValidationRule.feedNotFound.rawValue)
-                }
-
-                // A value that reads as nil was not given, so its column is left as the row holds it;
-                // the word `default` answers the empty string, which is not nil, so it writes.
-                var writes = 0
-                if let value = webhookURL { feed.webhookURL = value; writes += 1 }
-                if let value = ntfyEnabled { feed.ntfyEnabled = value; writes += 1 }
-                if let value = ntfyTopic { feed.ntfyTopic = value; writes += 1 }
-                if let value = ntfyPriority { feed.ntfyPriority = value; writes += 1 }
-                if let value = pushoverEnabled { feed.pushoverEnabled = value; writes += 1 }
-                if let value = pushoverPriority { feed.pushoverPriority = value; writes += 1 }
-                if let value = appriseURLs { feed.appriseServiceURLs = value; writes += 1 }
-                if writes > 0 { try await feeds.save(feed: feed) }
-
-                return Outcome(accountName: accountName, url: url, webhookURL: feed.webhookURL,
-                    ntfyEnabled: feed.ntfyEnabled, ntfyPriority: feed.ntfyPriority,
-                    ntfyTopic: feed.ntfyTopic, pushoverEnabled: feed.pushoverEnabled,
-                    pushoverPriority: feed.pushoverPriority, appriseURLs: feed.appriseServiceURLs)
+            return try await FeedCommandAccount.settings(on: storage, name: userName, url: url) { feed in
+                if let value = webhookURL { feed.webhookURL = value }
+                if let value = ntfyEnabled { feed.ntfyEnabled = value }
+                if let value = ntfyTopic { feed.ntfyTopic = value }
+                if let value = ntfyPriority { feed.ntfyPriority = value }
+                if let value = pushoverEnabled { feed.pushoverEnabled = value }
+                if let value = pushoverPriority { feed.pushoverPriority = value }
+                if let value = appriseURLs { feed.appriseServiceURLs = value }
             }
         }
 

@@ -56,25 +56,13 @@ extension RivuletCLI {
         var help: String { "Adds one feed row and exits; it does not fetch." }
 
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
-            let outcome: Outcome
-            do {
-                outcome = try await resolve(signature, on: rivulet.storage)
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
+            try await CommandRuntime.withStorage(environment: environment) { storage in
+                let outcome = try await resolve(signature, on: storage)
+                // The name reported is the stored one, not the text the flag carried, because the row
+                // is written for the account the lookup found.
+                let id = outcome.feedID.map(String.init) ?? "-"
+                context.console.print("Added feed \(id) for \(outcome.accountName): \(diagnosticOrigin(outcome.url))")
             }
-
-            // The name reported is the stored one, not the text the flag carried, because the row
-            // is written for the account the lookup found.
-            let id = outcome.feedID.map(String.init) ?? "-"
-            context.console.print("Added feed \(id) for \(outcome.accountName): \(diagnosticOrigin(outcome.url))")
-
-            try await rivulet.shutdown()
         }
 
         /// Resolves the account and the category, applies the rules in the reference's order and
@@ -90,9 +78,8 @@ extension RivuletCLI {
                 let categories = CategoryRepository(connection)
                 let feeds = FeedRepository(connection)
 
-                let (userID, accountName, rule) = try await FeedCommandAccount.resolve(
+                let (userID, accountName) = try await FeedCommandAccount.resolve(
                     name: userName, users: users)
-                if let rule { throw CLIError(rule.rawValue) }
 
                 let title = categoryTitle.isEmpty ? Self.defaultCategoryTitle : categoryTitle
                 let category = try await categories.byTitle(userID: userID, title: title)

@@ -46,9 +46,7 @@ Sources/
 │   │                       # and the HTTP client the notification providers send through
 │   └── Validation/         # user-name, password and duplicate-name rules, in the reference's order
 ├── RivuletApp/             # application layer — the only target that knows Vapor
-│   ├── Commands/           # serve, migrate, version, refresh, status, the account commands
-│   │                       # (create-admin, create-user, reset-password, remove-user),
-│   │                       # integration-credentials + stubs
+│   ├── Commands/           # server, maintenance, accounts, API keys, feeds and OPML
 │   ├── Hashing/            # bcrypt at cost 10, HTTP checks on Vapor's thread pool
 │   ├── Logging/            # text/JSON swift-log bootstrap
 │   └── Routes/             # the health probes, the Google Reader path: the login, the handlers the
@@ -104,8 +102,17 @@ and runs Fluent's migrator on that connection. The schema and log commit or roll
 
 ## CLI
 
-ConsoleKit; the executable is a thin entry point that runs `RivuletCLI.run` and maps errors to a
-non-zero exit status — everything else lives in `RivuletApp`.
+The executable calls `RivuletCLI.run` and maps errors to a non-zero exit status.
+ConsoleKit dispatches commands in `RivuletApp`.
+
+One-shot commands that use the prepared database run inside `CommandRuntime`. It loads the
+configuration, sets up logging and closes the application even if the command fails while
+writing its output. A shutdown error cannot mask the command's own error. Backup checks its
+destination before opening the database and verifies the copy after shutdown.
+
+`FeedCommandAccount` resolves a named account or requires exactly one account when the name is
+omitted. Retention and notification settings use the same connection for this lookup, the
+account's feed lookup and any write. Reading settings leaves the feed timestamp unchanged.
 
 - `serve` — builds the app via `ApplicationFactory`, applies WAL, runs the startup integrity
   check (`PRAGMA quick_check`) before migrations, migrates when `RUN_MIGRATIONS=true`, boots,

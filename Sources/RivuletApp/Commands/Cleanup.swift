@@ -27,23 +27,11 @@ extension RivuletCLI {
 
         /// Runs the archive step and reports what it archived.
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
-            // A pass that fails leaves through the gate, so the app the command opened is shut down
-            // before the error does.
-            let archived: (read: Int, unread: Int)
-            do {
-                archived = try await Retention(policy: config.cleanup.retention).run(on: rivulet.storage)
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
+            let config = try CommandRuntime.configure(environment: environment)
+            try await CommandRuntime.withApplication(config: config) { rivulet in
+                let archived = try await Retention(policy: config.cleanup.retention).run(on: rivulet.storage)
+                context.console.print("Archived \(archived.read) read and \(archived.unread) unread entries.")
             }
-
-            context.console.print("Archived \(archived.read) read and \(archived.unread) unread entries.")
-            try await rivulet.shutdown()
         }
     }
 }

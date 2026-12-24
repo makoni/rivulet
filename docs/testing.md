@@ -112,6 +112,8 @@ the authenticated account, the rows the pins write, and the values read back thr
 is that value rather than the process clock.
 - `AcceptanceJourney.swift` — the chain the acceptance journey pin runs: account and credentials,
 OPML import, one refresh pass, then client requests over the socket.
+- `CommandLineTests` runs the built executable with closed input and also sends an OPML export
+to a missing directory. The process must report the failure, shut down cleanly and exit with code 1.
 - `SpawnedProcess.swift` — the process harness: spawns the built `rivulet` executable, reads the
 line it writes once it serves, sends signals, and reports how the child exited (`ServeProcessTests`).
 The port it hands the child stays bound by the probe socket until the run ends, so a test running
