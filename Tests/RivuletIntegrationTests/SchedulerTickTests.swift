@@ -3,24 +3,7 @@ import SQLKit
 import Testing
 @testable import RivuletCore
 
-/// One tick of the scheduler, read from `internal/cli/scheduler.go` and `internal/worker/pool.go`
-/// at commit `c4d54f87`: the tick selects the batch, hands each job to a runner, and reports what
-/// each run produced. What these pins can fail on, each checked by patching the rule and
-/// reverting: that the tick runs every job of the selected batch exactly once and nothing outside
-/// it (the control rows are not due, disabled, or at the error limit), that an empty batch runs
-/// nothing, that a failing job does not stop the rest and reports its typed case rather than
-/// wording, and that through the real pipeline the tick takes the non-forced path — the worker
-/// calls `RefreshFeed` with `forceRefresh: false`, so the request carries the stored validators —
-/// and that the schedule the pipeline wrote is the one the next tick reads. What they cannot fail
-/// on: the pool-size cap itself, because pinning a cap would need a timed wait, which the
-/// determinism rule forbids, so the pins show only that every job runs once; the order the
-/// outcomes arrive in, which concurrency does not fix; the reference's log lines and the metrics
-/// status the worker records, because RivuletCore has neither layer and `tick()` answers with
-/// outcomes instead; and that the
-/// reference pushes jobs to a channel without awaiting the batch, so a slow batch can overlap the
-/// next tick there and not here — both recorded in `docs/parity.md`. The recorder runner stands in
-/// for the pipeline in the selection pins, which therefore pin the selection and the outcome
-/// mapping, not the fetch path; the pipeline path is pinned by the last test.
+/// Exercise job selection, pool limits, failure isolation and cancellation on real SQLite batches.
 @Suite struct SchedulerTickTests {
     /// The injected instant: 2065, after the process clock, so a pin can tell the clock it was
     /// given from the process one. The schedule the pins read is 2061, so the two clocks cannot
@@ -56,6 +39,71 @@ import Testing
             ])
             #expect(outcomes.count == 2)
             #expect(outcomes.allSatisfy(isRefreshed))
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: [1, 2])
+    func cancelledTickDoesNotStartTheRestOfTheQueue(workers: Int) async throws {
+        try await withMigratedStorage { _, storage in
+            let user = try await seedGraph(storage, username: "alice")
+            for i in 1...3 {
+                _ = try await seedRow(storage, user, url: "https://example.com/\(i)", nextCheckAt: now - i)
+            }
+            let runner = WaitingRunner()
+            let limited = SchedulerOptions(pollingFrequency: .seconds(60), batchSize: 3,
+                workerPoolSize: workers, parsingErrorLimit: 3, limitPerHost: 0)
+            let scheduler = Scheduler(storage: storage, clock: FixedClock(now: now), options: limited, runner: runner)
+            let tick = Task { try await scheduler.tick() }
+            var starts = runner.starts.stream.makeAsyncIterator()
+            for _ in 0..<workers { _ = await starts.next() }
+            tick.cancel()
+            await #expect(throws: CancellationError.self) { try await tick.value }
+            #expect(await runner.count == workers)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func cancelledCycleDoesNotStartRetentionOrReportAReadFailure() async throws {
+        try await withMigratedStorage { _, storage in
+            let user = try await seedGraph(storage, username: "alice")
+            _ = try await seedRow(storage, user, url: "https://example.com/feed", nextCheckAt: now - 1)
+            let runner = WaitingRunner()
+            let clock = FixedClock(now: now)
+            let scheduler = Scheduler(storage: storage, clock: clock, options: options, runner: runner)
+            let cleanup = CleanupStep(frequency: .zero, clock: clock) { _ in
+                Issue.record("Cancellation must stop the cycle before starting retention")
+                return (0, 0)
+            }
+            let loop = CadenceLoop(scheduler: scheduler, cadence: OneTick(), interval: .seconds(1), cleanup: cleanup)
+            let task = Task { try await loop.run() }
+            var starts = runner.starts.stream.makeAsyncIterator()
+            _ = await starts.next()
+            task.cancel()
+            let reports = try await task.value
+            #expect(reports.isEmpty)
+        }
+    }
+
+    private actor OneTick: Cadence {
+        var ready = true
+
+        func wait(for interval: Duration) async -> Bool {
+            defer { ready = false }
+            return ready
+        }
+    }
+
+    private actor WaitingRunner: JobRunner {
+        let starts = AsyncStream<Void>.makeStream()
+        var count = 0
+
+        func run(job: RefreshJob) async throws {
+            count += 1
+            starts.continuation.yield()
+            let gate = AsyncStream<Void>.makeStream()
+            var iterator = gate.stream.makeAsyncIterator()
+            _ = await iterator.next()
+            try Task.checkCancellation()
         }
     }
 

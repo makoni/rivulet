@@ -8,7 +8,7 @@ Rivulet is a single binary with two faces over one core:
 ┌─────────────────────────────┐   ┌────────────────────────────────┐
 │ CLI (ConsoleKit)            │   │ HTTP server (Vapor)            │
 │ serve · migrate · add ·     │   │ Google Reader API · Fever API  │
-│ import · refresh · status … │   │ /feed-icon · /healthz          │
+│ import · refresh · status … │   │ REST v1 · icons · health       │
 └──────────────┬──────────────┘   └───────────────┬────────────────┘
                │                                  │
                └───────────────┬──────────────────┘
@@ -52,6 +52,19 @@ Sources/
 │   └── Routes/             # health, Google Reader, Fever, REST v1, icons and media proxy
 └── rivulet/                # executable: entry point only
 ```
+
+`RivuletApp` wires the server and commands to `RivuletCore`. Only the app layer imports
+Vapor. The core takes configuration values, clocks and runners as inputs.
+
+- `Scheduler` selects due feeds through `FeedRepository` and gives jobs to a `JobRunner`.
+  REST requests reach the same pipeline through `ManualRefreshes`.
+- `RefreshPipeline` builds each request, fetches and parses the response, optionally scrapes
+  pages and checks the icon. The parser receives bytes, a base URL and the check time.
+  `RefreshPipeline+Storage` reads the snapshot, checks whether a page needs scraping and
+  commits the prepared result through repositories.
+- After commit, `IntegrationDispatcher` reads settings and the newly inserted entries on a
+  separate checkout. For a saved entry it prepares the event on the caller's connection
+  before the caller changes the starred state. Delivery uses a dedicated HTTP client.
 
 ## Data model
 
@@ -211,8 +224,8 @@ first. `RestV1Response` maps errors to the JSON envelope and applies the common 
 
 ## Configuration
 
-Environment parsing follows Miniflux (`internal/config/parser.go`): keys and values are trimmed;
-empty values fall back to the defaults — except the choice options (`LOG_LEVEL`, `LOG_FORMAT`,
+`EnvironmentValues` reads exact environment keys and trims their values.
+Empty values fall back to the defaults — except the choice options (`LOG_LEVEL`, `LOG_FORMAT`,
 `POLLING_SCHEDULER`, `MEDIA_PROXY_MODE`) and `MEDIA_PROXY_RESOURCE_TYPES`, whose values are
 validated before the fallback (an empty value is an error, like upstream); booleans accept
 `1/yes/true/on` and `0/no/false/off` (case-insensitive). Deliberate differences:
@@ -226,6 +239,9 @@ validated before the fallback (an empty value is an error, like upstream); boole
   compares them as written.
 - An empty numeric value falls back to its default; upstream runs the validator first, so an empty
   `MEDIA_PROXY_HTTP_CLIENT_TIMEOUT`, for one, is an error there.
+- Polling and scheduling minutes, cleanup hours and the HTTP body size must fit in a signed
+  integer after conversion to seconds or bytes. A conversion error names the variable and
+  stops startup before opening the database.
 
 ## Storage and concurrency
 
@@ -262,9 +278,13 @@ validated before the fallback (an empty value is an error, like upstream); boole
   throws. The immediate lock makes a write batch fail cleanly instead of upgrading a read
   snapshot halfway; the tombstone guard is part of the insert statement, so a refresh cannot
   race a cleanup that commits between an existence check and the insert.
-- The scheduler reads a batch, awaits its workers and runs any due retention pass before
-  the next wait. SIGINT and SIGTERM let that cycle finish. The server cancels and joins
-  REST refreshes before stopping the notification dispatcher and closing the clients.
+- The scheduler owns a task group for one batch and starts at most `WORKER_POOL_SIZE`
+  jobs at once. A job failure frees a slot for the next job. Cancelling the tick stops
+  new jobs, waits for active children and skips pending retention. SIGINT and SIGTERM let
+  the current cycle finish, including any due retention pass.
+- The server cancels and joins REST refreshes before stopping the notification dispatcher.
+  Every concurrent dispatcher shutdown waits for in-flight sends to finish cancellation
+  before the application closes its HTTP clients.
 - A refresh snapshots request settings, validators and the feed revision. Network requests,
   parsing and sanitization run outside the write transaction. The writer rechecks ownership
   and settings before merging entries. A subscription change that affects the request or
