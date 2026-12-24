@@ -298,31 +298,56 @@ final class SpawnedProcess: @unchecked Sendable {
     }
 
     private func spawn() throws {
-        let binary = SpawnedProcess.resolveBuiltBinary()
-        var attributes = posix_spawnattr_t()
-        posix_spawnattr_init(&attributes)
+        defer { close(outputPipe[1]) }
+        pid = try Self.launch(args, environment: env) { actions in
+            posix_spawn_file_actions_adddup2(&actions, outputPipe[1], STDOUT_FILENO)
+        }
+    }
 
-        var actions = posix_spawn_file_actions_t()
-        posix_spawn_file_actions_init(&actions)
-        // The child's output goes to the pipe the pins read lines from.
-        posix_spawn_file_actions_adddup2(&actions, outputPipe[1], 1)
-        posix_spawn_file_actions_adddup2(&actions, outputPipe[1], 2)
+    /// A short-lived command needs no server port. Capture each invocation in its own file so it
+    /// can exit even if it writes more than a pipe can hold. A signal never counts as an exit code.
+    static func runCommand(_ arguments: [String], environment: [String: String]) throws
+        -> (exitCode: Int32?, output: String) {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let output = directory.path("output")
+        let pid = try launch(arguments, environment: environment) { actions in
+            posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, output, O_CREAT | O_EXCL | O_WRONLY, 0o600)
+        }
+        var raw: Int32 = 0
+        while waitpid(pid, &raw, 0) == -1 {
+            if errno != EINTR { throw SpawnedProcessError.noExitStatus }
+        }
+        let exitCode = raw & 0x7f == 0 ? (raw >> 8) & 0xff : nil
+        let data = try Data(contentsOf: URL(fileURLWithPath: output))
+        return (exitCode, String(decoding: data, as: UTF8.self))
+    }
 
-        let envStrings = env.map { "\($0.key)=\($0.value)" }
-        var envp: [UnsafeMutablePointer<CChar>?] = envStrings.map { strdup($0) }
-        envp.append(nil)
-        var argv: [UnsafeMutablePointer<CChar>?] = [strdup(binary)] + args.map { strdup($0) }
-        argv.append(nil)
-
-        let result = posix_spawn(&pid, binary, &actions, &attributes, argv, envp)
-        if result != 0 {
-            throw SpawnedProcessError.spawnFailed(result)
+    /// Use the same POSIX launcher for concurrent CLI and server tests. Set up all redirections
+    /// in the child so the test runner never changes its own standard streams.
+    private static func launch(_ arguments: [String], environment: [String: String],
+        redirectOutput: (inout posix_spawn_file_actions_t) -> Int32) throws -> pid_t {
+        func check(_ result: Int32) throws {
+            if result != 0 { throw SpawnedProcessError.spawnFailed(result) }
         }
 
-        // The parent's copy of the write end is closed at once: the reader sees the end of the
-        // stream when the child is gone, which is the event that answers a read for a line that
-        // never came.
-        close(outputPipe[1])
+        var actions = posix_spawn_file_actions_t()
+        try check(posix_spawn_file_actions_init(&actions))
+        defer { posix_spawn_file_actions_destroy(&actions) }
+        try check(posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0))
+        try check(redirectOutput(&actions))
+        try check(posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO))
+
+        let binary = resolveBuiltBinary()
+        let argv = ([binary] + arguments).map { strdup($0) } + [nil]
+        let envp = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+        defer {
+            argv.forEach { free($0) }
+            envp.forEach { free($0) }
+        }
+        var pid: pid_t = 0
+        try check(posix_spawn(&pid, binary, &actions, nil, argv, envp))
+        return pid
     }
 
     private func startReader() {
