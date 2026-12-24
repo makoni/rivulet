@@ -8,17 +8,25 @@ afterthought — they run in CI together with unit tests.
 | Level | Location | Scope |
 | --- | --- | --- |
 | Unit | `Tests/RivuletCoreTests`, `Tests/RivuletAppTests` | Pure logic: date parsing, charset, sanitizer rules, merge decisions, scheduling math, config, OPML, log formatting |
-| Fixture/golden | `Tests/RivuletCoreTests/Fixtures/` (target resources, added in stage 3) | Ported Miniflux corpora: encoding (11 files), parser (8 upstream and 4 local examples), XML (3), sanitizer (2) — input bytes → golden output — plus the three corpora the port wrote from the reference's output: the hostile sanitizer corpus, the XML tolerance table and the parser error corpus |
+| Fixture/golden | `Tests/RivuletCoreTests/Fixtures/` (target resources) | Ported Miniflux corpora: encoding (11 files), parser (8 upstream and 4 local examples), XML (3), sanitizer (2) — input bytes → golden output — plus the three corpora the port wrote from the reference's output: the hostile sanitizer corpus, the XML tolerance table and the parser error corpus |
 | Integration | `Tests/RivuletIntegrationTests` | Real SQLite in a temp dir, local stub feed server, the full Vapor app over real HTTP |
 | Documentation | `Tests/RivuletAppTests/DocumentationConsistencyTests.swift` | The README, the deployment docs, the DocC catalog and the deploy examples show only registered commands, declared flags and configuration variables; the README's configuration table lists exactly the variables the configuration reads; every public declaration has a doc comment |
 | Manual | `Scripts/` | Real clients, the static release build, the DocC archive and rough performance numbers — see below |
 
-The integration test target is added to `Package.swift` in stage 0 (no `XCTVapor`: app tests speak
-to a real socket through Vapor's client). Fixture files are target resources (`resources:
-[.copy("Fixtures")]`, read via `Bundle.module`), as stage 3 landed them. Part of this level spawns
-the built executable rather than running the app in-process; that is the process harness
-(`Support/SpawnedProcess.swift`, used by `ServeProcessTests`), whose header comments state its
-rules, and it is what reads the facts only a process can answer.
+Integration tests use real sockets with Vapor's client. SwiftPM copies the fixtures
+as resources and tests read them through `Bundle.module`. The process harness
+(`Support/SpawnedProcess.swift`) launches the built executable to check signals, exit
+codes and shutdown behavior.
+
+`AcceptanceJourneyTests` creates accounts and integration credentials through the CLI,
+imports OPML and refreshes local feeds before exercising Google Reader and Fever over
+HTTP. Expected values come from the fixture and independent SQL reads. Miniflux has
+little Fever test coverage, so the [Fever contract](reference-notes.md#fever-api-internalfever)
+comes from its handlers.
+
+A previous comparison with a running Miniflux 2.3.3 on a shared corpus found only the
+[documented differences](parity.md). The comparison harness has been retired.
+See [hands-on verification](clients.md#hands-on-verification) for real app results.
 
 ## Workflow (TDD)
 
@@ -305,7 +313,7 @@ cannot be seen through the sanitizer output and are asserted through the tokeniz
 a tag name, a NUL in an attribute key — neither is ever in the allowlist — the shape of the entity
 table, and where comment data ends, because the renderer writes nothing for a comment.
 
-The hostile corpus the plan names is `SanitizerHostileCorpusTests` over
+`SanitizerHostileCorpusTests` reads
 `Fixtures/sanitizer/hostile_corpus.txt`: 146 inputs that try to make the sanitizer write active
 content, each with the output the reference produced for it and the rule that output pins. The inputs are ours, not
 upstream's; the outputs were written by running Miniflux v2.3.3 at commit `c4d54f87` with the
@@ -329,7 +337,7 @@ elements in `parse.go` is pinned by the two cases that mirror `TestDeeplyNestedp
 reaches it by panicking and its own parse recovers that as an error, so a chain one past the limit
 answers with nothing, and the port refuses at the same count.
 
-The XML tolerance table (`XMLToleranceTests`) is the run the plan's test-plan item asks for: 52
+The XML tolerance comparison behind `XMLToleranceTests` covered 52
 inputs over the four quirk classes, read through `NewXMLDecoder` and `Token()` — the reader path,
 not `Decode` — with the same reference and the same method the parser corpus uses, comparing the
 token stream and how the stream ends. The run found no divergence, so the table in
@@ -404,7 +412,9 @@ The [release workflow](../.github/workflows/release.yml) tests packaging on pull
 touch the release files. It uses Swift 6.4.4 with the matching SDK and verifies the SDK against
 the checksum in [Swift's release metadata](https://www.swift.org/api/v1/install/releases.json).
 Only a `v*` tag matching the version in the source and changelog can trigger publication.
-The release job uploads the checked binary and its checksum together.
+`Scripts/package-installer.sh` embeds the deployment files, versioned binary URL and
+SHA-256 digest in `install.sh`. The release job uploads the installer, the checked
+static Linux x86-64 executable and its checksum together.
 
 ### Diagnosing failed test runs
 

@@ -6,7 +6,7 @@ import Vapor
 @testable import RivuletApp
 @testable import RivuletCore
 
-///The route this stage registers, read over a real socket: what the port answers for the call Capy
+///The route Rivulet registers, read over a real socket: what the port answers for the call Capy
 ///Reader's `minifluxclient` declares, `GET /v1/me`. What each pin can fail on, with the
 ///patch its probe names: - the path the pattern registers — a patch that renamed the path the
 ///registration line writes. This is the patch that reaches every pin here except the one for the

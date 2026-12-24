@@ -5,10 +5,8 @@ import Vapor
 import RivuletApp
 @testable import RivuletCore
 
-/// The acceptance journey: one chain run per pin, in the order `docs/plan/stage-5-apis.md` names it
-/// — the two console runs that build the account and its credential pairs, the OPML run that writes
-/// the rows, the pass over the batch that writes the entries, and the socket the client requests go
-/// to.
+/// Create the account and integration credentials through the console, import
+/// subscriptions from OPML, refresh them and exercise the client APIs over HTTP.
 ///
 /// What each pin can fail on, one rule per pin, each checked by patching the rule and reverting:
 ///

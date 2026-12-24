@@ -1,18 +1,11 @@
 import Foundation
 
-/// The free-space check the `backup` run makes at its start.
-///
-/// The reference has no free-space check at all: its CLI dispatches by flags and has no backup
-/// command, so this rule is the port's own, recorded in `docs/parity.md`. The estimate is the bytes
-/// the source holds as the filesystem reads them, times the factor `docs/plan/stage-1-storage.md`
-/// documents for `VACUUM INTO` (2), with the bytes the WAL holds counted, because the copy is built
-/// from the rows the source has not checkpointed yet. The room is read at the directory the copy is
-/// written to — the current directory for a destination named as a bare name, which is where such a
-/// copy lands — and the comparison is read as strictly less, so a destination with exactly the
-/// estimate holds the copy. A room the filesystem cannot read answers a refusal, because the run
-/// cannot know whether the copy fits.
+/// Checks room for `VACUUM INTO` in the destination directory, using the current
+/// directory for a bare filename. The estimate includes the source WAL because
+/// uncheckpointed changes also enter the snapshot. Exactly enough space is accepted.
+/// If available space cannot be determined, the command refuses the backup.
 public struct FreeSpaceCheck: Sendable {
-    /// The factor the estimate is built with, as `docs/plan/stage-1-storage.md` documents it.
+    /// Multiplier for the combined byte size of the source database and its WAL.
     public static let factor: Int64 = 2
 
     private let space: any FileSystemSpace

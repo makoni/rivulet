@@ -19,7 +19,7 @@ struct RestV1Response {
 
     /// `withCORSHeaders`: the three names the reference writes before the read runs, so the answer
     /// the read gives carries them. `Access-Control-Max-Age` belongs to the reference's OPTIONS
-    /// branch, which stays in stage 9, so nothing here writes it.
+    /// branch. Rivulet does not register that branch.
     static func corsHeaders() -> HTTPHeaders {
         var headers = HTTPHeaders()
         headers.add(name: "Access-Control-Allow-Origin", value: "*")

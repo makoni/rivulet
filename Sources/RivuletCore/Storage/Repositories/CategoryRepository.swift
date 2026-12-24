@@ -120,10 +120,7 @@ public struct CategoryRepository {
             .first()
     }
 
-    /// `FirstCategory`: the row this account has with the smallest title, which is not the row that
-    /// came first. `CategoryRepositoryTests` pins the order, the account filter and the answer for
-    /// a row that is not there. The reference reads `hide_globally` on the same row, which this
-    /// port's schema does not have.
+    /// Returns the user's first category in title order, or `nil` if there are none.
     public func first(userID: Int) async throws -> Category? {
         try await Category.query(on: database)
             .filter(\Category.$userID == userID)
@@ -162,9 +159,7 @@ public struct CategoryRepository {
         return row != nil
     }
 
-    /// `UpdateCategory` for the rename path: writes the title the request carries. The reference's
-    /// statement also writes `hide_globally`, which this port's schema does not have, and it does
-    /// not stamp `updated_at`, which this port stamps on every mutation.
+    /// Renames a category and stamps `updated_at` without changing `hide_globally`.
     public func setTitle(userID: Int, categoryID: Int, title: String) async throws {
         try await Category.query(on: database)
             .filter(\Category.$userID == userID)

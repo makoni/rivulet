@@ -4,9 +4,8 @@ import Vapor
 import RivuletApp
 @testable import RivuletCore
 
-/// The chain one journey pin runs, in the order `docs/plan/stage-5-apis.md` names it: the two
-/// console runs that build the account and its credential pairs, the OPML run that writes the rows,
-/// the pass over the batch that writes the entries, and the socket the client requests go to.
+/// Create the account and integration credentials through the console, import
+/// subscriptions from OPML, refresh them and exercise the client APIs over HTTP.
 ///
 /// The helper asserts nothing, so a pin is where a failure is recorded. A patch that changes what
 /// an earlier link writes changes what the later links read, which is what the suite header names.

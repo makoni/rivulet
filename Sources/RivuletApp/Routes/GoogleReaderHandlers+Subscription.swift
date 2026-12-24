@@ -9,7 +9,7 @@ import Vapor
 /// check, the URL rule, the validation order and the document shapes — and add the choices that are
 /// their own: which endpoints apply the output check, which status each error becomes, the order
 /// the guards run in, and which storage value each branch writes. The discovery this path calls is
-/// the minimal scan the plan names, recorded in `docs/parity.md`.
+/// documented in `docs/parity.md` under Google Reader subscriptions.
 extension GoogleReaderHandlers {
     /// `subscriptionListHandler`. The output check is this handler's choice, and the feeds answer
     /// in the order the reference's default sort read builds them.

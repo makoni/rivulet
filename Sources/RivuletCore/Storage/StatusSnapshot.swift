@@ -2,18 +2,10 @@ import Foundation
 
 /// The feed-state snapshot `rivulet status` prints: one entry per feed row plus the counts.
 ///
-/// The reference has no status command, so this shape is the port's own machine-readable contract,
-/// recorded in `docs/parity.md`: `docs/plan/stage-6-cli.md` keeps it stable for monitoring and for
-/// the stage-4 soak, which reads these values repeatedly. The keys mirror the column names the
-/// storage layer uses, because a contract that monitoring scripts read must not rename what it
-/// reports: `id`, `user_id`, `title`, `url`, `site_url`, `fetched_at`, `next_check_at`,
-/// `parsing_error_count`, `parsing_error_message`, and for the counts `feeds`, `enabled`,
-/// `disabled`, `due`, `at_error_limit`. The one row key that is not a column is `enabled`, which
-/// reports the `disabled` column as its positive form.
-///
-/// Two values are read as they are stored rather than as the schema's default: the stamps are `nil`
-/// for a row that has never been checked or fetched, and `due` is the pick the batch rules make
-/// at the instant the caller names, so the switches that read a zero as off show up in it.
+/// The JSON keys are a stable monitoring interface. They mirror the database columns
+/// except for `enabled`, which inverts `disabled`. Missing timestamps encode as null.
+/// The due count uses the scheduler's selection rules at the supplied instant.
+/// The command redacts sensitive fields before printing the snapshot.
 public struct StatusSnapshot: Sendable, Codable {
     /// One feed row, as the storage holds it.
     public struct Feed: Sendable, Codable {
@@ -23,19 +15,19 @@ public struct StatusSnapshot: Sendable, Codable {
         /// Owner of the row, which the snapshot does not filter on.
         public let userID: Int
 
-        /// Feed title, empty until the first successful fetch fills it.
+        /// Stored feed title, which may be empty.
         public let title: String
 
         /// Feed URL.
         public let url: String
 
-        /// Site the feed links to, empty until the first successful fetch fills it.
+        /// Stored site URL, which may be empty.
         public let siteURL: String
 
         /// Whether the scheduler runs this row, which the batch gate excludes when it is false.
         public let enabled: Bool
 
-        /// Unix seconds of the last successful fetch, `nil` for a row that has never been fetched.
+        /// Unix seconds of the last recorded check, including failures, or `nil` before the first check.
         public let fetchedAt: Int?
 
         /// Unix seconds of the next scheduled check, `nil` for a row the schedule has not set.

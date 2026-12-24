@@ -1,36 +1,33 @@
 # Rivulet documentation
 
-Rivulet is a lightweight, self-hosted feed reader for personal servers — a Swift port of
-[Miniflux](https://github.com/miniflux/v2) (behavioral reference: v2.3.3) with SQLite storage, a
-CLI-first interface and no web UI.
+Rivulet is a self-hosted feed reader with SQLite storage, a CLI and three client APIs.
+Start with the [project README](../README.md) or the [user guide](../Sources/RivuletCore/RivuletCore.docc/).
 
-## Contents
+## Running Rivulet
 
-| Document | Description |
+- [Install on Linux](install.md) and [connect a reader](clients.md).
+- [Deploy and operate the server](deploy.md) or [back up and restore SQLite](backup-restore.md).
+- Review [security controls](security.md) and [performance measurements](performance.md).
+
+## Developing Rivulet
+
+| Guide | Use it to |
 | --- | --- |
-| [Implementation plan](plan/README.md) | The stage table and the decisions each stage set; open work is in issues |
-| [Architecture](architecture.md) | Module layout, data model, SQLite design decisions |
-| [Backup and restore](backup-restore.md) | Snapshots, restoring a database, disk-space housekeeping |
-| [Testing strategy](testing.md) | Test levels, TDD workflow, infrastructure, fixtures, manual scripts |
-| [Reference notes](reference-notes.md) | Verified Miniflux v2.3.3 behavior condensed for the plan |
-| [Parity notes](parity.md) | Where Rivulet knowingly differs from Miniflux, and why |
-| [Security checklist](security.md) | SSRF, size and time caps, auth, sanitizer bypass, dependency audit |
-| [Clients](clients.md) | The supported client apps, how to connect each, and what has been verified |
-| [Performance notes](performance.md) | Rough timings from `Scripts/perf.sh` |
-| [Linux installation](install.md) | Install a systemd service and connect readers through an existing HTTPS site |
-| [Deploy runbook](deploy.md) | Installing, running, backing up and upgrading on a server |
-| [AGENTS.md](../AGENTS.md) | Working agreement for AI agents and contributors (TDD-first) |
+| [Working agreement](../AGENTS.md) | Check the review rules, testing requirements and definition of done |
+| [Architecture](architecture.md) | Trace dependencies, storage, [feed parsing](architecture.md#feed-parsing), the CLI and [supported REST endpoints](architecture.md#rest-v1-endpoints) |
+| [Testing](testing.md) | Run the suites, diagnose failures and locate recovery tests |
+| [Reference notes](reference-notes.md) | Look up verified behavior of Miniflux v2.3.3 |
+| [Parity notes](parity.md) | Understand intentional differences and platform constraints |
+| [Fixture sources](../Tests/RivuletCoreTests/Fixtures/README.md) | Reproduce the parser and sanitizer comparisons |
 
-## Plan at a glance
+Build the DocC archive with `Scripts/build-docs.sh`. The site is published separately.
+`DocumentationConsistencyTests` checks commands, flags, configuration and public documentation.
 
-Eleven stages, from foundation to the post-MVP backlog; the MVP is stages 0–8. The remaining work
-is the open issues in this repository, and the stage table in [plan/README.md](plan/README.md)
-names the issues that belong to each stage.
+## Work and release tracking
 
-## User documentation
-
-The user-facing documentation is the DocC catalog next to the code,
-`Sources/RivuletCore/RivuletCore.docc/`: a table of contents, four concept articles and one
-tutorial. `Scripts/build-docs.sh` builds the archive; publishing the site happens outside this
-repository. `DocumentationConsistencyTests` keeps the catalog in sync with the CLI and the
-configuration.
+Use [open issues](https://github.com/makoni/rivulet/issues) for pending work. Consult
+[merged pull requests](https://github.com/makoni/rivulet/pulls?q=is%3Apr+is%3Amerged) and
+[git history](https://github.com/makoni/rivulet/commits/main/) for completed changes.
+For 0.1.0, finish the [technical audit](https://github.com/makoni/rivulet/issues/180) and
+[manual checks](https://github.com/makoni/rivulet/issues/130) before
+[tagging and publishing](https://github.com/makoni/rivulet/issues/112).

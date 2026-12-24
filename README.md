@@ -7,20 +7,6 @@ A lightweight, self-hosted feed reader — a Swift port of [Miniflux](https://gi
 > and upgrade notes and the [release checklist](https://github.com/makoni/rivulet/issues/130)
 > for the remaining checks.
 
-Stage states as `docs/plan/README.md`'s table states them:
-
-- Stage 0 - Foundation: done
-- Stage 1 - Storage layer: done
-- Stage 2 - Feed fetching: done
-- Stage 3 - Parsing & sanitization: merged
-- Stage 4 - Ingestion & scheduling: done
-- Stage 5 - Client APIs & OPML: complete
-- Stage 6 - CLI & operations: criteria met
-- Stage 7 - Acceptance & hardening: done in code
-- Stage 8 - Packaging & deployment: done in code
-- Stage 9 - Post-MVP backlog: in progress
-- Stage 10 - Miniflux REST v1 subset: done in code
-
 ## Install on Linux
 
 On a fresh Debian or Ubuntu x86-64 server with systemd, install the latest published release
@@ -63,7 +49,7 @@ A small, single-binary RSS/Atom reader for a personal server:
 - **Built with** — [Vapor 4](https://vapor.codes),
   [Fluent](https://docs.vapor.codes/fluent/overview/) + [SQLite](https://www.sqlite.org),
   [SwiftSoup](https://github.com/scinfu/SwiftSoup) for the entry text. The feed parser and the HTML
-  sanitizer are Rivulet's own; `docs/plan/spike-3-parser.md` records why.
+  sanitizer use [custom parsing rules](docs/architecture.md#feed-parsing).
 
 ## Commands
 

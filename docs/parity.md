@@ -1,11 +1,16 @@
 # Parity notes
 
-Where Rivulet differs from Miniflux, and why. Reference-verified behavior itself lives in
-[reference-notes.md](reference-notes.md); this file records the places where the port knowingly
-diverges — because a platform facility behaves differently, or because the reference does something
-we choose not to copy. Stage 7 consolidates and re-checks these notes.
+Compare Rivulet with [Miniflux v2.3.3](reference-notes.md). The reference notes describe
+upstream rules. This guide explains the differences that affect stored data, CLI output and
+client responses.
 
-## Charset decoding (stage 3)
+- [Parsing](#charset-decoding), [sanitization](#html-sanitizer) and [scraping](#scraper)
+- [Refresh](#refresh-pipeline), [scheduling](#scheduler-tick) and [monitoring](#status-contract)
+- [Google Reader](#google-reader-auth-path), [Fever](#fever-path) and [REST v1](#rest-v1-api-keys)
+- [Migrations](#versioned-migrations), [backup](#maintenance-commands) and [accounts](#account-commands)
+- [Media proxy](#media-proxy) and [notifications](#notification-providers)
+
+## Charset decoding
 
 **Matching the reference.**
 
@@ -49,7 +54,7 @@ implemented directly.
 None of these differences is observable on the ported fixture corpus: all fixture assertions the
 reference makes are reproduced. Valid documents in a legacy encoding decode identically.
 
-## XML reader (stage 3)
+## XML reader
 
 **Matching the reference.** The buffer rules, `space`, `attrval`, `text`, the comment, CDATA and
 directive reading, `getc` and `mustgetc`, the namespace scope and the end-of-root rule follow
@@ -90,7 +95,7 @@ reports them.
 | Names inside a reconstruction | as written, because the bytes are the ones read | as the tokenizer resolved them, because the tree keeps the resolved name | A document with an aliased prefix writes the resolved namespace here; no fixture covers it |
 | The two ways of reading an element | `",chardata"` is the character data at the element's own level, while `innerContent` (Miniflux's own type, `internal/reader/xml/decoder.go`) collects every character token, including the ones inside a child | the same two, kept apart as `XMLElement.text` and `XMLElement.innerContent`, which is why content is stored in document order | None; the difference between the two is pinned by a test |
 
-## Date parsing (stage 3)
+## Date parsing
 
 **Matching the reference.**
 
@@ -146,7 +151,7 @@ point's, because it needs a clock.
 | Trimming | `strings.TrimSpace`, which also trims Unicode whitespace | Go's `asciiSpace` set | Input that starts or ends with a non- ASCII space is trimmed there and left as it is here |
 | A layout that does not match | a `ParseError` naming the layout, the layout element and the value element | no match, because the reference only cares whether a layout matched; the entry point reports the failure after the last layout | The text differs; which layout matched, and the value it read, are the same |
 
-## URL layer (stage 3)
+## URL layer
 
 **Matching the reference.**
 
@@ -202,17 +207,16 @@ attribute, and `ResolveReference` does not hand `OmitHost` to the value it resol
 | Authority user part | `Userinfo` keeps the username and password decoded separately and re-escapes them when the string is rebuilt | the user part is kept as it was read | The rebuilt string can differ for an escaped user part; nothing in the reader uses the split |
 | Error wording | sentences such as `invalid port %q after host` and `missing protocol scheme` | cases naming the offending character, port or escape, with the escape named as Go names it — at most three bytes of it | The text differs; which value fails is the same, and the reader acts on the failure, not on the text |
 
-## HTML sanitizer (stage 3)
+## HTML sanitizer
 
 **Matching the reference.**
 
-- The sanitizer does not read through SwiftSoup, which the stage 3 plan named for it. The output the
-reference writes is the string it builds itself — the element name, then the attributes in the order
-they were read, except for a formatting element, which is the case below — so attribute order, name
-lowercasing, entity decoding, the raw-text states and the open-element depth guard have to be the
-port's own. SwiftSoup does not expose the attributes it parsed (`Node.attributes` is internal to the
-module), it has no depth guard at all, and its tree builder is not the one the reference's rules are
-read against. SwiftSoup is still the dependency `EntryText` uses.
+- Rivulet builds sanitized HTML from its own tokenizer and fragment tree. Matching
+  Miniflux requires control over attribute order (including formatting elements),
+  lowercase names, decoded entities, raw text and the open-element depth limit.
+  SwiftSoup's parsed attributes are internal and its tree builder has different rules.
+  `EntryText` still uses SwiftSoup.
+
 - The tokenizer and the insertion modes are traced against `golang.org/x/net/html` (BSD-3-Clause).
 `miniflux/go.mod` pins v0.57.0, which is what the reference parses with, and the copy the rules were
 read from is the module cache at that version, which is also what a corpus value can be checked
@@ -311,7 +315,7 @@ scalar reports the same table. The trim half is pinned by `StripTagsTests` and t
 | The Vimeo `dnt=1` append | the link is written as it was read | rebuilt from the parsed parts | A query that is not already in the canonical form is re-encoded, so the string differs; one that is, is written the same |
 | `escape` and `unescape` | `&#34;`, `&#39;` and `&#13;`, and the no-semicolon fallback outside attribute mode | the same, pinned by tests, for a lone CR | A decoded `&#13;&#10;` is one `Character` grapheme in Swift, so the pair is written raw where the reference writes `&#13;` and a newline |
 
-## Format adapters (stage 3)
+## Format adapters
 
 **Matching the reference.** An adapter fills the normalized model by matching the tree against the
 namespaces the reference's field tags name, so the chains, the fallback orders and where a value is
@@ -371,7 +375,7 @@ fails on anything else the alphabet does not have. Go reports padding that is no
 error; Swift's `Data(base64Encoded:)` answers `nil` for the same input, which is the same outcome
 here, because a failed read leaves the content empty.
 
-## JSON reader (stage 3)
+## JSON reader
 
 **Matching the reference.** Miniflux has no JSON reader code to port: its JSON adapter reads a feed
 through `encoding/json`, so this layer mirrors the part of that source the reader reads through —
@@ -394,7 +398,7 @@ so they are kept because the tree is built from them.
 | Case | Reference | Rivulet | Impact |
 | --- | --- | --- | --- |
 | The path that reads the document | `Decode` — the path the reference's JSON adapter takes — reads one value and breaks at the first `scanEnd`, so nothing after the top-level value is examined; `Unmarshal`, which validates the whole document with `checkValid` first, does examine it and reports the failure at the first byte after the value | the `Decode` path: for a container the byte that closes it is the last byte read, because `readValue` tests `scanEnd` against an invented space, and for a scalar the byte that ends the literal is read, because it is what decides whether the literal had ended, but `stateEndTop` reports `scanEnd` for whatever it is, so the machine stops there | `1garbage`, `1 2` and `{"a":1}garbage` read here without a failure. `Unmarshal` reports invalid character 'g' after top-level value ` for `1garbage ` and the same for the other two, and `Decode reports no syntax error at all for them |
-| An empty document | `Decode` reports `io.EOF` when nothing was read and `io.ErrUnexpectedEOF` when a value is left open; `checkValid` reports both as `unexpected end of JSON input` | one failure, `unexpectedEnd`, for the two | Only the error identity separates them in the reference; the one message the port carries is the Telegram decode failure, recorded in "Notification providers (stage 9)" |
+| An empty document | `Decode` reports `io.EOF` when nothing was read and `io.ErrUnexpectedEOF` when a value is left open; `checkValid` reports both as `unexpected end of JSON input` | one failure, `unexpectedEnd`, for the two | Only the error identity separates them in the reference; the one message the port carries is the Telegram decode failure, recorded in "Notification providers" |
 | Input that ends where a state still needs a byte | `readValue` uses the invented space only to decide whether to break, so it reports `io.ErrUnexpectedEOF` there, while `checkValid` reports that space as invalid in the state's context — `invalid character ' ' in numeric literal` for `{"a":-` | the end of input, `unexpectedEnd`, which is what `readValue` reports; the context the state names is not kept | None on the `Decode` path; a reader that validated the whole document would name the state |
 | Invalid UTF-8 inside a string | `unquoteBytes` coerces the bytes to well-formed UTF-8, one U+FFFD per byte that is not a valid encoding, because `utf8.DecodeRune` reports one byte at a time and rejects an overlong form, an encoding of a surrogate and a form above U+10FFFF | the same checks, written out rather than left to Swift's UTF-8 decoder, so the one-byte-at-a-time rule is the reader's own | None; Swift's decoder answers the same for the cases pinned, so the difference is which code keeps the rule |
 | The order an object keeps | `map[string]any` keeps no order and one value per key, so a repeated key is folded and the value it holds is the last assignment | the tree keeps the members as the document wrote them, so a repeated key stays two members; the last-wins rule is pinned in `JSONFieldReadTests` | Order is what the field read walks, which the reference could not pin |
@@ -402,7 +406,7 @@ so they are kept because the tree is built from them.
 | A number | `Number` keeps the literal, and the conversion is a property of the target type (`ParseInt`, `ParseFloat`, overflow), with `null` setting a map or a slice to zero while leaving a primitive or a string as it was | the tree keeps the literal as the machine read it and the field read converts it per target, which is what `int64` and `int` mean there | None; the conversion and the `null` per target are pinned in `JSONFieldReadTests` |
 | Depth | The token scanner accepts 10,000 nested containers. | The standalone scanner keeps that limit. The shared JSON tree reader stops at 128 open arrays and objects combined. | Feeds, API request bodies and provider responses above the tree limit return a parse error. |
 
-## JSON Feed adapter (stage 3)
+## JSON Feed adapter
 
 **Matching the reference.** Miniflux has no field-read code to port either: the adapter decodes the
 document straight into the structs `json.go` declares, so `JSONFieldRead` mirrors what `decode.go`
@@ -426,9 +430,9 @@ the table has.
 | Case | Reference | Rivulet | Impact |
 | --- | --- | --- | --- |
 | The name a field matches | `foldName` also accepts a case-insensitive name, as the reader section records | not ported: the walk matches the name as the document wrote it | `{"Title": "x"}` matches `title` in the reference and not here; pinned by `JSONFieldReadTests.nameMatchIsExact` |
-| `UnmarshalTypeError` | keeps the value word, the type and the byte offset, and the message is built from them: `json: cannot unmarshal number into Go value of type string` | the two words are the case's values — the kind the literal is, and Go's rendering of the field type (`json.JSONFeed`, `json.JSONAuthor`, `json.JSONHub`, `[]json.JSONItem`, `[]json.JSONAttachment`, `[]string`, `int64`, `int`, `bool`, `string`) — and the offset is not modelled | None for the adapter, whose pins name the two words; the Telegram decode failure carries the case as the port names it, recorded in "Notification providers (stage 9)" |
+| `UnmarshalTypeError` | keeps the value word, the type and the byte offset, and the message is built from them: `json: cannot unmarshal number into Go value of type string` | the two words are the case's values — the kind the literal is, and Go's rendering of the field type (`json.JSONFeed`, `json.JSONAuthor`, `json.JSONHub`, `[]json.JSONItem`, `[]json.JSONAttachment`, `[]string`, `int64`, `int`, `bool`, `string`) — and the offset is not modelled | None for the adapter, whose pins name the two words; the Telegram decode failure carries the case as the port names it, recorded in "Notification providers" |
 
-## Parser fixture corpus (stage 3)
+## Parser fixture corpus
 
 The corpus includes eight upstream inputs and four local examples, covering RSS 0.91, 0.92
 and 2.0, RDF, Atom 0.3 and 1.0, and JSON Feed 1.1. `ParserCorpusTests` compares the results
@@ -440,259 +444,123 @@ and text alternatives. Dates are compared by epoch and offset. Zone names depend
 reference machine's time zone data. The large Atom fixture has equal published and updated
 dates, so it cannot distinguish which one was chosen.
 
-## Refresh pipeline (stage 4)
+## Refresh pipeline
 
-**Matching the reference.**
+Follow [the reference sequence](reference-notes.md#scheduling-and-refresh) from the
+user-scoped lookup to the conditional request, error record or successful merge.
+The following differences affect failure recovery and concurrent writes.
 
-- The pipeline runs `RefreshFeed`'s order (`internal/reader/handler/handler.go` at commit
-`c4d54f87`): the user-scoped lookup, the check stamp, the schedule fixed before the request, the
-fetch, the `429` reschedule before the failure is reported, then the failure record or the
-parse-and-store path. The verified rules are in `docs/reference-notes.md`; the pins read the
-reference's values, not this implementation's.
+- Miniflux writes entries in individual transactions and records a failure separately.
+  Rivulet prepares entries and the icon before taking the SQLite write lock, then commits
+  the merge and feed state together. Fetch and parse errors reach the caller **after**
+  their record commits. Malformed XML, invalid JSON and unknown formats keep the previous
+  validators and entries. Cancellation during a network request leaves the feed due.
+- Scheduled, CLI and REST refreshes may share a revision. The first commit owns existing
+  entries, the schedule, validators, error state and icon. A later response can still insert
+  missing entries and notify for those alone. A stale failure reaches the caller without
+  changing the winning schedule. Changed request or processing settings invalidate the old
+  response. See [storage and concurrency](architecture.md#storage-and-concurrency).
+- Miniflux reads `time.Now()` independently in `CheckedNow` and `ScheduleNextCheck`.
+  Rivulet uses an injected check time. Both start from the configured policy each time.
+  Rivulet's stored `check_interval` column does not set the interval.
+- Miniflux localizes errors. Rivulet exposes typed errors to callers. CLI and database
+  descriptions for XML and JSON failures omit input values such as malformed names and
+  numeric literals.
+- Miniflux can suppress entry updates with `ignore_entry_updates`. Rivulet has no such
+  column. The condition is `forceRefresh || !crawler`. A normal refresh leaves existing
+  crawler entries alone. See `RefreshScraperTests` and [scraping](#scraper).
+- Rivulet omits parsed feed language, the refresh-time duplicate effective URL check and
+  the reference processor's user filters and rewrite rules. REST entry responses compute
+  `reading_time` on demand. Refresh checks the stored feed's icon.
 
-- An XML or JSON decoding failure records the failed check and its retry schedule, just
-  like an unknown format. A failed response leaves the previous validators and entries intact.
+## Scheduler tick
 
-**What differs.**
+The [batch selection rules](reference-notes.md#batch-selection-and-manual-refresh)
+apply across all accounts. `SchedulerBatchTests` checks the strict due cutoff, disabled
+feeds, error and batch limits, ordering and host cap. Equal `next_check_at` values have
+no specified order. The index can produce the same order even without an explicit sort.
+SQLite's non-null flag makes `IS false` and `= 0` equivalent here.
 
-- The reference opens one transaction per entry, in `RefreshFeedEntries`, and writes the failure
-record as its own statement. Rivulet prepares the entries and icon before taking the SQLite
-write lock. The merge and feed state commit together. A fetch or parse error is thrown after
-its failure record commits. Cancellation during a network request leaves the feed due.
-- Scheduled, REST and CLI refreshes can read the same feed revision. The first commit owns
-the schedule, validators, error state, icon and updates to existing entries. A later response
-for that revision can still insert previously unseen entries and notify for those alone.
-A delayed failure still reaches the caller. If the subscription's request or processing
-settings changed, the old response is discarded. These SQLite rules are local to Rivulet.
-- The reference reads `time.Now()` inside `CheckedNow` and `ScheduleNextCheck`. The port reads the
-clock through an injected seam, which `docs/plan/stage-4-ingestion.md` asks for; the rule applied to
-the value is the same, and the seam is what lets a test pin the stamp.
-- Miniflux localizes the recorded message. Rivulet keeps the typed error for callers and
-  reports a short description for XML and JSON failures in the CLI and database. The
-  description omits input values such as malformed names and numeric literals.
-- The reference gates the entry-update branch on `crawler` and `ignore_entry_updates`. Rivulet stores
-`crawler` on the feed row and reads it, and has no `ignore_entry_updates` column, so the gate is
-`forceRefresh || !crawler`: a known entry is refreshed on a forced refresh or for a feed that does not
-ask for scraping, and is left alone for a crawler feed. The `crawler` half is pinned by
-`RefreshScraperTests`: `theEntryUpdateGateIsClosedForACrawlerFeedAndOpenForAFeedWithoutIt`.
-- Rivulet's feed row carries a per-feed `check_interval` column, which the reference's `model.Feed`
-does not have. Nothing on the refresh path reads it: the reference starts from the configured
-minimum on every call, so the pins assert that a stored interval disagreeing with the policy must
-not decide the schedule. It is a port-only column, not a place where behavior diverges.
-- The feed row's parsed language, the duplicate-feed check, the stored entry reading time and the
-user rules in the reference's processor — filters and rewrite — are not ported yet; they land with
-the later stages. The documents that carry `reading_time` compute it when they are written, as the
-REST entry document's bullet records. The scraper rules are ported, as the "Scraper (stage 9)" section records. The icon
-checker is ported, with the call the refresh path makes for a feed, and
-the manual refresh path is not.
+- The reference queues jobs on a channel and reports metrics. Rivulet returns one outcome
+  per job and logs scheduled failures with the feed ID and error type. Each completed
+  child frees a slot. Individual failures leave the remaining jobs eligible. Cancelling
+  a tick stops admission, cancels and joins active children and skips pending cleanup.
+- The query uses the supplied instant in place of SQL `now()`. Entry-frequency mode
+  reads the user-scoped weekly count before fetching and passes it to the policy.
+  Other writers can run while the network request is in flight.
+- SQLite lacks `CEIL` in this driver. With a positive span, the weekly rate is
+  `(week × (count - 1) + span - 1) / span` using integer division. This preserves the
+  fractional mean gap. Multiple entries with zero span cause division by zero in
+  PostgreSQL. SQLite yields NULL, which `COALESCE` converts to zero.
+- Rivulet uses wide intermediates for rates and intervals and clamps the timestamp to
+  `Int`. For valid bounds, applying the minimum and maximum in either order gives the
+  same value. The maximum applies again after the refresh delay.
+  `WeeklyEntryCountTests`, `NextCheckPolicyTests` and `EntryFrequencyPipelineTests`
+  cover the calculation.
 
-## Scheduler tick (stage 4)
+## Cadence loop
 
-**Matching the reference.**
+Both servers wait one polling interval before the first batch. Miniflux can overlap
+successive batches and has an independent cleanup ticker. Rivulet finishes the batch,
+checks cleanup, then waits again. Cleanup becomes due one configured frequency after
+startup or the last pass, so polling granularity can delay it. The server logs batch,
+job and cleanup failures and releases each report before continuing.
 
-- Every rule of the batch builder is the reference's (`internal/storage/batch.go` at commit
-`c4d54f87`), pinned one by one because upstream has no test for this builder: strict `next_check_at
-< now()`, the error condition appended only for a positive limit, the disabled gate, `ORDER BY
-next_check_at ASC`, `LIMIT` only for a positive batch size, the per-host limit applied while the
-rows are iterated — after the `LIMIT`, so it caps the rows read, not the jobs kept — and the host as
-`urllib.Domain` reads it: the parsed host with its port, no `www.` strip, the string as written when
-Go's parse fails. The scheduler calls the builder without a user or a category, so the batch is not
-scoped to the user. Each selected job runs once in a completed tick. If one job fails, the
-scheduler continues with the remaining jobs.
-
-**What differs.**
-
-- The reference logs that a worker received a job and reports a status to the metrics collector
-(`internal/worker/worker.go`). Rivulet returns one outcome per job and logs failed
-scheduled jobs with the feed ID and error type.
-- The reference pushes jobs onto a channel and returns. Rivulet waits for the batch to
-finish before the next tick. Each completed child task frees a slot in the bounded group.
-Explicit cancellation stops the tick from scheduling additional jobs and propagates to
-the active children. The server's normal shutdown signal lets the current cycle finish.
-- The scheduling calculation uses wider integers for the weekly rate and interval, then
-clamps the Unix timestamp to the range of an Int. This avoids overflow for large factors
-or timestamps while preserving the configured minimum, delay and maximum.
-- The due rule compares the instant the caller passes instead of SQL `now()`; this is the injected
-clock the pipeline section already records, and the pins read only instants after the process clock,
-so the two cannot be confused.
-- The weekly entry count, which the entry-frequency mode divides the week by, is a value the policy
-is handed here, while the reference reads it inside `ScheduleNextCheck` through the storage layer;
-the read itself is pinned by `WeeklyEntryCountTests`, and the pipeline takes it before the fetch, as
-the reference does. The reference reads the count only for the entry-frequency mode, and the port
-keeps that gate, which is what `docs/reference-notes.md` records.
-- The reference writes the count rule with `CEIL`, which this SQLite driver has no equivalent of at
-runtime. The port keeps the same value with exact integer arithmetic — (week × (count - 1) + span
-  - 1) / span , the ceiling of the reference's real division written as integers. The shape itself
-cannot be pinned: an implementation that computes the same rounding a different way answers the same
-value for every case here, so what is pinned is the rounding and that the gap keeps its fraction,
-which is what the reference's division does.
-- A span of 0 with more than one entry makes the reference's division raise in PostgreSQL; SQLite
-answers null and `COALESCE` turns it into 0. No case here can pin that, because the reference's half
-is a runtime error, not a value.
-
-**What cannot be pinned.**
-
-- `IS false` on the disabled column answers the same as `= 0` here because the column is NOT NULL,
-and the order of rows sharing one `next_check_at` is undefined in SQL, so neither can be pinned. The
-same is true of the PostgreSQL placeholder style the builder writes, which the port does not
-reproduce, and of the ordering clause itself: the pin shows its direction, while a patch that drops
-the clause reads the rows through the schema's index on `next_check_at`, in the same order the
-clause asks for. The entry-frequency clamps commute for a pair the reference's validator accepts,
-and for the pair it would reject the mode's cap is applied again after the delay, so the order of
-the two cannot be pinned either. The weekly count is scoped to the user and read before
-the fetch. Other writers can run during the network requests.
-
-## Cadence loop (stage 6)
-
-**Matching the reference.**
-
-The reference waits before it reads: `internal/cli/scheduler.go` at commit `c4d54f87` runs `for
-range time.Tick(frequency)`, which fires only after the interval, so the first batch read happens
-after the first interval and each later read after a firing. The port's loop is that shape: one read
-per interval, made against the instant the injected clock gives at that read — the reference's due
-rule compares against SQL `now()` at query time, the divergence the scheduler section above records
-— and the interval handed to the seam is the interval the loop was built with, which the wiring
-gives from `pollingFrequency`. The server logs batch read, job and cleanup failures
-before the next wait. `CadenceLoopTests` and `ServeWiringTests` exercise the loop and
-verify that the server releases errors between ticks.
-
-**What differs.**
-
-The port runs one tick to the end before the next read, which the scheduler section above already
-records: the reference pushes the batch to the channel and goes on to the next firing, so a slow
-batch can overlap the next tick there.
-
-The reference's scheduler goroutine has no stop rule at all — `time.Tick` is never closed, so it
-runs until the process exits — so the seam's answer, whether the loop runs again, is the port's own,
-and the pins read only that the loop obeys it.
-
-That a real interval passes is not pinned: the pins read the interval as the value handed to the
-seam, because `docs/testing.md` forbids a test that waits, so the real implementation of the seam is
-not pinned either and lands with the process-level harness, where the wiring that starts the loop
-for `serve` and the signal that asks it to stop are read.
-
-The reference runs a second ticker for the cleanup tasks (`cleanupScheduler`), on a goroutine of its
-own, so a pass can run while a refresh batch is running. The port has no ticker: `CadenceLoop` checks
-after each tick whether `config.cleanup.frequency` has passed since the last pass, or since the loop
-started, so the first pass is one frequency after the loop started, as with the reference's ticker,
-a pass never overlaps a tick, and a pass runs at the polling granularity rather than on its own clock — it can land at a tick boundary
-later than the reference's ticker would put it, and a pass that fails is reported and the loop goes
-on, which is the reference's `slog.Error` before the next firing. Retention itself
-stays pinned as storage rules by `RetentionTests`; `CadenceLoopTests` pin the cadence of the pass and
-`ServeWiringTests` pin that the wiring builds the step from the values the environment names.
-
-Per-feed retention ages are the port's own addition: the reference has only the global
-`CLEANUP_ARCHIVE_READ_DAYS` and `CLEANUP_ARCHIVE_UNREAD_DAYS`, so there is no per-feed rule there to
-port. The rule this port has is that a feed's own age replaces the global one for that feed's entries
-of that status, a negative effective age never archives them, a zero age clamps to one day as the
-reference's `max(days, 1)` does, and the pass still runs when the global age is negative — the
-reference's `interval < 0` guard could skip a status only because nothing else could say otherwise
-there, while here a feed with an override of its own is still cleaned and a feed without one keeps
-everything. `rivulet retention` is the port's own command, as the reference has no per-feed setting to
-read or set; it takes a number of days, `never` (stored as -1, because ConsoleKit reads a negative
-number on the command line as an option) or `default` (clears the feed's value). The rule is pinned
-by `RetentionPerFeedTests` and the command by `FeedRetentionCommandTests`.
+Per-feed retention is specific to Rivulet. A feed's read and unread overrides replace
+the respective global ages. A negative effective age keeps those entries indefinitely,
+zero means one day. A negative global age still permits cleanup for feeds with a positive
+override. `rivulet retention` accepts days, `never` (stored as -1 because ConsoleKit
+treats a negative argument as an option) and `default` (clear the override).
+See `RetentionTests`, `RetentionPerFeedTests` and `FeedRetentionCommandTests`.
 
 ### The serve wiring and the signal path
 
-The wiring is the port's shape: `startDaemon` builds the pool and the scheduler from `config.Opts`
-in one place and has no separate piece to read, so `ServeWiring` is what carries the values the
-environment names — the interval and the batch size the pins read are the ones `Config.load` parsed
-rather than the defaults, pinned by `ServeWiringTests` through test seams that record each call
-without waiting.
+`ServeWiring` passes the configured interval and batch size to the scheduler.
+`CadenceLoopTests` and `ServeWiringTests` drive it with an injected clock and waits.
+Two child tasks race the timer and the stop signal. The losing task is cancelled and
+joined. A cancelled wait cannot start a new batch.
 
-Two child tasks race the timer and the shutdown signal. The losing task is cancelled
-and joined before the next wait. A cancelled wait cannot start another batch.
-Dispatch sources observe SIGINT and SIGTERM from before server startup. Vapor's stop
-event also ends the wait. SIGHUP certificate reload is outside the port.
+Dispatch sources observe SIGINT and SIGTERM before startup. Vapor's stop event also ends
+the wait. Rivulet has no SIGHUP certificate reload. Miniflux stops HTTP servers before
+draining workers. Rivulet lets the active scheduled batch and due cleanup finish before
+running the shutdown hook once. `ServeProcessTests` checks the real interval and holds a
+feed response across SIGTERM, then verifies the entry, clean exit and WAL. An empty WAL
+alone cannot distinguish the explicit checkpoint from SQLite's final close.
 
-A stop during a scheduled batch lets it finish, including a due cleanup, before the
-shutdown hook runs. `ServeProcessTests` holds a real feed response across SIGTERM
-and checks the entry, exit status and WAL after the process exits.
+## CLI refresh pass
 
-## CLI refresh pass (stage 4)
+`rivulet refresh` corresponds to `--refresh-feeds`. It runs one due batch without forcing
+updates, using the configured `NextCheckPolicy`, `POLLING_SCHEDULER` and `SCHEDULER_*`
+options. Automatic migrations follow `RUN_MIGRATIONS`. The upstream CLI also checks
+the schema on this path after migration. See [versioned migrations](#versioned-migrations)
+for Rivulet's checks.
 
-**Matching the reference.**
+| Case | Miniflux | Rivulet |
+| --- | --- | --- |
+| Worker allocation | Always starts the configured pool | At most one task per job, bounded by pool size |
+| Failed job | Warns and continues | Prints the individual failure and continues |
+| Summary | Logs total batch size and elapsed time | Prints successful and failed counts separately |
+| Failed batch read | Logs and returns with exit code 0 | Propagates the error and exits unsuccessfully |
+| Manual cleanup | `-run-cleanup-tasks` also removes sessions and orphan icons | `rivulet cleanup` runs the retention passes |
 
-- The pass is the reference's manual path (`internal/cli/refresh_feeds.go` at commit `c4d54f87`):
-one read of the batch with the values the configuration gives the builder — `BATCH_SIZE`,
-`POLLING_PARSING_ERROR_LIMIT`, `POLLING_LIMIT_PER_HOST`, the disabled gate and the due condition —
-each job run once through the worker's path with the forced flag false, and the process waits for
-the jobs and then exits; there is no loop. The five values are the reference's defaults with its
-validators: the three read as a positive number require at least one, while the two switches accept
-zero because for them zero is off, and `POLLING_FREQUENCY` is the reference's minute type.
-- A job that fails does not stop the rest, which is the worker's rule, and the migrations run when
-`RUN_MIGRATIONS` is on, as the reference CLI runs them before dispatching a command.
-- `rivulet cleanup` is the port of the reference's `-run-cleanup-tasks` flag, and it runs only the
-  archive step, because this port has no web sessions to remove.
+## Status contract
 
-**What differs.**
+Miniflux offers build information and a health check. Rivulet also reports feed state.
+`rivulet status --json` is a stable monitoring interface across accounts. It reads the
+database without requesting feeds. A consumer can rely on these fields and explicit
+`null` timestamps, independent of JSON key order.
 
-- The reference logs the batch, the pool start, each job and the duration through `slog`.
-The CLI prints individual failures and a summary. The reference reports
-the size of the whole batch, counting a job it could not refresh, so for a batch with a failure its
-number and this report's count of what ran without a failure differ.
-- A batch read that fails is logged and the function returns there, which leaves the process exit
-code 0; here the error leaves the command and the entry point reports it.
-- The reference starts `WORKER_POOL_SIZE` goroutines whatever the batch holds. Rivulet
-starts at most one task per available job, up to the configured pool size.
-- The scheduling rule this pass uses is the configured `NextCheckPolicy`: `POLLING_SCHEDULER` and the
-`SCHEDULER_*` values are read from the environment with the reference's defaults and validators, as
-the reference reads them through `config.Opts`.
-- The reference CLI is a flag (`--refresh-feeds`) on one binary; here it is the `refresh`
-subcommand, which is the CLI shape `docs/plan/README.md` chose. The reference also checks that the
-schema is up to date, and that check sits on the daemon path — after the migrations and before the
-branch that runs the pass, so it covers this pass but not the flags that return earlier. This port
-does not port that check, so a pin can only show the flag gates this command.
+| Section | Fields and meaning |
+| --- | --- |
+| `feeds` | Rows in ID order with `id`, `user_id`, `title`, `url`, `site_url` and `enabled` (the inverse of `disabled`) |
+| Check state per feed | `fetched_at`, `next_check_at`, `parsing_error_count` and `parsing_error_message`. A recorded failed check also advances `fetched_at`. |
+| `totals` | `feeds`, `enabled` and `disabled` count all rows. `due` follows the batch selection rules. `at_error_limit` counts only against a positive limit. |
 
-**What cannot be pinned.**
+The CLI reports URL origins and redacts titles or messages containing `//` and selected
+legacy transport errors. Without `--json` it prints human-readable lines. Their wording
+is outside the monitoring contract. See `StatusSnapshotTests` and `StatusCommandTests`.
 
-- That the pass is one pass: no test can show that a loop is absent, and the cadence belongs to the
-loop `serve` runs. The pool cap, the closing of the fetcher the command created, and the words of
-the console report are the findings the suite header states.
-
-
-## Status contract (stage 4)
-
-**Matching the reference.**
-
-- There is nothing to match here: the reference has no status command. `internal/cli/cli.go` at
-commit `c4d54f87` takes flags rather than subcommands, and none of them reports the feed state: the
-closest are `--info` (build information) and `--healthcheck` (a request to an endpoint). The
-command, its `--json` document and its console form are the port's own, and
-`docs/plan/stage-6-cli.md` keeps the document stable for monitoring and for the stage-4 soak.
-- What the document reports is read through the rules the reference does have: the batch builder's
-pick answers `due`, and the columns of the `feeds` row answer the rest. The keys mirror the column
-names — `id`, `user_id`, `title`, `url`, `site_url`, `fetched_at`, `next_check_at`,
-`parsing_error_count`, `parsing_error_message` — because a contract a script compares between two
-runs must not rename what it reports. The one key that is not a column is `enabled`, which reports
-the `disabled` column as its positive form.
-
-**What differs.**
-
-- An absent stamp is reported as `null` rather than dropped: `JSONEncoder` omits a nil property by
-default, so this contract writes the key explicitly, which is what a script reading two runs needs.
-- The rows are listed in id order, which the reference never answers for a batch: its builder orders
-by `next_check_at`. The counts read every row whatever its state, where the reference's builder
-answers only the rows its conditions keep.
-- `at_error_limit` is counted only for a positive limit, because for the switch that reads zero as
-off there is no filter a row could be at.
-- The snapshot is not scoped to a user, as the batch is not. The reference checks that the schema is
-up to date on the daemon path, after the migrations and before the branch that runs the refresh
-pass, and this port ports neither that check nor any gating beyond `RUN_MIGRATIONS`.
-- Without `--json` the same values print as console lines, one per row, and the wording of those
-lines is the port's own, so the tests read the values on the line rather than the words.
-
-**What cannot be pinned.**
-
-- That the command fetches nothing and sleeps nothing; which clock it is built with, since a pin can
-only read the instant that clock answers; the order of the JSON keys, which a machine-readable
-contract does not promise; the wording of the human lines; which number on a human line belongs to
-which field, since the pin reads them as a set; and the order a table scan answers without the
-ordering clause, which for the rows these pins seed is already the id order. These are the findings
-the two suite headers state.
-
-## Icon finder (stage 4)
+## Icon finder
 
 **Matching the reference.**
 
@@ -760,15 +628,14 @@ acknowledged outside foreign content and has nothing to do for a void element.
 - The reference hashes the icon with `crypto.HashFromBytes`, which is `hash/fnv` FNV-128a; this port
 uses SHA-256, the function it already has for the entry identity, so the stored hash value for the
 same bytes differs from the reference's. The pins can fail on which bytes the checksum is taken
-over, and cannot fail on which checksum function is used. No Go toolchain on this machine, so the
-reference's values cannot be produced here.
+over, and cannot fail on which checksum function is used.
 - Go's base64 decoder reads the value in groups of four characters, so a final group shorter than
 four is an error (`YQ`), and so is padding that begins a group where the data has already formed
 complete ones (`YWxpY2U6cGFz==`). `Data(base64Encoded:)` reads a complete padded group the same way
 (`YQ==`, `YWJ=`) and refuses a short final group, but it reads padding that comes after complete
 groups where Go reports an error, so one form differs: `YWxpY2U6cGFz==` is read here and is an error
 there. No case on this path, the icon data-URL read, reads that form, so the difference is recorded
-rather than pinned here, and the api-key path reads it, which is the stage-10 row. Go also skips CR
+here. See also [REST authentication](#rest-v1-api-keys). Go also skips CR
 and LF inside the value, which cannot reach this path: the tokenizer turns a CR in an attribute
 value into a LF, and the `.` production the port reproduces excludes LF, so the decoder never sees
 either.
@@ -835,7 +702,7 @@ large pixel count" is kept as the case the dimension term answers.
 The checker's branch for an answer with no icon and no error, which the resize rejection now
 produces, reads only that nothing is written for it, because no patch can store a nil answer.
 
-## User rules and password hashing (stage 5)
+## User rules and password hashing
 
 For Google Reader `ClientLogin`, Miniflux exits before bcrypt when no integration matches.
 Rivulet runs one cost-10 dummy comparison when the submitted fields are nonempty and no
@@ -873,7 +740,7 @@ is 10 at the version `go.mod` pins.
 | Environment path | `ADMIN_USERNAME` and `ADMIN_PASSWORD` with `CREATE_ADMIN` create the account on the daemon branch | not ported | The console path is pinned; the account is created with `rivulet create-admin` |
 | Transaction boundary | `CreateUser` writes the row and the default "All" category in one transaction | two statements, with the transaction left to the caller, because a repository must not open a nested connection | No pin can separate the two statements; the pair is asserted as what the run left behind, which is stated in the repository comment |
 
-## Integration credentials (stage 5)
+## Integration credentials
 
 **Matching the reference.**
 
@@ -929,14 +796,14 @@ difference is what the control pin shows.
 | Where the values live | one `integrations` table keyed by `user_id`, created with the user, holds everything — the two credential pairs included — with an `*_enabled` flag per integration | the credential pairs stay in the `users` columns, with no flag: a credential is present or it is not; the five provider settings read and write a ported `integrations` table with the reference's flags, created on the first write, so an account with no row answers the column defaults | The row's creation time is the port's own, pinned by `IntegrationRepositoryTests`; the credential path still has no flag, and the reference's branch that clears a pair when its form flag is off has nothing to pin there, while the provider path ports the flag and the webhook rule that reads it |
 | A blank name field | writes what was submitted, so a blank field clears the stored name | keeps what the row already holds, because a command line reads blank as "not given" | A blank name behaves differently: the duplicate check sees the kept name here where upstream's guard would skip an empty field, and the value derived from the pair is the digest of the kept name rather than of an empty part. The pins read the keep rule, and the difference is stated in the command comment |
 | Whitespace around a read | the form writes what the request submitted, untrimmed | the console read trims the line before the value is used | A read with spaces around it behaves differently here; the pins read the trim |
-| Unique index | none on `fever_username`, `googlereader_username` or `fever_token` | `fever_token` carries `UNIQUE` from stage 0's schema | Two accounts with the same token are refused here and accepted upstream; the rule is the schema, so no patch can reach it and it is not pinned |
+| Unique index | none on `fever_username`, `googlereader_username` or `fever_token` | `fever_token` carries `UNIQUE` in the SQLite schema | Two accounts with the same token are refused here and accepted upstream; the rule is the schema, so no patch can reach it and it is not pinned |
 | A row that stores nothing | the integration row is created for every user and its `fever_token` and `googlereader_username` columns are `text default ''`, so an empty input matches the stored empty value | the columns are nullable, so nothing stored is `NULL` and an empty input matches nothing | A blank input can find an account upstream and finds none here; the pin reads the port's side, so upstream's side has nothing to pin here |
 | The answer for "no row" | `UserByFeverToken` answers nil, while `GoogleReaderUserCheckPassword` reports "unable to find this user" as an error, and errors again when the stored value is not a hash | `nil` for both reads | Only the Google half differs, and the pins show the answer rather than the wording, so the wording is stated in the code comment |
 | Path to the values | the web form handler, with a session flash and a redirect | the CLI, reading through the console seam with the port's own wording | Only the outcome and the stored values are pinned, not the sentences |
 | Which account is written | the user of the web session | the name read from the console, which must have a row | A name with no row ends the run here; upstream cannot reach that case |
 | `updated_at` | the `integrations` table has no such column | stamped on the write, because the `users` row carries it | A stamp no pin can read, so it is stated in the repository comment |
 
-## Google Reader auth path (stage 5)
+## Google Reader auth path
 
 **Matching the reference.**
 
@@ -970,8 +837,7 @@ handler answers the error before reading any value; `r.URL.Query()` discards the
 what parsed, which is what `QueryParameters` is, and `QueryParametersTests` pins which pairs
 answer. A multipart body is never part of the form. The media type is read with its parameters
 ignored and compared lowercased, as Go's `mime.ParseMediaType` reads a type with its parameters
-dropped, which the pins read with a charset parameter and with the type written in upper case. The
-plan's earlier note had the query first; Go puts the body first, so that note is corrected here.
+dropped, which the pins read with a charset parameter and with the type written in upper case.
 
 - The header is read as Go's `strings.Fields` splits it, which collapses the whitespace between the
 fields: exactly two fields, the second split on exactly one `=` with the empty part kept, so a value
@@ -1012,18 +878,16 @@ writes, and the two ways the stream branches read the same exclude name — is p
 | A method the pattern does not register | 405 `Method Not Allowed` as `text/plain; charset=utf-8`, also before the auth middleware | 404, which is what Vapor's router answers for a path it has no pattern for | The same for an unauthenticated request: upstream answers 405 where this port answers 404 |
 | Two rows and the last-login stamp | the integration row and the user row read by id, and `SetLastLogin` on a successful compare | one row, and no last-login column | The same single row here; no pin can read the stamp, so the suite header names it |
 | The message for the category rules | the locale string the rule key translates to, as `error.category_already_exists` → "This category already exists." | the rule name, so the handler answers `alreadyExists` | A client that compares the body text sees a different string; the rule is pinned as pure logic and the keys are recorded in `docs/reference-notes.md` |
-| The rename statement | `UpdateCategory` writes `hide_globally`, which this port's schema does not have, and does not stamp `updated_at` | the title only, and `updated_at` is stamped on every mutation, as the port's schema rule states | No observable difference for what the port has; the stamp is the port's own convention, so no pin reads the reference's side |
+| Category rename | `UpdateCategory` writes both title and `hide_globally` without stamping `updated_at` | `setTitle` updates the title and `updated_at`, preserving `hide_globally` | The timestamp is specific to Rivulet. |
 | The part below a second | `before` is a `time.Time`, so a microsecond value keeps its sub-second part and an entry published at that part is marked | the entry column holds whole seconds, so the answer is the whole part of the value | `GoogleReaderTimestampTests` pins the port's side — cut to whole seconds rather than rounded — and the reference's side has nothing to pin here |
 
-## Google Reader subscription path (stage 5)
+## Google Reader subscription path
 
-The three routes the reference registers for subscriptions — `GET subscription/list`,
-`POST subscription/edit` and `POST subscription/quickadd` — are pinned over a real socket, one
-handler per endpoint, by `GoogleReaderSubscriptionRoutesTests`, `GoogleReaderSubscriptionListTests`,
-`GoogleReaderSubscriptionEditTests` and `GoogleReaderSubscriptionQuickAddTests`; the discovery the
-plan names for `quickadd` is pinned as pure logic by `SubscriptionDocumentLinksTests` (the scan and
-the two head reads) and `SubscriptionSiteFeedsTests` (the two site handlers), and read end to end by
-`SubscriptionFinderTests`.
+The Google Reader subscription suites exercise `GET subscription/list`,
+`POST subscription/edit` and `POST subscription/quickadd` over a real socket.
+`SubscriptionDocumentLinksTests` and `SubscriptionSiteFeedsTests` cover the HTML and
+site-specific rules. `SubscriptionFinderTests` checks discovery end to end.
+
 
 **Matching the reference.**
 
@@ -1073,16 +937,16 @@ the two head reads) and `SubscriptionSiteFeedsTests` (the two site handlers), an
 
 | Case | Reference | Rivulet | Impact |
 | --- | --- | --- | --- |
-| Minimal discovery scan | `FindSubscriptions` has seven steps — the format check, the canonical URL, the YouTube, GitHub and RSS-Bridge handlers, the HTML scan, the well-known paths — and the HTML scan resolves against `getBaseURL` | the first, the second, the third, the fourth, the fifth and the seventh: the format check, `getBaseURL`, the canonical URL, the YouTube and GitHub handlers, the scan, reading the head as the tokens before the first `</head>` end tag or `<body>` start tag, and the well-known paths, probed as described above | Only RSS-Bridge is missing, because Rivulet has no RSS-Bridge setting to read, so a page the reference reaches through that step answers `numResults: 0` here. A `base` or a canonical `link` the tokenizer sees outside the head node the reference's parser builds is read here and not upstream; the plan names the scan as the minimal discovery, and the pins read the steps this port has |
+| Minimal discovery scan | `FindSubscriptions` has seven steps — the format check, the canonical URL, the YouTube, GitHub and RSS-Bridge handlers, the HTML scan, the well-known paths — and the HTML scan resolves against `getBaseURL` | the first, the second, the third, the fourth, the fifth and the seventh: the format check, `getBaseURL`, the canonical URL, the YouTube and GitHub handlers, the scan, reading the head as the tokens before the first `</head>` end tag or `<body>` start tag, and the well-known paths, probed as described above | Only RSS-Bridge is missing, because Rivulet has no RSS-Bridge setting to read, so a page the reference reaches through that step answers `numResults: 0` here. A `base` or a canonical `link` the tokenizer sees outside the head node the reference's parser builds is read here and not upstream. |
 | A well-known path that answers with no body | The probe reads the response only, never the body, so a path that answers `200` with no bytes is a subscription | `FetchResponse.error()` reports the empty body, so that path is skipped | A known path answering `200` with no bytes — an empty `feed.xml` on a site that has nothing to serve — is a subscription upstream and nothing here; the pins give the probes a body, so the difference is named here rather than asserted |
 | A URL the site handlers cannot parse | `url.Parse` failing is reported to the caller as `error.invalid_site_url`, which the handler answers 500 for | answers nothing, so the discovery continues to the next step and the handler answers `numResults: 0` | A page whose URL does not parse answers 500 upstream and zero here; the pins read this port's side, so the difference is named here rather than asserted |
-| The relation test | dispatches on the `type` attribute alone, so a `link` with a type and no `rel` is a subscription | requires `rel` to be the whole value `alternate`, folded, which is the rule the plan names | A link with a type and no relation, or a relation with more than one token, is a subscription upstream and is skipped here |
+| The relation test | dispatches on the `type` attribute alone, so a `link` with a type and no `rel` is a subscription | requires `rel` to be the whole value `alternate`, folded | A link with a type and no relation, or a relation with more than one token, is a subscription upstream and is skipped here |
 | The title inside the request | `subscribe` fetches and parses the url, so the stored title and site url are the parsed values, and `quickadd` writes `streamName` with the parsed title | writes the row with the create defaults, and the refresh pass writes `site_url` without the title, so the stored title stays the empty value the create writes; the parsed title is read only for the entries | The answer carries a different title and the stored row carries a different title; the scan's own value also carries a title and a format that nothing in this port reads |
 | The category read that folds the case | `getOrCreateCategory` reads the title twice: `CategoryTitleExists` with `lower(title)=lower($2)`, then `CategoryByTitle` with the title as given, so for a title stored in another case the pair answers no row | one read, `byTitle`, which compares the title as given and creates the row when it finds nothing | A label that exists with a different case gets a second row here and the request answers `OK`, while upstream the move branch answers the category rule and the subscribe branch has no row to read. The pins read only this port's side, so the difference is named here rather than asserted |
 | The category the create read has no row for | `subscribe` reads the value the category pair answered, which for a title no write produced is nothing | answers `googlereader: category not found` under 500 | Reachable only where the write this port runs cannot produce a row, which no input here does |
 | The stamp the write leaves | `UpdateFeed` names no `updated_at` in its SET list: it writes `checked_at` with the value the request read carried | the write stamps `updated_at` with the time it runs at | The row carries a stamp the reference does not write for this path; the clock fields are never compared, and no pin reads the stamp |
 
-## OPML import and export (stage 5)
+## OPML import and export
 
 The read, the write and the handler are traced to `internal/reader/opml` at commit `c4d54f87`, and
 the pins are `OPMLReadTests` for the shape and the value rules, `OPMLSerializeTests` for the bytes
@@ -1102,7 +966,7 @@ surface below is the port's own, and only the rules the commands apply are trace
 - The settings that reach the row are the columns this port's schema has: the crawler flag and the
   scraper selectors, with the user agent, the cache flag, the proxy flag and the disabled flag, plus
   the title, the site url and the description; the export answers those two settings from the row. The
-  refresh path now applies them, as `Scraper (stage 9)` records.
+  refresh path now applies them, as `Scraper` records.
 - The export is the listing order the reference's query builder answers — the error count, then the
   title — with the category title read through the join, and the bytes the serializer writes.
 - `import` takes a URL as the reference's import-from-URL form does, through the port's fetcher, so
@@ -1114,12 +978,12 @@ surface below is the port's own, and only the rules the commands apply are trace
 | Case | Reference | Rivulet | Impact |
 | --- | --- | --- | --- |
 | The command shape | `export-feeds` takes the account as its flag argument and prints the document; there is no import command, and no CLI write path for the rows | `rivulet export` prints the document the same way and writes a file only when `--file` names one; `rivulet import <file or URL>` is the port's own command | Nothing upstream is contradicted. The path is an option rather than an argument because `@Argument` has no default, so a run cannot name an optional path; the pins read the stdout half and the file half separately |
-| The rules past the fourth | `ValidateFeedCreation` reads the regex, filter, scraper and proxy settings after the four ported ones | not ported: no rule here reads those settings, and the columns the schema has for the scraper selectors hold what the import stored, which the refresh path applies as `Scraper (stage 9)` records | A record whose rule this port does not read is refused upstream and written here; the pins read the four rules the port has, and the rules are named in the suite header rather than asserted |
+| The rules past the fourth | `ValidateFeedCreation` reads the regex, filter, scraper and proxy settings after the four ported ones | not ported: no rule here reads those settings, and the columns the schema has for the scraper selectors hold what the import stored, which the refresh path applies as `Scraper` records | A record whose rule this port does not read is refused upstream and written here; the pins read the four rules the port has, and the rules are named in the suite header rather than asserted |
 | Settings the row carries | `applySubscriptionSettings` writes every setting the record carries to the row, and the export reads the row back for them | the fields the port schema has reach the row — the crawler flag, the scraper selectors, the user agent, the cache flag, the proxy flag and the disabled flag, with the title, the site url and the description — and the export answers those two settings from the row; the rest are read into the record as data, which the pins read as the record's fields | A record carrying `miniflux:crawler="true"` and `miniflux:scraperRules="article .body"` writes both to the row here, and a record carrying neither leaves both at the schema default |
 | The empty category name with no rows | `FirstCategory` answers `nil` with no guard, and the handler reads the field of that value | answers 0, which is the half the mandatory guard fails on | The reference reaches the guard with a value no write produced, which is a crash there; here the run reports the rule it names. This is the port's own rule, pinned as the answer for an account with no category row |
 | The date field's zone | the layout answers the zone name the time is read in, which for the reference is the zone its process has | answers `UTC`, named as part of the pin | The golden bytes for the date pin carry `UTC`; the same instant read in another zone answers another name, which no test here can show for the reference |
 
-## Icon route (stage 5)
+## Icon route
 The route is `internal/ui/feed_icon.go` at commit `c4d54f87`, read through the response builder
 the reference applies to every answer (`internal/http/response/builder.go`). The port's rules for
 the same answer are `CachingRules`, and `IconRoutes` is the route that runs them; the pins are
@@ -1159,52 +1023,38 @@ the same answer are `CachingRules`, and `IconRoutes` is the route that runs them
 | The empty side of the match read | `strings.Contains` answers true for an empty value, so the guard is what answers false for an empty header or an empty tag | Swift's read answers false for an empty value, so the guard and its absence answer the same here | The pin reads the answer the guard gives and is shown to fail by a patch that flips that answer; the other half of the rule cannot be shown on this side |
 | The route shape | a `GET` pattern on the reference's mux | one registration with the id segment required, which Vapor's router answers as the most specific match | The reference's exact pattern beats its subtree pattern; here the router's rule is the framework's, so no pin claims it |
 
-## CLI feed commands (stage 6)
+## CLI feed commands
 
-The reference's CLI dispatches by flags on the executable (`-create-admin`, `-refresh-feeds`,
-`-export-feeds`, `-info`, `-health-check`) and reaches the feed rows through its web UI, so the
-command set below is the port's own surface: what is traced to the reference is the rule each
-command applies and the storage rule it reads, not the shape of the command line. The pins are
-`FeedCommandTests`, `FeedManagementReadsTests` and `FeedValidationTests`, and for the listings
-`ListingCommandTests` with the two reads pinned by `CategoryRepositoryTests` and
-`UserRepositoryTests`.
+Miniflux uses flags such as `-create-admin` and `-export-user-feeds`. Its web UI handles
+subscription management. Rivulet exposes `add`, `remove` and `list` as subcommands. The
+validation and storage rules come from Miniflux. See `FeedCommandTests`,
+`FeedManagementReadsTests`, `FeedValidationTests`, `ListingCommandTests`,
+`CategoryRepositoryTests` and `UserRepositoryTests`.
 
 Status and feed confirmations report URL origins. The JSON keys are stable, and feed IDs
 distinguish subscriptions on the same host. Explicit listings and OPML exports retain full
 URLs. Refresh and remote import omit invalid URLs, redirect locations and transport details
 from diagnostic messages. The typed fetch errors retain the underlying detail.
 
-`rivulet feed-notifications` is the port's own command too: the reference stores the per-feed
-notification values on the feeds table but reaches them only through its web form, so there is no
-command there to match. What is ported is the meaning of the stored values — the feed's own value
-wins over the account's settings, and the empty text field is the value that means the account's
-apply, which is why the word `default` clears the stored value rather than storing the word; the two
-switch flags and the priorities are the per-feed flags the form posts. The words `lowest` and `low`
-store the negative Pushover priorities because ConsoleKit reads a negative number on the command line
-as an option, and no word is read for `--ntfy-priority`, whose reference values are never negative.
-Rivulet also accepts the three text values through hidden prompts with `--prompt`. Output
-distinguishes an override from the account default without showing the destination.
-Delivery logs keep the provider, identifiers and counts and omit URLs, topics and raw
-provider errors, which can include credentials. The CLI tests are
-`FeedNotificationsCommandTests`.
+`rivulet feed-notifications` exposes the per-feed overrides from the Miniflux web form.
+The two switches and priorities follow the form. A nonempty text value overrides the
+account setting. `default` clears it. For Pushover, `lowest` and `low` select negative
+priorities because ConsoleKit interprets negative numbers as options. `--ntfy-priority`
+takes numbers only. Use `--prompt` for hidden input of the three text fields.
+Output distinguishes overrides from account defaults without showing the destination.
+Delivery logs include provider, identifiers and counts. They omit URLs, topics and raw
+provider errors that could contain credentials. See `FeedNotificationsCommandTests`.
 
-**Known differences.**
+| Operation | Behavior and differences |
+| --- | --- |
+| Account selection | `add <url> --category <title>`, `remove <url>` and feed or category listings take `--user <name>`. Only a sole account can be inferred. In Miniflux, `ADMIN_USERNAME` identifies an account for `create-admin`, `METRICS_USERNAME` authenticates metrics only and `-export-user-feeds` takes a username. |
+| Errors | Rivulet names failed rules directly, including `accountNotFound` and `feedNotFound`. Miniflux looks up the account before validation and reports database failures or localized validation messages. See [reference notes](reference-notes.md) for the keys. |
+| Subscription URL | Like a direct Miniflux insert, `add` stores the submitted URL. It skips discovery, so tracking parameters survive. |
+| `list` | Feed order is `parsing_error_count DESC` then `lower(title) ASC`. Miniflux appends the title when a sort expression is present. SQLite folds ASCII only, which can change the order of non-ASCII titles. |
+| `list --categories` | Lists the selected account’s categories by title, like `Categories` in `tag/list` and `GET /v1/categories` without counts. The Miniflux web page uses `CategoriesWithFeedCount` and `categories_sorting_order` (default `unread_count`). Rivulet also prints its own `position` column (default 0). Only `CategoryRepository.list` orders by position then title. |
+| `list --users` | Lists all accounts by username. Combining the two listing flags fails with `multipleListings`. Both title and username listings use byte order (`Zebra` before `apple`), which can differ from PostgreSQL collation. |
 
-| Case | Reference | Rivulet | Impact |
-| --- | --- | --- | --- |
-| The command set | no `add`, `remove` or `list`; the feed rows are managed through the web UI, and the CLI has one flag per operation | `add <url> --user <name> --category <title>`, `remove <url> --user <name>`, `list --user <name>`, `list --categories`, `list --users` | Nothing upstream is contradicted: the surface is the port's own, and only the rules the commands apply are traced to the reference |
-| Which account a command works for | the session or the login, so a command line has no account to choose | the account named by `--user`, read as the account lookup reads a name, and the single account when none is named; naming none with several accounts is the port's rule | No reference behavior to compare; the rule is pinned by its name, and the wording a failing run prints is the port's own |
-| The account read from the environment | the CLI reads the environment through the config parser's `ParseEnvironmentVariables()`; the only name it reads there that resolves an account row is `ADMIN_USERNAME` for `create-admin`, while `METRICS_USERNAME` is basic auth for the metrics endpoint and not an account, and `export-user-feeds` takes the username as the value of its own flag | no environment flag is ported: the account is the one `--user` names, or the single account when none is named | Nothing upstream is contradicted and there is no read to mirror; the `LIST_USER` and `ADD_USER` names the earlier plan imagined are not ported, so nothing the pins read changes |
-| A named account with no row, and a url the account has no row for | the request path reads the account before the rules and reports a database failure | the port reports `accountNotFound` and `feedNotFound`, because a command line that writes or deletes nothing has to say so | The reference has no rule for these; the port names them and pins them by name |
-| The message a rule answers with | the locale string the key translates to | the rule name, as the write handlers of this port already write it | A terminal or a script reading the text sees a different string; the rules are pinned as pure logic and the keys are recorded in `docs/reference-notes.md` |
-| The url written to the row | the create path writes `feed_url` as submitted; the discovery path cleans the value before writing it | the command writes what it read, because `add` is the insert only and does not discover | The two answers are the same for a url with nothing to clean; a tracked parameter is where a discovery path would differ |
-| The listing order | `parsing_error_count DESC` with `lower(f.title) ASC` appended after the sort expressions, and only when there is at least one | the same rule, read by the storage layer | `lower()` on PostgreSQL folds non-ASCII letters; SQLite's `LOWER` folds ASCII only, so a title with a letter outside ASCII is where the two answers differ — no pin reads one |
-| Which listing a run answers | no listing command at all; the read this port mirrors, `Categories`, is what `tag/list`, `GET /v1/categories` without counts and the feed pages use, and `Users` orders by username; the reference's own category page reads `CategoriesWithFeedCount` with the user's `categories_sorting_order`, whose column default is `unread_count` | one listing per run: `--categories` names the title read, `--users` names the username read, and no flag means the feeds | Nothing upstream is contradicted: the flags are the port's own shape, because `@Argument` has no default, so a run cannot name an optional listing, and the pair of flags is the port's rule `multipleListings`; only the two orders are traced to the reference |
-| Which account a listing applies to | `Categories` filters by the user; `Users` has no account condition | the same: the account the run resolves applies to the categories, and the account listing prints every row | Nothing upstream is contradicted; the read the pin compares is the pair of titles on two accounts |
-| The order the two listing reads answer in | `ORDER BY title ASC` and `ORDER BY username ASC`, which Postgres answers with its collation | the same two reads, which answer in the byte order | The collation cannot be ported, so `Zebra` before `apple` is where the two answers part; the pins read the port's byte order, and this row is the record of the difference |
-| The `position` column | the reference's `categories` table has no `position` at all: `id`, `user_id`, `title`, `hide_globally` | this port's schema has `position INTEGER NOT NULL DEFAULT 0`, and the listing prints the value the row holds | `position` and the position-then-title order `CategoryRepository.list` reads by it are the port's own; the listing here reads the title read, which is the reference's order, so the pin can fail only on the value the row holds |
-
-## Versioned migrations (stage 9)
+## Versioned migrations
 
 Miniflux (`internal/database/database.go`, `Migrate`) commits each PostgreSQL migration and its
 `schema_version` update in a separate transaction. Rivulet keeps Fluent's existing SQLite migration
@@ -1212,26 +1062,30 @@ log. One transaction covers all pending migrations and their log entries, so a f
 the previous schema and version together. Explicit and automatic migrations refuse a history that
 skips a version or contains a name the binary does not know.
 
-## Maintenance commands (stage 6)
+## Maintenance commands
 
-The reference has no `backup` and no vacuum: its CLI dispatches by flags and the word `vacuum` does
-not appear anywhere in its sources, so the whole surface below is the port's own. Only what SQLite
-enforces on the destination is shared. The pins are `MaintenanceCommandTests` for the runs and
-`MaintenanceTests` for the storage rules they call.
+`rivulet backup <destination>` and `rivulet vacuum` are local SQLite operations.
+Miniflux has neither command. See [backup and restore](backup-restore.md) for procedures.
 
-**Known differences.**
+- `VACUUM INTO` creates an independent compact snapshot, including changes still in the WAL.
+  The parent directory must exist. Relative destinations start at the working directory.
+  The live file, its journals and destinations with SQLite sidecars are excluded.
+- Before writing, `FreeSpaceCheck` requires twice the combined main and WAL file sizes
+  in the destination directory. An unreadable source size contributes zero. Unreadable
+  free space fails the check. Exactly the estimated amount passes.
+- `--verify` checks integrity, foreign keys and FTS5 against entries on a separate
+  connection. Without `--force` a failed check leaves the copy for inspection. With
+  `--force` a regular file is replaced atomically only after writing and any requested
+  verification succeed.
+- `vacuum` preserves the rows, reclaims free pages and performs a truncating checkpoint.
+  A reader blocking truncation produces `StorageError.checkpointBusy`. The backup space
+  check does not apply. Storage tests check the checkpoint independently because application
+  shutdown also checkpoints the WAL.
 
-| Case | Reference | Rivulet | Impact |
-| --- | --- | --- | --- |
-| The command set | no `backup` and no vacuum; the executable takes one flag per operation | `rivulet backup <destination>` and `rivulet vacuum` as commands | Nothing upstream is contradicted: the surface is the port's own, and only the rules SQLite reads are shared |
-| The destination | No backup command | Use an existing directory. Relative paths start at the working directory. The live database, its journals and destinations with SQLite sidecars are excluded. | `BackupRecoveryTests`, `VersionedMigrationTests` |
-| Replacing a previous copy | No backup command | `--force` atomically replaces a regular file after the write and any requested verification succeed. | `BackupForceTests`, `BackupRecoveryTests` |
-| Checking the copy | No backup command | `--verify` checks SQLite integrity, foreign keys and FTS5 against the entries table on a separate connection. Without `--force`, a failed check leaves the copy for inspection. | `BackupVerifyTests`, `SystemDatabaseVerifierTests`, `BackupRecoveryTests` |
-| What the copy holds | nothing to compare | the snapshot at the run — the content the source had when the run read it, compacted — in a file of its own that does not change with the source afterwards | A byte copy of the main file would answer a copy without what the WAL holds; the pins read the copy through a second driver |
-| The rebuild | nothing to compare | the file shrunk and every row kept, then the truncating checkpoint the stage-1 wrapper ends with | No reference behavior to compare; the checkpoint is pinned as a storage rule and not as a command rule, because `RivuletApplication.shutdown()` runs one after every command |
-| The room the copy needs | nothing to compare: the reference has no free-space check, and its CLI has no backup command to check for | the estimate is the bytes the source holds as the filesystem reads them — the main file plus the `-wal` beside it as the filesystem reads it — times the factor 2 `docs/plan/stage-1-storage.md` documents for `VACUUM INTO`; the room is read at the directory the destination is in, which is the current directory for a destination named as a bare name, and the comparison is strictly less, so a destination with exactly the estimate holds the copy; a room the filesystem cannot read answers a refusal, and a size it cannot read counts as nothing | The port's own rule, read at the start of the `backup` run before anything is written, so a run that cannot hold the copy writes nothing; `vacuum` is not checked, because it rebuilds the file it already holds rather than writing a copy beside it |
+See `MaintenanceCommandTests`, `MaintenanceTests`, `FreeSpaceCheckTests`, `BackupForceTests`,
+`BackupRecoveryTests`, `BackupVerifyTests`, `SystemDatabaseVerifierTests` and `VersionedMigrationTests`.
 
-## Fever path (stage 7)
+## Fever path
 
 The parameter set this port implements is the one the acceptance client calls: the base document,
 the five read documents, the three `mark` branches, and the reachability check that client sends
@@ -1294,33 +1148,24 @@ the form read and the document shapes as pure logic.
 | --- | --- | --- | --- |
 | An empty list on the two documents | `groups` and `favicons` are nil slices when the build path has no row, so `json.Marshal` writes `null` for them, while `items`, `feeds` and the `feeds_groups` are built with `make` and write `[]` | `[]` on every document of this path, including those two | Newsflash's deserializer refuses `null` for these two fields, so the port writes the array. `items`, `feeds` and `feeds_groups` answer the same on both sides, so these two are where the two answers part; `FeverShapeTests` pins this port's side |
 
-## Version value (stage 8)
+## Version value
 
-`internal/version/version.go` declares three values. `LD_FLAGS` stamps only `Version`; the package
-fills the other two from the Go build info, with a fallback wording for a build that has none. This
-port has one value — the committed constant — so the pin reads it as data.
+Miniflux stamps `Version` with `LD_FLAGS` and defaults to `2.3.x-dev`.
+`internal/version/version.go` takes up to eight characters of `vcs.revision` and the
+`vcs.time` value from Go build information, with `Unknown (built outside VCS)` as fallback.
+`-version` prints the version alone. `-info` adds the commit, date, Go version, compiler,
+architecture and OS.
 
-**Matching the reference.**
+Rivulet uses a committed constant. `rivulet version` prints `rivulet <version>` on one line.
+There is no build stamp or info command. For client compatibility, the decimal digits
+(Unicode category Nd, per scalar) must form a positive integer. For example, `0.1.0`
+gives 10. See `TestVersionConvertedToInteger` and `CommandLineTests`.
 
-- The value carries a digit, and the digits it carries read as a positive integer, which is what the
-  ported test `TestVersionConvertedToInteger` asserts, because a client converts the version string
-  to a number. For example, the digits in `0.1.0` read as 10.
-- The digit class is Unicode category Nd, read per Unicode scalar, which is what
-  `CharacterSet.decimalDigits` is.
-
-**Known differences.**
-
-| Case | Reference | Rivulet | Impact |
-| --- | --- | --- | --- |
-| The value a build stamps | `LD_FLAGS` sets `Version`, and the package falls back to `2.3.x-dev` when nothing was stamped | the committed constant is the value, so the build cannot change it and there is no unstamped build to compare | No pin can read a value the build cannot carry; the pin reads the committed constant as data |
-| Commit and build date | `vcs.revision` — the first 8 characters when the value is at least 8, otherwise the whole value — and `vcs.time`, each with the fallback wording `Unknown (built outside VCS)` | none: SwiftPM carries no VCS build info, and Swift's compiler flag carries a name rather than a value, while the reference's value comes from a linker flag, so the build has nothing to stamp and no rule to read | Unported, so nothing to pin; the port's command has no commit or date half |
-| The version command | `-version` prints the version alone, and `-info` prints version, commit, build date, Go version, compiler, arch and OS | `rivulet version` prints `rivulet <version>` as one line, and there is no info command | The port's own wording, pinned by `CommandLineTests`; the reference's info command is not ported |
-
-## Entry search (stage 9)
+## Entry search
 
 `WithSearchQuery` reads the search text with PostgreSQL's `websearch_to_tsquery`; this port reads the
 operators that function defines (issue #100), and the rest of the input stays text because every term
-is written as an FTS5 string.
+is written as an FTS5 string. Miniflux 2.3.3 has no saved searches to port.
 
 **Matching the reference.**
 
@@ -1339,7 +1184,7 @@ is written as an FTS5 string.
 | A group with no positive term, for example `-cat` | `websearch_to_tsquery` answers its own tsquery for such input, and the whole query is ranked | FTS5 cannot read a `MATCH` that is negation alone, so the port answers every entry that does not carry any of that group's terms, as the issue states, through a `NOT IN` subquery | The port's rule, pinned by `aGroupOfNegatedTermsOnlyIsAnsweredAsAnExclusion` and `anExclusionOnlySearchAnswersEveryEntryWithoutTheTerm`; a query with such a group is not ranked, since only a `MATCH` against the index ranks, so it follows the requested order (`aPositiveGroupOrANegationOnlyGroupFollowsTheRequestedOrder`) |
 | Ranking | `ts_rank` against the dictionary, with the recency term, appended after the requested sort | `bm25()` with the 2.5:1 weights, relevance first, no recency term, as the reference notes record | The row order can differ for the same document; the port pins its own order (`searchKeepsRelevanceAheadOfThePublicationDate`) |
 
-## Scraper (stage 9)
+## Scraper
 
 **Matching the reference.**
 
@@ -1427,7 +1272,7 @@ do.
 entry hash before scraping and repeats the tombstone check when inserting, so cleanup
 can run while a request is in flight.
 
-## Media proxy (stage 9)
+## Media proxy
 
 **Matching the reference.**
 
@@ -1478,7 +1323,7 @@ FNV-128a, as the icon section records for the icon hash. The value is opaque to 
 - The routes are registered at the root whatever path `BASE_URL` carries, as every route here is, so
 a base path in `BASE_URL` is for a reverse proxy that strips it.
 
-## Health probes (stage 9)
+## Health probes
 
 **Matching the reference.** The five paths answer as the reference's (`HealthRoutesTests`): `/liveness`
 and `/healthz` answer `OK` without touching the database; `/readiness`, `/readyz` and `GET /healthcheck`
@@ -1514,7 +1359,7 @@ Vapor answers HEAD through the GET route.
   assigned after the reference's Unicode version can read printable here where the reference escaped it.
   The pin reads the rule through a message that carries a newline and a tab.
 
-## Shared entries and the tags beyond star (stage 9)
+## Shared entries and the tags beyond star
 
 Issue 104 asked for the Google Reader shared entries (`share_code`) and the tags beyond star. Miniflux
 2.3.3 has neither in its Google Reader API, so there is nothing to port there:
@@ -1533,7 +1378,7 @@ Issue 104 asked for the Google Reader shared entries (`share_code`) and the tags
   has no share code to write, the REST v1 entry document answers the empty `share_code` the reference
   writes for an entry nobody shared, and the archive has no shared entry to keep.
 
-## OAuth2 and OIDC sign-in (stage 9)
+## OAuth2 and OIDC sign-in
 
 Issue 108 asked for OIDC authentication. In Miniflux 2.3.3 the OAuth2 flow, with its Google and generic
 OIDC providers (`internal/oauth2/`), signs a user in to the web UI and nothing else, so there is nothing
@@ -1559,7 +1404,7 @@ This port has no web UI, so a sign-in would leave nothing to use. The `OAUTH2_*`
 `DISABLE_LOCAL_AUTH` and the `AUTH_PROXY_*` variables are not read. Accounts are created with
 `rivulet create-admin` and `rivulet create-user`, and clients sign in with the credentials above.
 
-## REST v1 api keys (stage 10)
+## REST v1 api keys
 
 **Known differences.** The reference's behavior on this path is recorded in
 `docs/reference-notes.md`; what follows is where the port reads it differently, and each line is
@@ -1598,7 +1443,7 @@ or a wrong password returns 401. Both implementations run a dummy comparison for
 several of them, so the pins read which branch fired rather than an answer a client could tell
 apart.
 
-## REST v1 routes and the account document (stage 10)
+## REST v1 routes and the account document
 
 **Known differences.** The reference's behavior on this path is recorded in
 `docs/reference-notes.md`; what follows is where the port reads it differently, and each line is
@@ -1654,7 +1499,7 @@ port has no route for `OPTIONS`, so the router's answer reaches it first. The pi
 reads the pure rule, which has no method branch and writes nothing for it on every answer; the
 route suite reads the name's absence over a socket on the method its pattern registers.
 
-## REST v1 entry paths (stage 10)
+## REST v1 entry paths
 
 **Known differences.** The reference's behavior on these paths is recorded in
 `docs/reference-notes.md`; what follows is where the port reads it differently, and each line is
@@ -1716,7 +1561,7 @@ writes its own storage wording, `entry #2 does not exist`. The order between the
 the starred write is not observable, because both write different columns of the same rows, so it is
 stated in the suite header rather than pinned.
 
-## Integration HTTP client (stage 9)
+## Integration HTTP client
 
 The integration client is the port's fetcher, so the address rule is the fetcher's: any non-public
 answer refuses the host, where the reference's dialer for this client picks the first public answer
@@ -1735,7 +1580,7 @@ out of a lookup and dials that — the same difference the fetcher section recor
 - A caller's `User-Agent` in any case is replaced by the client's, as Go canonicalizes the name
   before `Header.Set`.
 
-## Notification providers (stage 9)
+## Notification providers
 
 The five providers send through `IntegrationHTTPClient`, so the client differences above apply to all
 of them; what follows is what the providers themselves do differently from the reference.
@@ -1856,7 +1701,7 @@ of them; what follows is what the providers themselves do differently from the r
   had; and this read waits for a pooled connection, which can fail with a connection-pool timeout where the
   reference has no pool to wait on.
 
-## Account commands (stage 9)
+## Account commands
 
 The reference manages accounts through its web UI and the REST API's `/v1/users` routes; the account
 flags of its CLI are `-create-admin` and `-reset-password`. This port has no web UI and serves only

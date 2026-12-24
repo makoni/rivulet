@@ -6,7 +6,7 @@ import Vapor
 @testable import RivuletApp
 @testable import RivuletCore
 
-/// The two category paths for a category id that the consumer declares and this stage registers: the
+/// The two category paths for a category id that the consumer declares and Rivulet registers: the
 /// entries listing and the mark-all-as-read write, read over a real socket on the suite the other
 /// category pins live in.
 ///

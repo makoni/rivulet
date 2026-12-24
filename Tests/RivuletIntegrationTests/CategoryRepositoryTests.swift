@@ -97,7 +97,7 @@ import Testing
                 _ = try await categories.create(userID: userID, title: "charlie")
                 _ = try await categories.create(userID: userID, title: "delta")
 
-                // The repository does not expose position updates (the later API stages do), so pin
+                // The repository does not expose position updates, so pin
                 // positions the way FTSSyncTests pins state with raw SQL: delta at 0 makes the
                 // sorted order differ from insertion order, and alpha/charlie share position 1 to
                 // exercise the title tie-break.

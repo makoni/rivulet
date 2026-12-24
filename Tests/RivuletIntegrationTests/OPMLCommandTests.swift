@@ -31,7 +31,7 @@ import RivuletApp
 /// pins, which read the fetch failure's message to tell it from a file-read failure); the rules the runs
 /// only reach, which `FeedCommandAccount` and the storage suite pin; the time the export run stamps
 /// in the date field, which is the time the run happens at and not something a pin can name; and
-/// the migrations gate, which the command pins have read since stage 6.
+/// the automatic migration flag covered by the command tests.
 ///
 /// The URL pins are the fetch half of the same import run, against a server started for this test
 /// only on port 0: that an argument read as an `http(s)` URL goes to the fetcher rather than to the
