@@ -6,7 +6,7 @@ import Vapor
 extension FeverHandlers {
     /// `handleItems`: the page the read is given is 50, and the count is read on a query that does
     /// not carry it. The three forms of the selection answer in the order the switch reads them.
-    func itemsDocument(userID: Int, query: GoogleReaderQuery) async throws -> Response {
+    func itemsDocument(userID: Int, query: QueryParameters) async throws -> Response {
         let selection = itemSelection(userID: userID, query: query)
 
         do {
@@ -30,7 +30,7 @@ extension FeverHandlers {
     }
 
     /// The branch switch that chooses the storage filters, in the order the reference reads them.
-    private func itemSelection(userID: Int, query: GoogleReaderQuery) -> EntryQuery {
+    private func itemSelection(userID: Int, query: QueryParameters) -> EntryQuery {
         var selection = EntryQuery(userID: userID, limit: 50)
 
         if query.has(named: "since_id") {

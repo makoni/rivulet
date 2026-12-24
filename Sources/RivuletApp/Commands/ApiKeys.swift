@@ -56,11 +56,10 @@ extension RivuletCLI {
 
     static func withApiKeys(_ environment: [String: String], user: String?, console: any Console,
         _ action: @escaping @Sendable (ApiKeyRepository, Int) async throws -> String) async throws {
-        try await AccountCommand.withStorage(environment: environment) { storage in
+        try await CommandRuntime.withStorage(environment: environment) { storage in
             let output = try await storage.withConnection { connection in
-                let (id, _, rule) = try await FeedCommandAccount.resolve(
+                let (id, _) = try await FeedCommandAccount.resolve(
                     name: user ?? "", users: UserRepository(connection))
-                if let rule { throw CLIError(rule.rawValue) }
                 return try await action(ApiKeyRepository(connection), id)
             }
             console.print(output)

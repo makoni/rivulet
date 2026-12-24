@@ -535,7 +535,7 @@ Contract details worth pinning in golden tests:
 
 These are the pure halves of the path, taken from the scratch runs at the toolchain `go.mod` pins,
 the same way the fixture corpora were obtained, and pinned by `GoogleReaderItemIDTests`,
-`GoogleReaderStreamTests`, `GoogleReaderQueryTests` and `GoogleReaderRequestModifiersTests`.
+`GoogleReaderStreamTests`, `QueryParametersTests` and `GoogleReaderRequestModifiersTests`.
 
 Item ids (`item.go`), four input forms:
 

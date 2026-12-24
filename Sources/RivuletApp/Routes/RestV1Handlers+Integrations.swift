@@ -18,26 +18,14 @@ extension RestV1Handlers {
     /// as the reference's `UserByID` does. The scan half is pinned by `RestV1IntegrationsStatusTests`,
     /// which drops the `integrations` table so only that read can fail; the account half is stated here
     /// because no request the suite can build makes only it fail.
-    func integrationsStatus(request: Request, userID: Int) async throws -> Response {
-        let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
-
-        let read: (found: Bool, hasIntegrations: Bool)
-        do {
-            read = try await storage.withConnection { connection in
-                (try await UserRepository(connection).fetch(id: userID) != nil,
-                    await IntegrationRepository(connection).hasSaveEntry(userID: userID))
-            }
-        } catch {
-            return answer(status: .internalServerError, message: String(describing: error), headers: headers)
+    func integrationsStatus(request: RestV1Request, userID: Int) async throws -> Response {
+        let read: (found: Bool, hasIntegrations: Bool) = try await storage.withConnection { connection in
+            (try await UserRepository(connection).fetch(id: userID) != nil,
+                await IntegrationRepository(connection).hasSaveEntry(userID: userID))
         }
 
-        // The reference answers the 404 shape for a row its own read does not find. No request this
-        // suite can build reaches it, because the read that hands the handler the id read the same row,
-        // so the branch is stated here rather than pinned.
-        guard read.found else {
-            return answer(status: .notFound, message: "resource not found", headers: headers)
-        }
+        guard read.found else { throw RestV1Error.notFound }
         return RestV1Response.response(status: .ok,
-            document: RestV1Shape.integrationsStatusDocument(read.hasIntegrations), headers: headers)
+            document: RestV1Shape.integrationsStatusDocument(read.hasIntegrations), headers: request.headers)
     }
 }

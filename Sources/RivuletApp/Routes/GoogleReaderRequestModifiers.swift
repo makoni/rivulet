@@ -42,7 +42,7 @@ struct GoogleReaderRequestModifiers {
     let startTime: Int64
     let stopTime: Int64
 
-    init(query: GoogleReaderQuery, userID: Int) throws {
+    init(query: QueryParameters, userID: Int) throws {
         // The order is what the reference reads first, and only this single value is ascending.
         self.sortDirection = query.string(named: Parameter.streamOrder.rawValue, default: Self.defaultOrder)
             == "o" ? "asc" : "desc"

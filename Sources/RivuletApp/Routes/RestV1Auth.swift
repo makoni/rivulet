@@ -25,14 +25,19 @@ struct RestV1Auth: Sendable {
     /// The wrapper the reference's chain puts on every route of this path: the read runs before the
     /// handler, and the answer it gives for a request it did not authenticate is written by the
     /// response half, which is the half that adds the names every answer of this path carries.
-    func withAuth(_ handler: @Sendable @escaping (Request, Int) async throws -> Response)
+    func withAuth(_ handler: @Sendable @escaping (RestV1Request, Int) async throws -> Response)
         -> @Sendable (Request) async throws -> Response {
-        { request in
-            let headers = RestV1Headers(lines: request.headers.map { (name: $0.name, value: $0.value) })
-            switch try await authenticate(headers: headers) {
-            case .authenticated(let userID): return try await handler(request, userID)
+        { raw in
+            let request = RestV1Request(raw)
+            switch try await authenticate(headers: request.headers) {
+            case .authenticated(let userID):
+                do {
+                    return try await handler(request, userID)
+                } catch {
+                    return RestV1Response.failure(error, headers: request.headers)
+                }
             case .unauthorized(let rule), .storageFailure(let rule):
-                return RestV1Response.answer(for: rule, headers: headers)
+                return RestV1Response.answer(for: rule, headers: request.headers)
             }
         }
     }

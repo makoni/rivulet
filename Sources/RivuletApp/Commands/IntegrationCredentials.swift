@@ -62,7 +62,7 @@ extension RivuletCLI {
             let provider = try Self.providerName(signature.provider)
 
             let console = context.console
-            try await AccountCommand.withStorage(environment: environment) { storage in
+            try await CommandRuntime.withStorage(environment: environment) { storage in
                 let account = try AccountCommand.read(console, prompt: "Account: ", secure: false)
                 if let provider {
                     try await storage.withConnection { connection in

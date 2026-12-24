@@ -35,43 +35,33 @@ extension RivuletCLI {
         var help: String { "Refreshes the feeds that are due and exits." }
 
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
+            let config = try CommandRuntime.configure(environment: environment)
+            try await CommandRuntime.withApplication(config: config) { rivulet in
+                let clock = SystemClock()
+                let pipeline = RefreshPipeline(storage: rivulet.storage, fetcher: rivulet.fetcher,
+                    options: config.fetcher, nextCheck: config.nextCheck, clock: clock,
+                    dispatcher: rivulet.dispatcher)
+                let scheduler = Scheduler(storage: rivulet.storage, clock: clock,
+                    options: config.scheduler, runner: pipeline)
 
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
+                let outcomes = try await scheduler.tick()
 
-            let clock = SystemClock()
-            let pipeline = RefreshPipeline(storage: rivulet.storage, fetcher: rivulet.fetcher,
-                options: config.fetcher, nextCheck: config.nextCheck, clock: clock,
-                dispatcher: rivulet.dispatcher)
-            let scheduler = Scheduler(storage: rivulet.storage, clock: clock,
-                options: config.scheduler, runner: pipeline)
-
-            let outcomes: [JobOutcome]
-            do {
-                outcomes = try await scheduler.tick()
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
-            }
-
-            var ran = 0
-            var failed = 0
-            for outcome in outcomes {
-                switch outcome {
-                case .refreshed:
-                    ran += 1
-                case .failed(let job, let error):
-                    failed += 1
-                    // The reference warns per feed it cannot refresh and
-                    // keeps reading the queue; the console line here is what
-                    // a pin reads for that rule.
-                    context.console.print("Feed \(job.feedID): \(RefreshPipeline.failureMessage(error))")
+                var ran = 0
+                var failed = 0
+                for outcome in outcomes {
+                    switch outcome {
+                    case .refreshed:
+                        ran += 1
+                    case .failed(let job, let error):
+                        failed += 1
+                        // The reference warns per feed it cannot refresh and
+                        // keeps reading the queue; the console line here is what
+                        // a pin reads for that rule.
+                        context.console.print("Feed \(job.feedID): \(RefreshPipeline.failureMessage(error))")
+                    }
                 }
+                context.console.print("Refreshed \(ran) feed(s), \(failed) failed.")
             }
-            context.console.print("Refreshed \(ran) feed(s), \(failed) failed.")
-
-            try await rivulet.shutdown()
         }
     }
 }

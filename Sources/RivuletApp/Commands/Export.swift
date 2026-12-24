@@ -41,27 +41,15 @@ extension RivuletCLI {
         var help: String { "Writes the OPML document for one account to stdout or to a file." }
 
         func run(using context: CommandContext, signature: Signature) async throws {
-            let config = try Config.load(environment: environment)
-            LoggingSetup.bootstrap(logLevel: config.logLevel, format: config.logFormat)
-
-            let rivulet = try await ApplicationFactory.makePrepared(config: config)
-
-            let outcome: Outcome
-            do {
-                outcome = try await resolve(signature, on: rivulet.storage)
-            } catch {
-                try? await rivulet.shutdown()
-                throw error
+            try await CommandRuntime.withStorage(environment: environment) { storage in
+                let outcome = try await resolve(signature, on: storage)
+                if let path = outcome.path {
+                    try write(document: outcome.document, to: path)
+                    context.console.print("Wrote the document for \(outcome.accountName) to \(path)")
+                } else {
+                    context.console.print(outcome.document)
+                }
             }
-
-            if let path = outcome.path {
-                try write(document: outcome.document, to: path)
-                context.console.print("Wrote the document for \(outcome.accountName) to \(path)")
-            } else {
-                context.console.print(outcome.document)
-            }
-
-            try await rivulet.shutdown()
         }
 
         /// Resolves the account and builds the document for it.
@@ -70,10 +58,8 @@ extension RivuletCLI {
             let userName = signature.user ?? ""
 
             let account = try await storage.withConnection { connection in
-                let resolved = try await FeedCommandAccount.resolve(
+                try await FeedCommandAccount.resolve(
                     name: userName, users: UserRepository(connection))
-                if let rule = resolved.rule { throw CLIError(rule.rawValue) }
-                return (userID: resolved.userID, accountName: resolved.accountName)
             }
 
             let document = try await OPMLHandler(storage).exportFeeds(userID: account.userID,

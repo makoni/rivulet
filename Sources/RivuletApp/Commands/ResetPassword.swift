@@ -29,7 +29,7 @@ extension RivuletCLI {
 
         func run(using context: CommandContext, signature: Signature) async throws {
             let console = context.console
-            try await AccountCommand.withStorage(environment: environment) { storage in
+            try await CommandRuntime.withStorage(environment: environment) { storage in
                 let credentials = try AccountCommand.askCredentials(console)
                 try await Self.reset(username: credentials.username, password: credentials.password,
                     storage: storage)
