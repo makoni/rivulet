@@ -119,7 +119,10 @@ line it writes once it serves, sends signals, and reports how the child exited (
 The port it hands the child stays bound by the probe socket until the run ends, so a test running
 beside it cannot be given that port while the child starts.
 - `CallingSets.swift` — reads the acceptance clients' calling sets from
-`CallingSets/` as data for the replay pins.
+`CallingSets/` for `ClientSequenceReplayTests`. Run these alongside `RestV1SyncTests` when
+changing request parsing or write handlers. The sync tests check error precedence and read back
+changes across APIs. Repeating a REST bulk update sets the same starred value, while the
+bookmark route and Fever's saved action toggle it.
 - `StubFeedServer.swift` — in-process HTTP server serving feed fixtures with configurable behavior:
 status codes, `ETag`/ `Last-Modified`, gzip, redirects, delays (before the answer, or after the head
 so a body can arrive later than a deadline), cut connections, chunked responses, charset headers.

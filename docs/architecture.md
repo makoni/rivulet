@@ -49,10 +49,7 @@ Sources/
 │   ├── Commands/           # server, maintenance, accounts, API keys, feeds and OPML
 │   ├── Hashing/            # bcrypt at cost 10, HTTP checks on Vapor's thread pool
 │   ├── Logging/            # text/JSON swift-log bootstrap
-│   └── Routes/             # the health probes, the Google Reader path: the login, the handlers the
-│   │                       # contract rules read, the write handlers, the content handler,
-│   │                       # the three subscription routes; and the Fever path: the form read,
-│   │                       # the dispatch switch, the document shapes, the write branches
+│   └── Routes/             # health, Google Reader, Fever, REST v1, icons and media proxy
 └── rivulet/                # executable: entry point only
 ```
 
@@ -171,6 +168,15 @@ account's feed lookup and any write. Reading settings leaves the feed timestamp 
 `--help` lists every command and, like `version`, works without configuration.
 
 ## HTTP surface
+
+`QueryParameters` reads URL queries for all three client APIs. Malformed pairs are skipped.
+The form parsers keep their own error handling and precedence rules.
+
+For REST v1, `RestV1Auth` authenticates once and passes the account ID and `RestV1Request` to
+the handler. Each handler decides when to read the ID and decode the body. For example, feed
+updates decode the body before looking up the row, while category updates look up the row
+first. `RestV1Response` maps errors to the JSON envelope and applies the common headers.
+`RestV1Query` builds the same entry filters for listing and counting rows.
 
 - `/healthz` and `/liveness` — liveness probes: every standard method answers `200 OK`, body `OK`, no
   database access (upstream registers them on a method-less pattern; Rivulet registers the standard NIO

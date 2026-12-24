@@ -54,26 +54,44 @@ struct RestV1Response {
             headers: headers)
     }
 
-    /// `response.NoContent`: the builder writes the names every answer of this path carries and the
-    /// three it writes for every answer, but no `Content-Type`, because the body is nothing.
-    static func noContent(headers: RestV1Headers) -> Response {
+    /// Preserve the REST error envelope even when a repository or refresh fails.
+    static func failure(_ error: any Error, headers: RestV1Headers) -> Response {
+        let status: HTTPStatus
+        let message: String
+        switch error {
+        case RestV1Error.badRequest(let reason):
+            status = .badRequest
+            message = reason
+        case RestV1Error.notFound:
+            status = .notFound
+            message = "resource not found"
+        default:
+            status = .internalServerError
+            message = String(describing: error)
+        }
+        return response(status: status, document: errorDocument(message), headers: headers)
+    }
+
+    private static func commonHeaders(_ headers: RestV1Headers) -> HTTPHeaders {
         var responseHeaders = GoogleReaderResponse.securityHeaders()
         for line in corsHeaders() { responseHeaders.add(name: line.name, value: line.value) }
         if Self.writesAuthenticateHeader(headers: headers) {
             responseHeaders.add(name: "WWW-Authenticate", value: "Basic realm=\"Restricted\"")
         }
-        return Response(status: .noContent, headers: responseHeaders)
+        return responseHeaders
+    }
+
+    /// `response.NoContent`: the builder writes the names every answer of this path carries and the
+    /// three it writes for every answer, but no `Content-Type`, because the body is nothing.
+    static func noContent(headers: RestV1Headers) -> Response {
+        Response(status: .noContent, headers: commonHeaders(headers))
     }
 
     /// `response.JSONAccepted`: the names every answer of this path carries, plus the `Content-Type` the
     /// JSON builder writes, and no body — the accepted builder writes the status and the content type and
     /// nothing else. `RestV1SaveEntryTests` reads the three through a socket.
     static func accepted(headers: RestV1Headers) -> Response {
-        var responseHeaders = GoogleReaderResponse.securityHeaders()
-        for line in corsHeaders() { responseHeaders.add(name: line.name, value: line.value) }
-        if Self.writesAuthenticateHeader(headers: headers) {
-            responseHeaders.add(name: "WWW-Authenticate", value: "Basic realm=\"Restricted\"")
-        }
+        var responseHeaders = commonHeaders(headers)
         responseHeaders.add(name: "Content-Type", value: "application/json")
         return Response(status: .accepted, headers: responseHeaders)
     }
@@ -81,11 +99,7 @@ struct RestV1Response {
     /// An assembled answer, with the names every answer of this path carries.
     static func response(status: HTTPStatus, document: JSONValue,
         headers: RestV1Headers) -> Response {
-        var responseHeaders = GoogleReaderResponse.securityHeaders()
-        for line in corsHeaders() { responseHeaders.add(name: line.name, value: line.value) }
-        if Self.writesAuthenticateHeader(headers: headers) {
-            responseHeaders.add(name: "WWW-Authenticate", value: "Basic realm=\"Restricted\"")
-        }
+        var responseHeaders = commonHeaders(headers)
         responseHeaders.add(name: "Content-Type", value: "application/json")
         return Response(status: status, headers: responseHeaders,
             body: Response.Body(string: document.written()))

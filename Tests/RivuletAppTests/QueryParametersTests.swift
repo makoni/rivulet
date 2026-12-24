@@ -31,14 +31,14 @@ import Testing
 /// map, so the order is what the pins read per name; and the error `Query()` discards, which has no
 /// answer this side can show — the merged form read is where an error is reported, and
 /// `GoogleReaderAuthTests` pins that the handler answers it before reading any value.
-@Suite struct GoogleReaderQueryTests {
+@Suite struct QueryParametersTests {
     @Test func thePairsAreSplitOnTheAmpersandAndAnEmptyPairIsSkipped() throws {
-        let query = GoogleReaderQuery(query: "a=1&&b=2")
+        let query = QueryParameters(query: "a=1&&b=2")
         #expect(query.values(named: "a") == ["1"], "the pair before the empty one")
         #expect(query.values(named: "b") == ["2"], "and the pair after it is still read")
 
         // A patch that read an empty pair as a name answered `[""]` for the empty name here.
-        let empty = GoogleReaderQuery(query: "&a=b")
+        let empty = QueryParameters(query: "&a=b")
         #expect(empty.values(named: "").isEmpty, "the empty pair is not a name")
         #expect(empty.values(named: "a") == ["b"], "and the pair after it is read")
     }
@@ -47,43 +47,43 @@ import Testing
         // Go's `parseQuery` appends an empty value for a pair with no `=`, which is what
         // `parseItemIDsFromRequest` reads before it parses the id, so `?i` is one value for that
         // read.
-        let query = GoogleReaderQuery(query: "a=b&a")
+        let query = QueryParameters(query: "a=b&a")
         #expect(query.values(named: "a") == ["b", ""], "the pair with no `=` gives an empty value")
         #expect(query.value(named: "a") == "b", "and `Get` answers the first value")
 
         // A name that is the empty string is still a name.
-        #expect(GoogleReaderQuery(query: "=v").values(named: "") == ["v"], "the empty name")
+        #expect(QueryParameters(query: "=v").values(named: "") == ["v"], "the empty name")
     }
 
     @Test func aSemicolonSkipsItsPairAndTheReadContinues() throws {
         // `Query()` discards the error the pair produced, so the pairs that parsed are what
         // answers.
-        let query = GoogleReaderQuery(query: "a=b&c;d=e&f=g")
+        let query = QueryParameters(query: "a=b&c;d=e&f=g")
         #expect(query.values(named: "a") == ["b"], "the pair read before it")
         #expect(query.values(named: "c").isEmpty, "the pair that carries the `;` is not read")
         #expect(query.values(named: "f") == ["g"], "and the pairs after it are read")
 
         // A patch that treated `;` as a pair separator would answer `["c"]` for `x` here.
-        #expect(GoogleReaderQuery(query: "a=b;x=c").values(named: "x").isEmpty,
+        #expect(QueryParameters(query: "a=b;x=c").values(named: "x").isEmpty,
             "the semicolon is not a separator, so the whole pair is the skipped one")
-        #expect(GoogleReaderQuery(query: ";a=b").values(named: "a").isEmpty,
+        #expect(QueryParameters(query: ";a=b").values(named: "a").isEmpty,
             "a pair that starts with the semicolon is skipped too")
     }
 
     @Test func aPairThatCannotBeUnescapedIsSkippedAndTheRestIsStillRead() throws {
-        let query = GoogleReaderQuery(query: "a=b&%zz&f=g")
+        let query = QueryParameters(query: "a=b&%zz&f=g")
         #expect(query.values(named: "a") == ["b"], "the pair before it")
         #expect(query.values(named: "f") == ["g"], "the pair after it")
 
         // The value is the part that fails here, so nothing answers for the name the pair carried:
         // a patch that kept the pair instead of skipping it answered `%zz` for `a`.
-        let value = GoogleReaderQuery(query: "a=%zz&b=v")
+        let value = QueryParameters(query: "a=%zz&b=v")
         #expect(value.values(named: "a").isEmpty, "the pair whose value cannot be unescaped is skipped")
         #expect(value.values(named: "b") == ["v"], "and the read continues with the pair after it")
 
         // The name is the part that fails here, which a patch that checked only the value answers
         // as the name the pair gave: a patch that skipped the name check kept this pair.
-        let name = GoogleReaderQuery(query: "%zz=a&c=d")
+        let name = QueryParameters(query: "%zz=a&c=d")
         #expect(name.values(named: "%zz").isEmpty, "the pair whose name cannot be unescaped is skipped")
         #expect(name.values(named: "c") == ["d"], "and the read continues with the pair after it")
     }
@@ -93,31 +93,31 @@ import Testing
         // it, which is what an escape at the end of the pair is, and the read continues with the
         // pairs after it. A patch that read the second character of the escape without checking
         // that it is there traps here instead of skipping the pair.
-        let query = GoogleReaderQuery(query: "a%2=b&c=d")
+        let query = QueryParameters(query: "a%2=b&c=d")
         #expect(query.values(named: "a").isEmpty, "the pair with the truncated escape is not read")
         #expect(query.values(named: "c") == ["d"], "and the pair after it is read")
 
         // The one-character escape is the same rule, and so is the name form of it.
-        #expect(GoogleReaderQuery(query: "a%=b&c=d").values(named: "c") == ["d"],
+        #expect(QueryParameters(query: "a%=b&c=d").values(named: "c") == ["d"],
             "an escape with no characters after the percent is skipped too")
-        #expect(GoogleReaderQuery(query: "%=a&c=d").values(named: "c") == ["d"],
+        #expect(QueryParameters(query: "%=a&c=d").values(named: "c") == ["d"],
             "and the name form of it")
     }
 
     @Test func thePlusIsASpaceAndPercentEscapeIsTheCharacter() throws {
-        let query = GoogleReaderQuery(query: "a+b=c+d")
+        let query = QueryParameters(query: "a+b=c+d")
         #expect(query.value(named: "a b") == "c d", "the plus is a space on both sides")
         #expect(query.values(named: "a+b").isEmpty, "so the name with the plus is not this name")
-        #expect(GoogleReaderQuery(query: "b=%2Bc").values(named: "b") == ["+c"],
+        #expect(QueryParameters(query: "b=%2Bc").values(named: "b") == ["+c"],
             "the percent form is the character itself")
-        #expect(GoogleReaderQuery(query: "a%20b=c").values(named: "a b") == ["c"],
+        #expect(QueryParameters(query: "a%20b=c").values(named: "a b") == ["c"],
             "the name is unescaped before it is compared")
     }
 
     @Test func theListReadTrimsTheCharactersTheReferenceTreatsAsSpace() throws {
         // `strings.TrimSpace` is Go's `unicode.IsSpace`, which covers the control forms this port's
         // `.whitespaces` does not, so a patch that trimmed with `.whitespaces` kept these values.
-        let query = GoogleReaderQuery(query: "s=%0Afeed/1&s=%0Bfeed/2&s=%0Cfeed/3&s=%0Dfeed/4")
+        let query = QueryParameters(query: "s=%0Afeed/1&s=%0Bfeed/2&s=%0Cfeed/3&s=%0Dfeed/4")
         #expect(query.values(named: "s") == ["\nfeed/1", "\u{0B}feed/2", "\u{0C}feed/3", "\rfeed/4"],
             "the values themselves are what the pair read gives, not trimmed")
         #expect(query.list(named: "s") == ["feed/1", "feed/2", "feed/3", "feed/4"],
@@ -125,12 +125,12 @@ import Testing
 
         // U+0085 is a space for the reference and not for `.whitespaces`, so this is the character
         // the two sets differ on when the escape is read as UTF-8.
-        #expect(GoogleReaderQuery(query: "s=%C2%85feed/1").list(named: "s") == ["feed/1"],
+        #expect(QueryParameters(query: "s=%C2%85feed/1").list(named: "s") == ["feed/1"],
             "the next line is trimmed by the reference's set")
     }
 
     @Test func theFirstValueWithTheNameIsWhatGetAnswers() throws {
-        let query = GoogleReaderQuery(query: "s=feed/2&s=feed/1")
+        let query = QueryParameters(query: "s=feed/2&s=feed/1")
         #expect(query.value(named: "s") == "feed/2", "the first pair with the name is the one `Get` reads")
         #expect(query.values(named: "s") == ["feed/2", "feed/1"],
             "and the list read gives them in the order the pairs came in")
@@ -170,7 +170,7 @@ import Testing
                 ["0000000000000000000000000000000000000000000000000000000000000005"]),
         ]
         for golden in goldens {
-            let query = GoogleReaderQuery(query: golden.query)
+            let query = QueryParameters(query: golden.query)
             #expect(query.values(named: golden.name) == golden.values,
                 "the reference's answer for \(golden.query) read as \(golden.name)")
             #expect(query.value(named: golden.name) == golden.values.first ?? "",

@@ -15,7 +15,7 @@ import Testing
 /// patch that trimmed it first fails on `r=%20o`; the list read's trim and its skip of an empty
 /// value, which a patch that kept empty values or did not trim fails on the query it names in the
 /// test: `?s=+feed/1&s=&s=%20feed/2&s=%09feed/3`, where the `+` is the space the pair read gives —
-/// the character set the trim uses is pinned by `GoogleReaderQueryTests`; the integer read's three
+/// the character set the trim uses is pinned by `QueryParametersTests`; the integer read's three
 /// paths — empty, unparseable, negative — each answering the default, which a patch that read only
 /// one of them fails, and `n=+50` shows that the number is parsed from the value as the pair read
 /// gave it, so the space the `+` became is what makes it unparseable; that the first value with a
@@ -38,7 +38,7 @@ import Testing
     private let userID = 7
 
     private func filter(for query: String) throws -> GoogleReaderRequestModifiers {
-        try GoogleReaderRequestModifiers(query: GoogleReaderQuery(query: query), userID: userID)
+        try GoogleReaderRequestModifiers(query: QueryParameters(query: query), userID: userID)
     }
 
     private func errorDescription(for query: String) -> String? {
@@ -98,7 +98,7 @@ import Testing
     }
 
     @Test func theIntegerReadAnswersTheDefaultForAnEmptyUnparseableOrNegativeValue() throws {
-        let query = GoogleReaderQuery(query: "n=50&c=&r=abc&ot=-1&nt=9223372036854775808&p=%2B12")
+        let query = QueryParameters(query: "n=50&c=&r=abc&ot=-1&nt=9223372036854775808&p=%2B12")
         #expect(query.integer(named: "n", default: 7) == 50, "the value that parses is read")
         #expect(query.integer(named: "c", default: 7) == 7, "an empty value answers the default")
         #expect(query.integer(named: "r", default: 7) == 7, "a value that does not parse answers it")
@@ -117,7 +117,7 @@ import Testing
 
         // `+50` is the pair read's space, so the number is not parseable: a patch that trimmed the
         // value before parsing it answered 50 here.
-        let plus = GoogleReaderQuery(query: "n=+50")
+        let plus = QueryParameters(query: "n=+50")
         #expect(plus.value(named: "n") == " 50", "what the pair read answers for the plus form")
         #expect(plus.integer(named: "n", default: 7) == 7, "so the integer read answers the default")
     }

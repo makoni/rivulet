@@ -28,7 +28,7 @@ enum GoogleReaderOutput {
         if method == .POST {
             value = try GoogleReaderForm(query: query, body: body).value(named: "output")
         } else {
-            value = GoogleReaderQuery(query: query).value(named: "output")
+            value = QueryParameters(query: query).value(named: "output")
         }
         guard value == "json" else { throw CheckError.onlyJSON }
     }

@@ -4,18 +4,17 @@
 import Foundation
 import RivuletCore
 
-/// The query read the stream filter uses.
+/// URL query parameters shared by Google Reader, Fever and REST v1.
 ///
 /// `r.URL.Query()` calls `url.ParseQuery` and discards the error it reports, so a pair that cannot
 /// be read is skipped and the pairs after it are still read. That is the difference from the merged
 /// form read, `GoogleReaderForm`, where the same pair ends the whole request: the handler answers
 /// the error before it reads any value, so both sides agree at the API level while the pair rule is
-/// per-pair here. `GoogleReaderQueryTests` pins which pairs are read, the order they answer in, and
+/// per-pair here. `QueryParametersTests` pins which pairs are read, the order they answer in, and
 /// the escape rules.
 ///
-/// What this read cannot show: that a name the query does not carry and a name whose value is empty
-/// answer the same, which is why the guards read the answer rather than the presence.
-struct GoogleReaderQuery {
+/// Use `has(named:)` when an empty value still selects a branch, as it does in Fever.
+struct QueryParameters {
     /// The pairs that were read, in the order they came in. Internal because ``FeverForm`` builds
     /// the merged form from this read: `r.Form` is this map plus the body and the multipart parts.
     let pairs: [(name: String, value: String)]

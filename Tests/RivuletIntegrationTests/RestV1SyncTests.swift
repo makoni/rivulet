@@ -73,6 +73,52 @@ import Vapor
         }
     }
 
+    @Test func pathErrorsPrecedeBodyErrorsAndKeepRESTHeaders() async throws {
+        try await withServedApp { storage, app, base in
+            try await storage.withConnection { connection in
+                let id = try await seedUser(connection)
+                try await insertKey(connection, userID: id, token: token)
+            }
+            for (path, message) in [
+                ("feeds/0", "invalid feed ID"), ("categories/bad", "invalid category ID"),
+                ("feeds/99", "unexpectedEnd"), ("categories/99", "resource not found"),
+            ] {
+                let response = try await request(app, base, method: .PUT, path: "/v1/" + path, body: "{")
+                #expect(response.status == (path == "categories/99" ? .notFound : .badRequest))
+                #expect(try body(of: response) == #"{"error_message":"\#(message)"}"#)
+                #expect(response.headers.first(name: "Access-Control-Allow-Origin") == "*")
+                #expect(response.headers.first(name: "WWW-Authenticate") == nil)
+            }
+        }
+    }
+
+    @Test func repeatedRESTUpdatesSetTheFlagWhileFeverAndBookmarksToggleIt() async throws {
+        try await withJourney { run in
+            try await run.storage.withConnection { connection in
+                try await insertKey(connection, userID: run.user.id, token: token)
+            }
+            let id = try #require(run.entryIDs["Entry one"])
+            for _ in 0..<2 {
+                let update = try await request(run.app, run.base, method: .PUT, path: "/v1/entries",
+                    body: #"{"entry_ids":[\#(id)],"starred":true}"#)
+                #expect(update.status == .noContent)
+            }
+            func starred() async throws -> Bool {
+                let response = try await request(run.app, run.base, method: .GET, path: "/v1/entries/\(id)")
+                try #require(response.status == .ok)
+                return try response.content.decode(Page.Item.self).starred
+            }
+            #expect(try await starred())
+            let saved = try await run.fever.postParts("mark=item&api_key=" + run.user.feverToken,
+                [("id", String(id)), ("as", "saved")])
+            #expect(saved.status == .ok)
+            #expect(try await !starred())
+            let bookmark = try await request(run.app, run.base, method: .PUT, path: "/v1/entries/\(id)/bookmark")
+            #expect(bookmark.status == .noContent)
+            #expect(try await starred())
+        }
+    }
+
     @Test func incrementalSyncSeesChangesFromOtherClients() async throws {
         try await withJourney { run in
             try await run.storage.withConnection { connection in
