@@ -5,6 +5,26 @@ It covers the dedicated account, service, HTTPS and upgrades. For a manual setup
 start with `rivulet` on your `PATH`. The static Linux binary runs without a Swift
 toolchain. For containers, skip to [Docker Compose](#docker-compose).
 
+## Install on Linux x86-64
+
+For a fresh systemd service, use the [one-command release installer](install.md#quick-install-from-a-release).
+The steps below install only the executable.
+
+From the same [GitHub release](https://github.com/makoni/rivulet/releases), download
+`rivulet-linux-x86_64-musl` and `rivulet-linux-x86_64-musl.sha256` into an empty directory.
+Run the following commands there. Installing in `/usr/local/bin` requires write access to it.
+If you already run Rivulet, follow [Upgrade](#upgrade) before replacing your binary.
+
+```sh
+sha256sum --check rivulet-linux-x86_64-musl.sha256 &&
+  sudo install -m 0755 rivulet-linux-x86_64-musl /usr/local/bin/rivulet
+rivulet version
+```
+
+Check that the version matches the release you chose. To build from source instead, use
+`Scripts/build-release.sh` with the matching Swift Static Linux SDK. The default output
+directory for the binary and checksum is `.build/static/assets/`.
+
 ## Configuration
 
 Run as the user who will own the data. Choose a new private directory on local storage.
@@ -148,7 +168,8 @@ next check is now in the past are fetched at the next pass. Keep the clock synch
 
 ## Upgrade
 
-For systemd, follow the [managed upgrade](install.md#upgrade). For a manual setup, use these steps.
+For the systemd installation, [repeat the installer command](install.md#upgrade) to upgrade
+with backup verification and automatic recovery. For manual installations, follow these steps.
 
 1. Stop the service and take a verified backup with the old binary. Use a fresh path, for example
    `RUN_MIGRATIONS=false rivulet backup --verify "$HOME/before-upgrade.db"`.

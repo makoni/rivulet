@@ -7,19 +7,24 @@ fail() { echo "install: $*" >&2; exit 1; }
 
 check=false
 if [[ ${1:-} == --check ]]; then check=true; shift; fi
-[[ $# == 1 || $# == 2 ]] || fail 'usage: install.sh [--check] https://example.org[/prefix] [port]'
-url=${1%/}
-port=${2-8080}
-label='[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?'
-[[ $url =~ ^https://$label(\.$label)*(/[a-zA-Z0-9_-]+)*$ ]] ||
-    fail 'use an HTTPS hostname and optional path segments containing letters, digits, _ or -'
-if [[ ! $port =~ ^[1-9][0-9]{3,4}$ ]] || (( port < 1024 || port > 65535 )); then
-    fail 'choose a loopback port from 1024 to 65535'
+[[ $# -le 2 ]] || fail 'usage: install.sh [--check] [https://example.org[/prefix] [port]]'
+if [[ $# -gt 0 ]]; then
+    url=${1%/}
+    port=${2-8080}
+    label='[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?'
+    [[ $url =~ ^https://$label(\.$label)*(/[a-zA-Z0-9_-]+)*$ ]] ||
+        fail 'use an HTTPS hostname and optional path segments containing letters, digits, _ or -'
+    if [[ ! $port =~ ^[1-9][0-9]{3,4}$ ]] || (( port < 1024 || port > 65535 )); then
+        fail 'choose a loopback port from 1024 to 65535'
+    fi
 fi
 
 asset=rivulet-linux-x86_64-musl
 dir=$(cd -- "$(dirname -- "$0")" && pwd)
-for file in "$asset" "$asset.sha256" "$dir/rivulet.service" "$dir/rivulet-ctl"; do
+files=("$asset" "$asset.sha256" "$dir/rivulet.service" "$dir/rivulet-ctl" "$dir/upgrade.sh")
+snippet="$dir/nginx-rivulet.conf"
+if [[ -e $snippet || -L $snippet ]]; then files+=("$snippet"); fi
+for file in "${files[@]}"; do
     [[ -f $file && -r $file && ! -L $file ]] || fail "missing or unreadable file: $file"
 done
 # Compare the one expected record. A checksum file naming a different file cannot pass.
@@ -33,17 +38,33 @@ settings() {
 }
 if $check; then
     verify "$asset"
-    settings
+    echo 'Package verified.'
+    if [[ $# -gt 0 ]]; then settings; fi
     exit 0
 fi
 
 [[ $EUID == 0 ]] || fail 'run as root or use --check'
 [[ $(uname -sm) == 'Linux x86_64' && -d /run/systemd/system ]] ||
     fail 'requires x86-64 Linux running systemd'
-for tool in systemctl useradd getent ss curl od tr runuser cmp; do
+for tool in systemctl useradd getent ss curl od tr runuser flock cmp; do
     command -v "$tool" >/dev/null || fail "missing command: $tool"
 done
+umask 077
+exec 9>/run/rivulet-install.lock
+flock -n 9 || fail 'another installation is in progress'
+work=$(mktemp -d /tmp/rivulet-install.XXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+install -m 0755 "$asset" "$work/$asset"
+verify "$work/$asset"
+
 unit=/etc/systemd/system/rivulet.service
+# shellcheck source=deploy/upgrade.sh
+source "$dir/upgrade.sh"
+if [[ -e $unit ]]; then
+    upgrade_installed "$work/$asset" "$dir" "$unit"
+    exit 0
+fi
+[[ $# -gt 0 ]] || fail 'a fresh install needs a public HTTPS URL'
 for path in /usr/local/bin/rivulet /usr/local/sbin/rivulet-ctl /etc/rivulet \
             /var/lib/rivulet /var/backups/rivulet "$unit" "$unit.d"; do
     [[ ! -e $path && ! -L $path ]] || fail "$path exists. See the upgrade guide."
@@ -56,11 +77,6 @@ state=$(systemctl show -p LoadState --value rivulet.service)
 listeners=$(ss -H -ltn "sport = :$port")
 [[ -z $listeners ]] || fail "port $port is in use"
 
-umask 077
-work=$(mktemp -d /tmp/rivulet-install.XXXXXXXX)
-trap 'rm -rf -- "$work"' EXIT
-install -m 0755 "$asset" "$work/$asset"
-verify "$work/$asset"
 useradd --system --user-group --home-dir /var/lib/rivulet --no-create-home \
     --shell /usr/sbin/nologin rivulet
 install -d -m 0700 -o rivulet -g rivulet /var/lib/rivulet /var/backups/rivulet
@@ -78,18 +94,16 @@ install -d -m 0750 -o root -g rivulet /etc/rivulet
 install -m 0640 -o root -g rivulet "$work/rivulet.env" /etc/rivulet/rivulet.env
 install -Dm 0755 "$work/$asset" /usr/local/bin/rivulet
 install -Dm 0755 "$dir/rivulet-ctl" /usr/local/sbin/rivulet-ctl
+if [[ -f $snippet && ! -L $snippet && -r $snippet ]]; then
+    install -m 0644 "$snippet" /etc/rivulet/nginx-rivulet.conf.example
+fi
 install -m 0644 "$dir/rivulet.service" "$unit"
 systemctl daemon-reload
 /usr/local/sbin/rivulet-ctl migrate
 systemctl start rivulet.service
-for _ in {1..15}; do
-    if [[ $(curl -q --noproxy '*' -fs --max-time 15 "http://127.0.0.1:$port/readiness") == OK ]] &&
-        systemctl is-active --quiet rivulet.service; then
-        systemctl enable rivulet.service
-        echo 'Ready. Next run sudo /usr/local/sbin/rivulet-ctl create-admin'
-        exit 0
-    fi
-    sleep 1
-done
-systemctl stop rivulet.service
-fail 'readiness failed. Check journalctl -u rivulet.service and the installed configuration.'
+if ! wait_ready "$port"; then
+    systemctl stop rivulet.service
+    exit 1
+fi
+systemctl enable rivulet.service
+echo 'Ready. Next run sudo /usr/local/sbin/rivulet-ctl create-admin'

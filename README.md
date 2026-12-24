@@ -5,10 +5,21 @@ executable fetches RSS, Atom, RDF and JSON Feed subscriptions and keeps your rea
 state in SQLite. Manage accounts from the command line and read in your favorite app.
 There is no web interface.
 
-**0.1.0 is in [release testing](https://github.com/makoni/rivulet/issues/130).**
-The first release package is pending. For a server, follow the
-[Linux installation guide](docs/install.md) for Debian or Ubuntu x86-64 with systemd,
-or use [Docker Compose](docs/deploy.md#docker-compose).
+See the [0.1.0 changelog](CHANGELOG.md) and [release checklist](https://github.com/makoni/rivulet/issues/130).
+The one-command installer requires a published release. For an unpublished build,
+use the [local package](docs/install.md#1-prepare-a-matching-set-of-files).
+
+## Linux server
+
+On Debian or Ubuntu x86-64 with systemd, [review the installer](docs/install.md#quick-install-from-a-release)
+and run it in a terminal once a release is available.
+
+```sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
+```
+
+Enter the public HTTPS URL. After installation, [create an account and configure HTTPS](docs/install.md#3-create-an-account).
+Repeat the command to [upgrade a running service](docs/install.md#upgrade).
 
 ## Quick start
 

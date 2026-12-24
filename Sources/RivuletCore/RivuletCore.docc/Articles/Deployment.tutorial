@@ -5,13 +5,12 @@
     Set up HTTPS separately. Nginx removes the public path prefix once, and `BASE_URL`
     includes it so links work in your reader.
 
-    On a fresh Debian or Ubuntu x86-64 host with systemd, put the static binary
-    `rivulet-linux-x86_64-musl`, its `.sha256` file and the matching `deploy/` directory together.
-    Replace the example address with your public HTTPS URL. Run these commands in a terminal.
+    On a fresh Debian or Ubuntu x86-64 host with systemd, once the first release is published, run its installer in
+    a terminal. Enter your public HTTPS URL when prompted. The script downloads its own
+    release version and verifies the binary before requesting sudo.
 
     ```sh
-    deploy/install.sh --check https://example.org/api/rivulet 8080
-    sudo deploy/install.sh https://example.org/api/rivulet 8080
+    curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
     sudo rivulet-ctl create-admin
     sudo rivulet-ctl integration-credentials
     curl -fsS --max-time 15 http://127.0.0.1:8080/readiness
@@ -22,8 +21,16 @@
 
     For this service, run maintenance commands through `sudo rivulet-ctl` to use the same
     account and configuration. Save a private copy of `/etc/rivulet/rivulet.env` alongside
-    your database backups. The installer disables automatic migrations. Run
-    `sudo rivulet-ctl migrate` explicitly when upgrading.
+    your database backups. Repeat the installation command to upgrade a running systemd service
+    during a maintenance window. It keeps your settings, verifies a backup and migrates a copy
+    of the database. If the new service fails its readiness check, the installer restores the
+    previous executable and database. An identical binary needs no restart. If a different
+    executable reports the installed version, the installer stops before changing the service.
+
+    After an interruption, stop the service and preserve the database together with any
+    SQLite journals. Keep the installer's staging directories until you have checked the
+    restored service. Pair a verified pre-upgrade snapshot with the executable that created
+    it. Files ending in `.pending` may be incomplete.
 
     For [manual deployments](https://github.com/makoni/rivulet/blob/main/docs/deploy.md),
     run `rivulet` with `DATABASE_URL` set to the SQLite file. Database commands apply

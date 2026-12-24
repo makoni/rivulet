@@ -367,16 +367,29 @@ query plan for unread counts. Run `HeavyTests` for the 100k-entry corpus. The de
 runtime, parser, SQLite caches and concurrent work. See the [release measurements](performance.md)
 for resident memory, CPU time, disk usage and latency across runs.
 
-## Manual scripts (outside CI)
+`InstallerUpgradeTests` exercises the shell upgrade transaction with temporary files, a
+simulated service and a test CLI. Before shipping installer changes, use disposable systemd
+VMs to check a real version change with a populated database, a repeat run, a downgrade
+refusal, a missing download, concurrent installers and failed backup, migration and readiness
+paths. Exercise stale SQLite journals, TERM and a hard stop between file replacements. Restore
+a verified snapshot with the matching executable and check account data through all three APIs. Keep test builds and VM configuration outside the repository.
 
-Some checks need a real client app, the Static Linux SDK, the DocC tool or a real clock, so they are
-not part of `swift test`. They are plain scripts, run by hand; the checks still due before a release
-are in the release checklist issue (#130).
+`ReleaseVersionTests` checks release tags against synthetic source versions.
+`ReleaseAssetTests` runs the local verification step from the workflow against dummy
+files, including simultaneous replacement of the binary and checksum. It requires no
+GitHub credentials and does not invoke publication. Verify the managed installation
+checks in disposable VMs before updating the installer.
+
+## Build and manual checks
+
+These checks run outside `swift test`. The release workflow runs the static build and the
+container smoke test. The checks that require a real client or deployment remain in issue #130.
 
 | Script | What it does |
 | --- | --- |
 | `Scripts/client-run.sh` | Serves a seeded throwaway instance behind `Tools/clients/observer.py`, a logging proxy, so a person can walk a real client and get one JSON line per request (see `docs/clients.md`) |
-| `Scripts/build-release.sh` | Builds the static musl binary and checks it: statically linked, prints the source's version, migrates and answers `status --json` |
+| `Scripts/build-release.sh` | Builds the static musl binary, strips debug sections from a copy with GNU binutils, checks linkage, version, migration and status, and stages the executable, SHA-256 checksum and release installer under `.build/static/assets/` |
+| `Scripts/smoke-release.sh` | Verifies the checksum and runs the x86-64 package in the scratch image with Docker. Checks version, migration, startup, health, readiness and shutdown |
 | `Scripts/build-docs.sh` | Builds the DocC archive for static hosting, outside the repository |
 | `Scripts/perf.sh` | Prints rough timings for a refresh pass over 100 local feeds and the read path (`docs/performance.md`) |
 | `Scripts/profile-release.py` | Compares Linux release binaries on the [100k-entry workload](performance.md) with local feeds and disposable databases |
@@ -396,6 +409,14 @@ are in the release checklist issue (#130).
   Check the log for cancellations as well as the process exit status.
 - `RIVULET_SKIP_BUILD=1 Scripts/build-release.sh` checks a static artifact already on disk without
   rebuilding it.
+
+The [release workflow](../.github/workflows/release.yml) tests packaging on pull requests that
+touch the release files. It uses Swift 6.4.4 with the matching SDK and verifies the SDK against
+the checksum in [Swift's release metadata](https://www.swift.org/api/v1/install/releases.json).
+Only a `v*` tag matching the version in the source and changelog can trigger publication.
+`Scripts/package-installer.sh` embeds the deployment files, versioned binary URL and
+SHA-256 digest in `install.sh`. The release job uploads the installer, the checked
+static Linux x86-64 executable and its checksum together.
 
 ### Diagnosing failed test runs
 
