@@ -45,6 +45,7 @@ cp "$graphs/$TARGET.symbols.json" "$WORK/"
 rm -rf "$DOCC_OUTPUT_PATH"
 mkdir -p "$(dirname "$DOCC_OUTPUT_PATH")"
 docc convert "$CATALOG" \
+    --warnings-as-errors \
     --additional-symbol-graph-dir "$WORK" \
     --output-path "$DOCC_OUTPUT_PATH" \
     --transform-for-static-hosting \

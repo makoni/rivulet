@@ -5,6 +5,7 @@ Start with the [project README](../README.md) or the [user guide](../Sources/Riv
 
 ## Running Rivulet
 
+- [Look up CLI commands and environment variables](cli.md).
 - [Install on Linux](install.md) and [connect a reader](clients.md).
 - [Deploy and operate the server](deploy.md) or [back up and restore SQLite](backup-restore.md).
 - Review [security controls](security.md) and [performance measurements](performance.md).
