@@ -120,7 +120,7 @@ import Testing
             </head></html>
             """.utf8)
         // The reference reads the first two as well, because it does not test the relation at all;
-        // this port's scan is the plan's minimal rule, so the relation is the whole value. A patch
+        // the scan compares the entire relation value. A patch
         // that compared the first token of the value, or that compared it case-sensitively, fails
         // on the second and the third case.
         #expect(SubscriptionDocumentLinks.feedURLs(document: document, contentType: "text/html",

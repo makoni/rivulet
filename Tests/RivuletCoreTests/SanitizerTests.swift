@@ -328,7 +328,7 @@ import Testing
         #expect(sanitize(input) == expected)
     }
 
-    /// The hostile corpus the plan names: an event handler is not in any tag's list, a
+    /// An event handler is outside every tag allowlist, a
     /// `javascript:` URL is outside the scheme allowlist, and obfuscation nested inside a dropped
     /// tag writes only the content, with the tags inside it that are in the allowlist.
     @Test(arguments: [

@@ -96,7 +96,7 @@ import Vapor
             "X-Auth-Token, Authorization, Content-Type, Accept",
             "the headers name, read on its own")
         #expect(response.headers.first(name: "Access-Control-Max-Age") == nil,
-            "the reference writes that name only on its OPTIONS branch, which stays in stage 9")
+            "Miniflux writes this header only for OPTIONS, which Rivulet does not register")
     }
 
     @Test func theBuilderHeadersStayOnEveryAnswer() {

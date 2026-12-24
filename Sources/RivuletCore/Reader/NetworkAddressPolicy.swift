@@ -14,8 +14,7 @@ import Foundation
 /// answers while the connection uses the address pinned when the client was created. A proxied hop
 /// is not checked, because the proxy resolves the target.
 ///
-/// Internal: the fetcher is the only caller, and the address policy is not something a stage later
-/// builds a feed from. The tests reach it through `@testable import`.
+/// The fetcher applies this internal policy to each direct hop.
 struct NetworkAddressPolicy: Sendable, Equatable {
     /// Escape hatch for private targets (`FETCHER_ALLOW_PRIVATE_NETWORKS`), off by default and
     /// meant for tests: when it is on, every address is admitted.

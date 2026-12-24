@@ -2,7 +2,7 @@ import SQLKit
 import Testing
 @testable import RivuletCore
 
-/// The reduced large-feed scenario the plan names: the read path over a 10k-entry corpus, with the
+/// The read path over a 10k-entry corpus, with the
 /// budgets the suite documents. Four of the five pins read something countable — the plan the
 /// schema answers, the page the query is given, the relevance order the FTS index answers, and the
 /// batch the retention pass takes — so those pins cannot fail because one machine was slower than

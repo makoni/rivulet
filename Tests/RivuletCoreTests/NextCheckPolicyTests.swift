@@ -24,7 +24,7 @@ import Testing
 /// cannot fail on: the order of the two entry-frequency clamps, because for a pair the reference's
 /// validator accepts they commute, and for the pair it would reject — a minimum above the maximum —
 /// the mode's cap is applied again after the delay, so both orders answer the maximum; the
-/// environment names, which stage 6 parses; the weekly count itself, which the storage layer
+/// environment names, which `Config` parses; the weekly count itself, which the storage layer
 /// answers and is pinned by `WeeklyEntryCountTests`; and the part of a delay below a second,
 /// because the clock answers Unix seconds, which is the unit the stored timestamps use.
 @Suite struct NextCheckPolicyTests {

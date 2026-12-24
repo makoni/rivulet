@@ -6,7 +6,7 @@ import Vapor
 @testable import RivuletApp
 @testable import RivuletCore
 
-/// The one integrations path this stage registers, read over a real socket.
+/// The one integrations path Rivulet registers, read over a real socket.
 ///
 /// What each pin can fail on, with the patch its probe names:
 /// - the path and the method the pattern registers — a patch that moved the registration to another

@@ -6,8 +6,8 @@ import Testing
 ///
 /// The reference has no free-space check at all: its CLI has no backup command, so the rule is the
 /// port's own, recorded in `docs/parity.md` — the estimate is the bytes the source holds as the
-/// filesystem reads them, times the factor `docs/plan/stage-1-storage.md` documents for `VACUUM
-/// INTO` (2), the room is read at the directory the copy is written to, and the comparison is read
+/// filesystem reads them, times the `VACUUM INTO` safety factor (2),
+/// the room is read at the directory the copy is written to, and the comparison is read
 /// as strictly less. The pins drive the filesystem through `Support/RecordingSpace.swift`, because
 /// the numbers a real filesystem reports are the machine's and no pin can name them.
 ///

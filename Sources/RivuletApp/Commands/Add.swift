@@ -12,11 +12,11 @@ extension RivuletCLI {
     /// This is the insert only: the row is written with the reference's defaults, so
     /// `next_check_at` is the time the command ran at and the next pass over the batch takes the
     /// feed. The command fetches nothing and discovers nothing — discovery and the first fetch are
-    /// the reader's path, and the rules that guard them landed with stage 5.
+    /// handled separately by the reader.
     ///
     /// The url is stored as the command read it, including a tracked parameter the URL cleaner
-    /// would drop, because the reference's create path writes `feed_url` as submitted. The title
-    /// and the site url stay empty until the first fetch. The category is the row the named title
+    /// would drop, because the reference's create path writes `feed_url` as submitted. The command
+    /// leaves the title and site URL empty. The category is the row the named title
     /// resolves to, or the account's default "All" category when no title is named, and the
     /// category is resolved before the rules run, because the rules read the id the resolution
     /// answers; the reference resolves it from the id the request carries, so a title the account

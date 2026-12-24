@@ -40,6 +40,27 @@ exercises one account across all three APIs. See `replayed.txt` for the coverage
 | Capy Reader | Google Reader and REST v1 | 36 | 11 Google Reader calls, 24 REST routes and one expected 404 |
 | Reeder Classic | Fever | — | Closed source, manual checks only |
 
+## Hands-on verification
+
+All five apps were exercised on earlier builds. These checks cover specific workflows.
+The [original walkthroughs](https://github.com/makoni/rivulet/blob/7f3c8429e96ba789d91143c91a8f8dcfb906a22f/docs/clients.md#L353)
+distinguish actions reported by the tester from requests visible in redacted logs.
+A field name alone cannot establish the value sent or the exact state change.
+
+| Client and API | Earlier observations |
+| --- | --- |
+| NetNewsWire on macOS, Google Reader | Login, subscriptions, tags, content sync, feed and folder edits and item state changes. The walk reached all 11 recorded calls. |
+| FeedFlow on a phone, Google Reader | Login, feed and category lists, item sync, adding a feed, read and bookmark actions and folder rename. Folder deletion was outside this walk. |
+| NewsFlash, Fever | Groups, feeds, unread and saved IDs, item requests including `with_ids`, item changes and marking a feed read. The capture did not show a group write. |
+| Capy Reader on a phone, Google Reader and REST v1 | The Google Reader walk included login, sync, feed edits and folder operations. REST requests included integration status, feed and entry lists, bookmarks and entry updates. |
+| Reeder Classic, Fever | Login, groups, feeds, unread and saved IDs, item pages and marking items read, unread and saved. |
+
+Before tagging 0.1.0, repeat the short checks in the
+[release checklist](https://github.com/makoni/rivulet/issues/130). The earlier walks leave
+four Reeder Classic scenarios unverified (favicons, links, marking a feed read up to a time,
+and marking a group read) and two Capy Reader REST scenarios (deleting a category and
+confirming exactly one `save_entry` webhook). The checklist tracks current results.
+
 ## NetNewsWire
 
 Choose **FreshRSS** under Self-hosted. The [request code at ab5421f5](https://github.com/Ranchero-Software/NetNewsWire/blob/ab5421f533a60b9d2f8efe6254cafda46016d41a/Account/Sources/Account/ReaderAPI/ReaderAPICaller.swift)
