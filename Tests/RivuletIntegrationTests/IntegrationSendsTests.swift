@@ -5,7 +5,7 @@
 // What these pins can fail on, each checked by patching the rule and reverting: that a start after
 // `shutdown()` is dropped — a patch whose `start` ran whatever `closed` said answers an arrival here;
 // that a send in flight is cut short by cancellation — a patch whose `shutdown()` awaited without
-// cancelling returns only after the stub's three-second hold, past the two-second limit the pin reads;
+// cancelling returns only after the provider timeout, past the two-second limit;
 // that `shutdown()` returns only after the running send finished — a patch that cancelled without
 // awaiting reads the log while the send is still running, before its failure line is written; and that
 // a cut-short send stops — a patch that let a push go on to its next branch writes Apprise's lines, and
@@ -18,8 +18,7 @@
 // finished before the body returns: the rule this suite pins is that no send outlives `shutdown()`, so
 // no client is closed while a request of a dropped or cut-short send is still in flight. The cut-short
 // pins rely on the fetcher cancelling the request when its task is cancelled, which
-// `FetcherClientCacheTests` pins on its own; they still wait out the stub's hold before the helper
-// returns, as the other fire-and-forget pins do, so the stub is not torn down under a held answer.
+// `FetcherClientCacheTests` checks independently. The stub holds its reply until shutdown returns.
 import Foundation
 import Testing
 @testable import RivuletCore
@@ -51,12 +50,9 @@ import Testing
 
     @Test(.timeLimit(.minutes(1)))
     func aSendInFlightIsCutShortByShutdownAndItsFailureIsLogged() async throws {
-        // The stub holds the webhook answer back for three seconds, so the pin can read whether
-        // `shutdown()` returned by the cancellation or only at the end of the hold. A patch that awaited
-        // without cancelling fails on the elapsed expectation.
-        let held = Duration.seconds(3)
-        try await withCase(behaviors: [Self.hookPath: StubFeedServer.Behavior(body: Data("ok".utf8),
-            delay: held)]) { server, dispatcher, ids, log in
+        let hook = HeldWebhook()
+        try await withCase(behaviors: [Self.hookPath: hook.behavior]) { server, dispatcher, ids, log in
+            defer { hook.release() }
             await dispatcher.startPush(userID: ids.userID, feedID: ids.feedID, entryHashes: ["h1"])
             #expect(await server.waitForArrival(for: Self.hookPath), "the send reached the stub")
 
@@ -69,10 +65,6 @@ import Testing
             let failure = try #require(log.lines().first { $0.message
                 == "Unable to send new entries to Webhook" })
             #expect(failure.level == .warning, "the cancelled send is logged like any failed send")
-
-            // The stub is still holding its answer for the cancelled request, so the pin waits out the
-            // hold before the helpers tear the stub down, as the other fire-and-forget pins do.
-            try await Task.sleep(for: held + .milliseconds(300))
         }
     }
 
@@ -82,9 +74,9 @@ import Testing
         // after `shutdown()` returns is what pins that it awaited the running send: a patch that cancelled
         // without awaiting reads a log that does not have the line yet, because the cancelled send writes
         // it later.
-        let held = Duration.seconds(3)
-        try await withCase(behaviors: [Self.hookPath: StubFeedServer.Behavior(body: Data("ok".utf8),
-            delay: held)]) { server, dispatcher, ids, log in
+        let hook = HeldWebhook()
+        try await withCase(behaviors: [Self.hookPath: hook.behavior]) { server, dispatcher, ids, log in
+            defer { hook.release() }
             await dispatcher.startPush(userID: ids.userID, feedID: ids.feedID, entryHashes: ["h1"])
             #expect(await server.waitForArrival(for: Self.hookPath), "the send reached the stub")
 
@@ -93,9 +85,6 @@ import Testing
             let failure = try #require(log.lines().first { $0.message
                 == "Unable to send new entries to Webhook" })
             #expect(failure.level == .warning, "the cancelled send is logged like any failed send")
-
-            // The same trailing wait as the pin above.
-            try await Task.sleep(for: held + .milliseconds(300))
         }
     }
 
@@ -104,11 +93,12 @@ import Testing
         // Webhook is the first branch and Apprise a later one. The webhook send is held, so `shutdown()`
         // cancels the push while it is in the first branch; a patch that let the push go on to the next
         // branch writes Apprise's lines, because the cancelled send fails at once and is logged.
-        let held = Duration.seconds(3)
+        let hook = HeldWebhook()
         try await withCase(behaviors: [
-            Self.hookPath: StubFeedServer.Behavior(body: Data("ok".utf8), delay: held),
+            Self.hookPath: hook.behavior,
             Self.apprisePath: StubFeedServer.Behavior(body: Data("ok".utf8)),
         ], apprise: true) { server, dispatcher, ids, log in
+            defer { hook.release() }
             await dispatcher.startPush(userID: ids.userID, feedID: ids.feedID, entryHashes: ["h1"])
             #expect(await server.waitForArrival(for: Self.hookPath), "the send reached the stub")
 
@@ -117,9 +107,6 @@ import Testing
             #expect(!log.lines().contains { $0.message.description.contains("Apprise") },
                 "the branch after the cut-short one did not run")
             #expect(server.received(for: Self.apprisePath).isEmpty)
-
-            // The same trailing wait as the pins above.
-            try await Task.sleep(for: held + .milliseconds(300))
         }
     }
 
@@ -128,9 +115,9 @@ import Testing
         // Three events go to the held stub one after another. `shutdown()` cancels the send during the
         // first, so the first is logged as failed and the other two are neither sent nor logged; a patch
         // that kept looping writes a failure line for each of them.
-        let held = Duration.seconds(3)
-        try await withCase(behaviors: [Self.hookPath: StubFeedServer.Behavior(body: Data("ok".utf8),
-            delay: held)]) { server, dispatcher, ids, log in
+        let hook = HeldWebhook()
+        try await withCase(behaviors: [Self.hookPath: hook.behavior]) { server, dispatcher, ids, log in
+            defer { hook.release() }
             let url = server.url(Self.hookPath).absoluteString
             await dispatcher.startSaveEntries((1...3).map { event(id: $0, userID: ids.userID,
                 feedID: ids.feedID, webhookURL: url) })
@@ -141,9 +128,6 @@ import Testing
             let lines = log.lines().map { "\($0.level)|\($0.message)" }
             #expect(lines == ["debug|Sending entry to Webhook", "error|Unable to send entry to Webhook"],
                 "the first event was sent and failed; the loop stopped before the second")
-
-            // The same trailing wait as the pins above.
-            try await Task.sleep(for: held + .milliseconds(300))
         }
     }
 
@@ -198,7 +182,9 @@ import Testing
                     let recorder = RecordingLogHandler()
                     let dispatcher = IntegrationDispatcher(storage: storage, client: client,
                         logger: recorder.logger())
-                    try await body(server, dispatcher, ids, recorder)
+                    try await IntegrationTestSupport.withSends(dispatcher) {
+                        try await body(server, dispatcher, ids, recorder)
+                    }
                 }
             }
         }

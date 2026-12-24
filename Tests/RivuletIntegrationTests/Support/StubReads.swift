@@ -28,3 +28,27 @@ func arrivalCount(from server: StubFeedServer, path: String,
     try? await Task.sleep(for: window)
     return server.received(for: path).count
 }
+
+/// Withhold the entire webhook reply until the caller has returned or shutdown has
+/// cancelled the send. A caller awaiting delivery would hit the provider timeout.
+struct HeldWebhook {
+    private let gate = AsyncStream<Void>.makeStream()
+
+    var behavior: StubFeedServer.Behavior {
+        .init(body: Data("ok".utf8), responseGate: gate.stream)
+    }
+
+    func release() {
+        gate.continuation.finish()
+    }
+
+    /// Keep the caller's time bound relative to the request, excluding database setup.
+    func confirmReturn(at returnedAt: ContinuousClock.Instant, server: StubFeedServer, path: String,
+        sourceLocation: SourceLocation = #_sourceLocation) async throws -> [String] {
+        let bodies = await receivedBodies(from: server, path: path, expecting: 1, sourceLocation: sourceLocation)
+        let request = try #require(server.received(for: path).first, sourceLocation: sourceLocation)
+        #expect(returnedAt < request.arrivedAt + .seconds(3),
+            "the caller must return before the webhook replies", sourceLocation: sourceLocation)
+        return bodies
+    }
+}

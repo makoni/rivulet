@@ -20,6 +20,8 @@ final class StubFeedServer: Sendable {
         var body: Data = Data()
         /// Serve the body as a gzip stream and say so.
         var gzip = false
+        /// Hold even the response head until the test releases it.
+        var responseGate: AsyncStream<Void>?
         /// Wait this long before answering.
         var delay: Duration = .zero
         /// Send the head at once, then wait this long before the body. A test that passes on a
@@ -260,6 +262,10 @@ final class StubFeedServer: Sendable {
                 channel.close(promise: nil)
                 return
             }
+            if let gate = behavior.responseGate {
+                after(gate, on: channel) { self.write(channel, behavior) }
+                return
+            }
             if behavior.delay > .zero {
                 // `components.seconds` alone drops a sub-second delay, so the duration is converted
                 // through attoseconds; the timing tests depend on a fraction of a second being
@@ -309,13 +315,7 @@ final class StubFeedServer: Sendable {
             }
 
             if let gate = behavior.bodyGate {
-                Task {
-                    for await _ in gate {}
-                    guard channel.isActive else { return }
-                    channel.eventLoop.execute {
-                        if channel.isActive { self.writeBody(channel, body) }
-                    }
-                }
+                after(gate, on: channel) { self.writeBody(channel, body) }
                 return
             }
 
@@ -328,6 +328,16 @@ final class StubFeedServer: Sendable {
             }
 
             writeBody(channel, body)
+        }
+
+        private func after(_ gate: AsyncStream<Void>, on channel: Channel, write: @escaping @Sendable () -> Void) {
+            Task {
+                for await _ in gate {}
+                guard channel.isActive else { return }
+                channel.eventLoop.execute {
+                    if channel.isActive { write() }
+                }
+            }
         }
 
         private func writeBody(_ channel: Channel, _ body: Data) {

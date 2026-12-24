@@ -5,7 +5,7 @@
 // refresh inserted, which a patch that also passed the hashes it updated fails on on the pin whose refresh
 // inserted nothing; that it passes them in the order the refresh reported them, which a patch that sorted
 // them fails on; and that the caller does not wait for the send, which a patch that awaited the dispatcher
-// inside `refresh` fails on because the stub holds that answer back for three seconds while the pin reads
+// inside `refresh` fails on because the stub holds that answer back until the pin reads
 // when `refresh` came back.
 //
 // What these pins cannot show: that nothing is sent when the pipeline has no dispatcher — every patch that
@@ -31,33 +31,24 @@ import Testing
     private let policy = NextCheckPolicy()
 
     @Test func refreshSendsTheHashesItReportedAndTheCallerDoesNotWaitForTheSend() async throws {
-        // The stub holds the webhook answer back for three seconds (`held`), so the pin can read whether
-        // `refresh` came back before the send finished. A patch that awaited the send inside `refresh`
-        // fails here because it returns after the stub releases the response.
-        let held = Duration.seconds(3)
+        let hook = HeldWebhook()
         try await withCase(behaviors: [
             feedPath: StubFeedServer.Behavior(body: Data(rss([("c1", "https://example.com/1"),
                 ("c2", "https://example.com/2")]).utf8)),
-            hookPath: StubFeedServer.Behavior(body: Data("ok".utf8), delay: held),
+            hookPath: hook.behavior,
         ]) { server, pipeline, userID, feedID in
+            defer { hook.release() }
             let outcome = try await pipeline.refresh(userID: userID, feedID: feedID)
             let returnedAt = ContinuousClock.now
 
             #expect(outcome.newEntryHashes.count == 2, "both rows were inserted")
 
-            let bodies = await receivedBodies(from: server, path: hookPath, expecting: 1)
+            let bodies = try await hook.confirmReturn(at: returnedAt, server: server, path: hookPath)
             try #require(bodies.count == 1, "the trigger ran for the refresh that inserted rows")
-            let request = try #require(server.received(for: hookPath).first)
-            #expect(returnedAt < request.arrivedAt + held, "the caller must return before the webhook replies")
             #expect(bodies[0].contains("\"event_type\":\"new_entries\""))
             for hash in outcome.newEntryHashes {
                 #expect(bodies[0].contains("\"hash\":\"\(hash)\""), "the hashes the refresh reported")
             }
-
-            // The send is still in flight when `refresh` came back, so the pin lets it finish before the
-            // helper shuts the client down: a client closed while a request is in flight trips
-            // AsyncHTTPClient's deinit assertion instead of reporting the pin.
-            try await Task.sleep(for: held + .milliseconds(300))
         }
     }
 
@@ -150,11 +141,13 @@ import Testing
                             return (userID, feedID)
                         }
 
+                        let dispatcher = IntegrationDispatcher(storage: storage, client: client,
+                            logger: Logger(label: "rivulet.test"))
                         let pipeline = RefreshPipeline(storage: storage, fetcher: fetcher,
-                            options: options, nextCheck: policy, clock: clock,
-                            dispatcher: IntegrationDispatcher(storage: storage, client: client,
-                                logger: Logger(label: "rivulet.test")))
-                        try await body(server, pipeline, ids.0, ids.1)
+                            options: options, nextCheck: policy, clock: clock, dispatcher: dispatcher)
+                        try await IntegrationTestSupport.withSends(dispatcher) {
+                            try await body(server, pipeline, ids.0, ids.1)
+                        }
                     }
                 }
             }

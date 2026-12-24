@@ -166,7 +166,7 @@ and probe tests).
 bootstrap slot, so commands can run in-process without a second `LoggingSystem.bootstrap` (swift-log
 traps on a second one).
 - Time injection: long-running logic takes the current time explicitly — `Retention.run(now:)` takes
-Unix seconds, scheduling will take a clock — so tests pass fixed values and never sleep.
+Unix seconds, scheduling uses an injected clock — so tests pass fixed values and never sleep.
 
 `SystemAddressResolver` tests pass numeric IPv4 and IPv6 addresses to the real `getaddrinfo`.
 This checks the bytes in network order without a DNS query. Run
@@ -199,25 +199,18 @@ App-level tests build the real Vapor app with a temp database and speak real HTT
 `/healthz` tests start the server on an ephemeral port (never the configured one) and use Vapor's
 client. The same socket-level approach backs the client-API journey tests.
 
-Determinism rules: no fixed ports, no sleeps or real-time waits (`TZ=UTC` for date tests, per-test
-temp directories, no network access except to the local stub server or the stub proxy). The ported
-date parser needs neither the clock nor the machine's zone: it reads no clock and no tzdata, and a
-value that reads no zone is read as UTC, which is what the reference does as well. A bounded timeout
-that proves a failure is fast rather than hanging is allowed — the pool-timeout test asserts one —
-and a test whose pass condition is a timeout says so in its comment. A stub-side hold is the only
-margin that can turn a test into a false pass: the first cache test keeps a request in flight under
-a one-second body delay while eight local round trips fill the cache, and a slow machine can only
-make that a false pass, never a false failure; the fetch timing tests hold their margin the same
-way, with the first hop's delay small against the deadline so CI overhead can only make the deadline
-fire earlier, never let a hop that should be cut finish. Besides the pool timeout and the
-performance budget below, two groups of pins read elapsed time against a three-second stub hold: the
-notification pins that check a caller does not wait for its send (the caller returned before the stub could reply,
-measured from request arrival to exclude setup and refresh work, or `shutdown()` returned in
-less time than the hold), and the fetcher pin that checks a cancelled fetch ends its
-request (`FetcherClientCacheTests`). A request the code awaited through the hold cannot pass them, so
-only a machine that took longer than the hold for a local request could fail them; the notification
-pins then wait out the hold before the stub is torn down. A test that waits without a bound
-carries a `timeLimit` so a regression fails instead of hanging.
+Use ephemeral ports, per-test directories and local servers. Pass fixed dates to the parser
+and scheduler. Prefer an observable event over a sleep. Give an unbounded wait a test time
+limit and make sure cancellation can end the wait.
+
+- `FetcherClientCacheTests` holds the slow response body until all cache fillers finish.
+  A slow runner cannot let the request finish before eviction is exercised.
+- `HeldWebhook` holds the entire HTTP reply while the caller returns or shutdown cancels the
+  send. The three client APIs and refresh keep the three-second caller bound measured from
+  request arrival. The two-second cancellation checks remain independent of that bound.
+  Tests join sends before closing their client.
+- A bounded wait is appropriate when the rule is a deadline or an absence. Examples include
+  pool exhaustion, cancellation, fetch timeouts and checking that no second webhook arrives.
 
 ### Core lifecycle checks
 
