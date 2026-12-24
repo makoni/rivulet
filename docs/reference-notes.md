@@ -88,9 +88,10 @@ A 15-second span across two gaps gives 7.5 seconds and 80,640 entries per week.
 
 ### Shutdown
 
-`internal/cli/daemon.go` listens for SIGINT and SIGTERM on one channel alongside the
-ticker. A stop can interrupt a wait. SIGHUP uses a separate channel for TLS certificate
-reload. On stop the daemon shuts down HTTP servers, then waits for the worker pool.
+`internal/cli/daemon.go` selects between a stop channel (SIGINT or SIGTERM) and a
+TLS certificate reload channel (SIGHUP). The feed and cleanup timers run in separate
+goroutines in `internal/cli/scheduler.go`, so shutdown need not wait for a tick.
+On stop the daemon shuts down HTTP servers, then waits for the worker pool.
 A clean stop returns 0 and `main.go` exits 1 on error. See [shutdown order](parity.md#cadence-loop).
 
 ### The refresh path (`RefreshFeed`, `internal/reader/handler/handler.go`, commit `c4d54f87`)
@@ -817,7 +818,7 @@ See `internal/api/api.go`, `internal/api/middleware.go`, `internal/storage/api_k
 
 1. `withCORSHeaders` sets `Access-Control-Allow-Origin: *`, methods
    `GET, POST, PUT, DELETE, OPTIONS` and headers `X-Auth-Token, Authorization, Content-Type, Accept`.
-   OPTIONS returns immediately with an empty body and `Access-Control-Max-Age: 3600`.
+   OPTIONS returns 204 immediately with an empty body and `Access-Control-Max-Age: 3600`.
 2. `validateAPIKeyAuth` reads the first `X-Auth-Token` value. An empty value falls
    through without a lookup. `UserByAPIKey` joins the token to the account by user ID
    with an exact, case-sensitive match. A missing row returns JSON 401 and a read error
@@ -829,7 +830,9 @@ See `internal/api/api.go`, `internal/api/middleware.go`, `internal/storage/api_k
    LF, and splits at the first colon. Missing or invalid credentials and empty fields
    return JSON 401. `CheckPassword` reads the hash by lowercased name and compares
    bcrypt, using a dummy comparison for a missing account. Any failure here, including
-   a database error, returns 401. A subsequent `UserByUsername` failure returns 500.
+   a database error, returns 401. The subsequent `UserByUsername` lookup returns 500 on
+   a database error and 401 if the account has disappeared. On success the middleware
+   calls `SetLastLogin`.
 4. Only after authentication does the mux return 405 for an unsupported method or a
    plain-text 404 for an unknown path. `currentUserHandler` reads the account by ID.
    Of 32 declared fields, `Password` has `json:"-"`. The other 31 appear in declaration order.
