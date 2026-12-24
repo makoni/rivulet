@@ -10,12 +10,17 @@ and media signing key. For the [systemd installation](install.md), save
 Use `rivulet backup --verify` to take a consistent, compact snapshot while the service
 is running. SQLite's `VACUUM INTO` includes committed changes from the write-ahead log (WAL).
 
-```sh
-# For manual installations, choose a writable directory outside the data directory.
-rivulet backup --verify "/var/backups/rivulet/snapshot-$(date +%F).db"
+For the systemd service the installer prepares a private backup directory.
 
-# Replace an earlier snapshot only after the new one passes verification.
-rivulet backup --force --verify /var/backups/rivulet/latest.db
+```sh
+sudo rivulet-ctl backup --verify "/var/backups/rivulet/snapshot-$(date +%Y%m%d-%H%M%S).db"
+```
+
+For a manual installation run as the database owner, with `DATABASE_URL` set.
+
+```sh
+mkdir -m 700 "$HOME/rivulet-backups"
+rivulet backup --verify "$HOME/rivulet-backups/snapshot-$(date +%Y%m%d-%H%M%S).db"
 ```
 
 Choose a local file in an existing, private directory (mode 0700). The executable uses
@@ -23,8 +28,7 @@ a private file creation mask. Without `--force` it restricts an existing empty t
 before writing and refuses an empty target with multiple hard links. Check permissions
 on databases and snapshots created by older versions. Keep them readable only by their
 owner.
-Relative paths start at the current
-working directory. SQLite URIs and `:memory:` are unsupported. Keep the destination separate
+Relative paths start in the current working directory. The systemd helper changes to `/var/lib/rivulet`. SQLite URIs and `:memory:` are unsupported. Keep the destination separate
 from the live database and its journal files, including links to them. Use a fresh name if
 the destination has a `-wal`, `-shm` or `-journal` file beside it. Never replace a database
 that another process is using.
@@ -49,35 +53,39 @@ Keep more than one generation of backups. Periodically restore one in a scratch 
 
 ## Restoring
 
-1. Stop the service (`systemctl stop rivulet`) and any commands using the database.
-2. Move the database and any matching `-wal`, `-shm` and `-journal` files to a separate directory together.
-   Keep them until the restore is verified. A stale WAL can damage a restored database.
-3. Copy the backup to the path named by `DATABASE_URL`.
-4. Check ownership and permissions: the service user must be able to write the file and its
-   directory.
-5. When restoring an older backup, run `rivulet migrate` with the target binary. This step
-   also works when automatic migrations are disabled.
-6. Start the service. Startup runs `PRAGMA quick_check` and refuses to serve a database that
-   fails the check, cannot be read at all, or cannot be checked at all — a lock held by another
-   connection or a full disk reports through the same error. The reported details show what
-   SQLite saw, so page damage and an unreadable file are told apart. Restore another backup
-   instead of trying to repair the file.
-7. Check the feed totals with `rivulet status --json`.
-   Connect a client, check read and starred entries and search for a known title to confirm that the index works.
+Choose a verified snapshot. Rollback discards changes since the snapshot. Keep the
+configuration and matching binary available. For a systemd installation use the
+[managed procedure](#restore-a-managed-installation).
+
+1. Stop the server and every writer, including CLI jobs. Move the original database
+   and any matching `-wal`, `-shm` and `-journal` files together to a private directory.
+   A stale WAL can damage the restored copy.
+2. Copy the snapshot to `DATABASE_URL`. The service user must own the file (0600)
+   and be able to write its directory (0700).
+3. Restore the matching executable. For a planned upgrade, use the target version
+   and run `rivulet migrate` explicitly. Check `rivulet status --json` before restarting.
+4. Start the service. It runs `PRAGMA quick_check`. If it fails, check the error
+   for locks, disk space or an unreadable file before trying another snapshot.
+5. Verify readiness, sign in, check a saved item and search for a known title.
+   Keep the original files until you have confirmed recovery.
 
 ### Restore a managed installation
 
-For an [interrupted upgrade](install.md#recover-an-interrupted-upgrade), pair the verified
-snapshot with the executable that created it. Check the release checksum first. Stop all
-writers, keep the original configuration and copy both recovery files to a private directory.
-The following example uses the standard paths. Substitute your own files and listener.
-Run the commands in a root Bash shell and stop on the first error.
+For an [interrupted upgrade](install.md#recover-an-interrupted-upgrade), keep the staging
+directories and choose the verified pre-upgrade snapshot. Never restore a `.pending` file.
+
+Place a verified backup in `/root/recovery/snapshot.db` and its matching executable in
+`/root/recovery/rivulet`. Verify the binary checksum first. Save the service configuration
+and old executable separately. Stop other writers. Run this example in a dedicated root
+Bash shell, adjusting paths and port as needed. Stop on the first failure.
 
 ```sh
 set -eu
+test -s /root/recovery/snapshot.db
+test -s /root/recovery/rivulet
 systemctl stop rivulet.service
 db=/var/lib/rivulet/rivulet.db
-saved=$(mktemp -d /var/tmp/rivulet-restore.XXXXXXXX)
+saved=$(mktemp -d /root/recovery/original.XXXXXXXX)
 for file in "$db" "$db-wal" "$db-shm" "$db-journal"; do
     if test -e "$file" || test -L "$file"; then
         mv -T "$file" "$saved/${file##*/}"
@@ -92,10 +100,8 @@ systemctl start rivulet.service
 curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 15 http://127.0.0.1:8080/readiness
 ```
 
-Expect `OK`. Check the feed count, sign in and open a previously saved entry. Retain the
-original files in a private, durable location until the restore is confirmed. The example
-uses a temporary directory for the displaced database files. Move it off the server along
-with the other recovery files before relying on it as a backup.
+Expect `OK`. Check the feed count and reader sync. If a step fails, keep the original
+files under `/root/recovery/` and identify the failure before restarting or retrying.
 
 ## Why not copy the file directly?
 
@@ -106,7 +112,7 @@ stop-the-world copy of all three files works (stop the service, copy `rivulet.db
 
 ## Disk-space housekeeping
 
-- `DELETE` (retention, feed removal) marks pages free but never shrinks the file.
+- Deleting rows frees pages for reuse. The database file can remain the same size.
   `SQLiteStorage.vacuum()` rebuilds the database and finishes with a truncating WAL checkpoint, so
   the reclaimed space is released to the filesystem when the call returns; `rivulet vacuum` is the
   command that runs it.
@@ -120,5 +126,5 @@ stop-the-world copy of all three files works (stop the service, copy `rivulet.db
 
 WAL mode with `PRAGMA synchronous=NORMAL`: a committed transaction survives an application crash,
 while an OS crash or power loss may lose the most recent commits — without corrupting the
-database. Choose a backup schedule that matches the refresh volume you can afford to lose; a
-daily backup is plenty for a feed reader.
+database. Choose a backup schedule that matches the refresh volume you can afford to lose; remember
+that subscriptions, credentials and read state can also change between backups.

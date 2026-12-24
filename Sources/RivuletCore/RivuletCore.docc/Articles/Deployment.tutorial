@@ -1,11 +1,11 @@
 @Article(time: 5) {
   @Intro(title: "Deployment") {
-    One static binary and one SQLite file. The release binary is linked statically against musl, so
-    the server needs no Swift toolchain and no other service. The database lives at `DATABASE_URL`;
-    `serve` listens on `LISTEN_ADDR` and shuts down cleanly on SIGTERM, so it can run as a systemd
-    service or in a container.
+    The static Linux binary needs no Swift toolchain on the server. For a dedicated
+    service, use the [Linux installation guide](https://github.com/makoni/rivulet/blob/main/docs/install.md).
+    Set up HTTPS separately. Nginx removes the public path prefix once, and `BASE_URL`
+    includes it so links work in your reader.
 
-    On a fresh Debian or Ubuntu x86-64 host with systemd, run the published installer in
+    On a fresh Debian or Ubuntu x86-64 host with systemd, once the first release is published, run its installer in
     a terminal. Enter your public HTTPS URL when prompted. The script downloads its own
     release version and verifies the binary before requesting sudo.
 
@@ -16,11 +16,8 @@
     curl -fsS --max-time 15 http://127.0.0.1:8080/readiness
     ```
 
-    The installer verifies the local package and starts a dedicated service on loopback.
-    The readiness check should print `OK`. Configure HTTPS separately. The
-    [Linux installation guide](https://github.com/makoni/rivulet/blob/main/docs/install.md)
-    shows how to forward `/rivulet/` through Nginx. Clients use the public URL, with
-    `/fever` appended for Fever. There is no web interface.
+    Expect `OK`. The service listens on loopback. Set integration credentials only
+    for Google Reader and Fever. The Miniflux REST API accepts the account password.
 
     For this service, run maintenance commands through `sudo rivulet-ctl` to use the same
     account and configuration. Save a private copy of `/etc/rivulet/rivulet.env` alongside
@@ -35,41 +32,18 @@
     restored service. Pair a verified pre-upgrade snapshot with the executable that created
     it. Files ending in `.pending` may be incomplete.
 
-    For a manual installation, set `DATABASE_URL` and use the binary directly.
+    For [manual deployments](https://github.com/makoni/rivulet/blob/main/docs/deploy.md),
+    run `rivulet` with `DATABASE_URL` set to the SQLite file. Database commands apply
+    migrations by default. `RUN_MIGRATIONS=false` leaves them to `rivulet migrate`.
 
-    ```sh
-    rivulet migrate
-    rivulet backup --verify "$HOME/rivulet-backup.db"
-    rivulet vacuum
-    rivulet serve
-    ```
+    Take a verified snapshot with `rivulet backup --verify "$HOME/rivulet-backup.db"`.
+    Choose a fresh path and keep a separate private copy of your configuration.
+    The snapshot includes committed changes from the write-ahead log. A power failure
+    can lose recent commits. Test the [restore procedure](https://github.com/makoni/rivulet/blob/main/docs/backup-restore.md)
+    before relying on a backup.
 
-    Set `DATABASE_URL` to a filesystem path. SQLite `file:` URIs are unsupported.
-    `backup` writes a consistent snapshot with SQLite's `VACUUM INTO`. It first checks there is
-    room for twice the combined size of the database and its write-ahead log. Choose a new
-    file in a private directory, separate from the database and its journal files.
-    With `--verify`, Rivulet checks SQLite integrity, foreign keys and the search index.
-    Use `rivulet backup --force --verify` with an existing backup path to replace the file
-    only after the new snapshot passes those checks.
-    `vacuum` rebuilds the live database to release free pages.
-
-    To restore, stop all processes using the database. Move the existing database and its
-    `-wal`, `-shm` and `-journal` files together to a safe location. Copy the backup to the `DATABASE_URL`
-    path, run `rivulet migrate`, then check the counts with `rivulet status --json`.
-
-    SQLite runs in WAL mode with `synchronous=NORMAL`: a power loss can lose the refresh round that
-    was running, but not earlier ones. The log is checkpointed when `serve` stops.
-
-    Schedules are stored as Unix seconds, so a large clock step moves every feed's next check; keep
-    the clock synchronised gradually.
-
-    To upgrade a manual installation, stop the service and take a verified backup with the old binary. Replace the binary,
-    run `rivulet migrate`, check `rivulet status --json`, then restart. If a migration fails, the
-    whole batch rolls back. You can retry after fixing the problem. To return to the older binary,
-    restore its backup.
-
-    Database commands apply pending migrations automatically unless you set `RUN_MIGRATIONS=false`.
-    You can always run `rivulet migrate` explicitly. It lists the versions applied or reports that
-    the database is up to date.
+    For a manual upgrade, stop all writers, back up with the old binary, replace it,
+    run `rivulet migrate` and check `rivulet status --json` before restarting. For
+    rollback, restore the matching executable and verified snapshot together.
   }
 }

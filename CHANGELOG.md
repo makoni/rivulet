@@ -10,7 +10,8 @@ index in one SQLite database.
 
 - Subscribe to RSS, Atom, RDF and JSON Feed sources. Import and export subscriptions as OPML.
 - Sync through the Google Reader and Fever APIs or the subset of Miniflux REST v1 used by
-  Capy Reader. Manage accounts and client credentials from the command line.
+  Capy Reader. See [client setup](docs/clients.md) for login types and prefix limitations.
+  Manage accounts and client credentials from the [command line](docs/cli.md).
 - List REST API keys and their last recorded use without displaying tokens. Revoke
   a single key by its description without restarting the server.
 - Search entries with SQLite FTS5. Fetch full articles with CSS rules or automatic article
@@ -25,12 +26,17 @@ index in one SQLite database.
 - Inspect feed status, check readiness and make verified backups while the server is running.
 - Install the static Linux executable and systemd service with a single command. The
   [installation guide](docs/install.md) also covers local packages, HTTPS and client setup.
-  Reuse the command for upgrades with verified backups, staged migrations and rollback.
+  Repeat the installer command to [upgrade](docs/install.md#upgrade) a running standard
+  installation. An identical executable needs no restart. An upgrade verifies a backup,
+  migrates a copy and attempts rollback if the new service fails its readiness check.
+  [Manual recovery](docs/install.md#recover-an-interrupted-upgrade) covers interruptions.
 
 ### Upgrading from a development build
 
-Stop the service and make a verified backup with the old binary before upgrading. Run
+For a custom installation or an older development layout, follow the
+[manual upgrade steps](docs/install.md#manual-upgrade). Stop writers and make a
+verified backup with the old binary before replacing it. Run
 `rivulet migrate` with the new binary, check `rivulet status --json`, then restart.
 The first versioned upgrade adds missing tables and settings to earlier `SchemaV1`
 databases. The schema and migration log commit together. To downgrade, restore the
-backup with its matching binary.
+[backup with its matching binary](docs/backup-restore.md#restoring).

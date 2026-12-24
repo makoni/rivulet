@@ -12,12 +12,22 @@ Use the public address from [the installation guide](install.md). For a server m
 | NewsFlash (Fever) | `https://example.org/api/rivulet/fever` | Fever integration login |
 | Reeder Classic (Fever) | Use the Fever form and check whether the app appends `/fever` | Fever integration login |
 
-Set the integration logins with `rivulet integration-credentials`. Create a REST API key with
-`rivulet create-api-key`. Keep the prefix in `BASE_URL` and strip it once in the reverse proxy.
+For the systemd installation, replace `rivulet` with `sudo rivulet-ctl` in these commands.
+
+- For Google Reader and Fever, run `rivulet integration-credentials` in a terminal.
+  Enter the account name and the integration login pairs. Blank fields keep existing
+  values. When changing a Fever username, re-enter its password. Protect the printed key.
+- For REST, use the account login or, if the app supports it, a
+  [separate key](deploy.md#manage-rest-api-keys) from `rivulet create-api-key "Phone"`.
+  Resetting the account password leaves integration logins and API keys intact.
+- For Fever, subscribe first using `rivulet add` or `rivulet import`. The Fever API
+  cannot create subscriptions.
+
+Keep the prefix in `BASE_URL` and strip it once in the reverse proxy.
 Leave off `/reader/api/0` and `/v1` in account settings. The clients add those paths themselves.
 
 **When a root URL is required.** A host-only field or a client that drops the path needs a
-dedicated HTTPS host with the API at its root. Check the proxy log for a request such as
+dedicated HTTPS host with the API at its root. The sample disables access logging. If you have redacted request paths, look for
 `/accounts/ClientLogin` instead of `/api/rivulet/accounts/ClientLogin`. The recorded Google
 Reader clients accept base URLs in their request code. That alone cannot establish which app
 versions preserve a prefix through login and sync. The closed-source Reeder Classic has no
