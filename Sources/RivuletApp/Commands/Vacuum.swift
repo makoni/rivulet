@@ -1,7 +1,4 @@
-// The port's own command: Miniflux's CLI dispatches by flags and has no vacuum command, so the
-// shape of its line is recorded in `docs/parity.md`; what is ported is the storage helper stage 1
-// landed.
-
+// Rivulet's vacuum command rebuilds the SQLite file and checkpoints the WAL.
 import ConsoleKit
 import Foundation
 import RivuletCore

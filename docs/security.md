@@ -141,7 +141,7 @@ the network policy again when the client requests a signed link.
 The 146-case `SanitizerHostileCorpusTests` fixture and the sanitizer, tokenizer and
 URL suites exercise the reference behavior. `MediaProxyRewriteTests` and
 `MediaProxyReadTests` check rewriting and the three client APIs. See
-[parity](parity.md#html-sanitizer-stage-3) for parser differences, including foreign
+[parity](parity.md#html-sanitizer) for parser differences, including foreign
 content, and [testing](testing.md) for fixture provenance.
 
 ## Deployment and release checks

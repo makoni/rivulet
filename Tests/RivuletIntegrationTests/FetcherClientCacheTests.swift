@@ -176,7 +176,7 @@ import Testing
         // close the same client twice and fail this second call with AsyncHTTPClient's
         // `alreadyShutdown`, and the fetch after it would fail if a closed client were still in the
         // cache. That the entries are taken out before anything is awaited is not asserted — it
-        // needs a client-creation seam the plan does not have — so the ordering is documented
+        // requires an injectable client factory — so the ordering is documented
         // rather than tested.
         try await FetchTestSupport.withServer(behaviors: [
             "/one": StubFeedServer.Behavior(body: Data("one".utf8)),

@@ -12,14 +12,11 @@ REST APIs.
 
 ## Read before working
 
-1. `docs/plan/README.md` — stages, status, definition of done; then the stage file for the work.
-2. The issue you are working on.
-3. `docs/architecture.md` and `docs/testing.md`.
-4. `docs/reference-notes.md` (verified Miniflux behavior) and `docs/parity.md` (where Rivulet
-   deliberately differs) when the change touches behavior Miniflux defines. Re-check the Miniflux
-   source when in doubt.
-
-Current focus: the stage 9 backlog — the 0.1.0 scope (`docs/plan/stage-9-stretch.md`).
+1. Read the issue and its acceptance criteria. Follow any ordering in its parent issue.
+2. Use [the documentation index](docs/README.md) to find the relevant guides. Read
+   [architecture](docs/architecture.md) and [testing](docs/testing.md).
+3. For behavior Miniflux defines, read [reference notes](docs/reference-notes.md) and
+   [parity notes](docs/parity.md). Check the pinned Miniflux source when in doubt.
 
 ## Explore with codegraph
 
@@ -111,17 +108,26 @@ swift run rivulet --help
   migration to `SchemaMigrations.all` and test both a fresh install and an upgrade with existing data.
 - No PostgreSQL, no Redis, no external cron, no web UI — explicit non-goals.
 
-## Stages and issues
+## Issues and definition of done
 
-- Work one stage at a time, from the lowest unfinished one, unless redirected.
-- Open work is an issue; the pull request that finishes it closes it.
-- When a stage is complete, update the status table in `docs/plan/README.md`, the stage list in
-  `README.md` and the "Current focus" line above in the same commit.
+Work on one issue at a time unless directed otherwise. Track open work in
+[GitHub issues](https://github.com/makoni/rivulet/issues). Use merged pull requests and
+git history for completed work. The pull request that finishes an issue closes it.
+
+Before merging, confirm that the acceptance criteria are met and record the evidence in
+the issue or pull request.
+
+- Cover new behavior test-first, including integration tests across module boundaries.
+- Build the application and tests without warnings. Run `swift test` locally and require
+  green CI. Only documented opt-in suites may be omitted from the default local run.
+  CI runs the full suite without skips or cancellations.
+- Complete the independent reviews above. Update affected guides, README and DocC,
+  including DocC comments for public declarations.
+- Keep provenance on ported code, tests and fixtures and keep `NOTICE` accurate.
 
 ## Commits
 
-- Small, focused commits with imperative subjects; mention the stage when relevant:
-  `stage-2: support conditional GET with ETag`.
+- Write small, focused commits with imperative subjects such as `Support conditional GET with ETag`.
 - Behavior, its tests and its doc updates land in the same commit.
 - Never commit generated artifacts (`.build/`, `.docc-build/`, database files, secrets).
 

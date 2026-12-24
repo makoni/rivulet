@@ -1,8 +1,9 @@
 # Miniflux reference notes
 
-Verified against the reference implementation: Miniflux **v2.3.3**, commit `c4d54f87` (pinned
-reference clone). These notes are the condensed spec the stage plans rely on. When in doubt,
-re-check the cited files in the reference clone.
+These notes describe [Miniflux v2.3.3](https://github.com/miniflux/v2/tree/c4d54f87)
+at commit `c4d54f87`. Paths below are relative to that revision. Check the cited source when
+in doubt. See [parity notes](parity.md) for Rivulet's choices and
+[the supported endpoints](architecture.md#rest-v1-endpoints) for its REST subset.
 
 ## Configuration parsing
 
@@ -38,73 +39,60 @@ Source: `internal/http/server/routes.go`, `internal/http/server/healthcheck.go`.
 
 ## Scheduling and refresh
 
-- Tick loop: `internal/cli/scheduler.go` — `time.Tick(POLLING_FREQUENCY)` (default 60 min),
-  and it waits before it reads: the ticker fires only after the interval, so the first batch
-  read happens after the first interval and each later read after a firing. A batch read that
-  fails is logged and the goroutine goes on; there is no rule that stops it, so whether the
-  loop runs again is the port's own, recorded in `docs/parity.md`.
-- The same file runs a second ticker for the cleanup tasks on `CLEANUP_FREQUENCY` (default
-  24 h). This port has no ticker: the cadence loop runs the pass once its frequency has passed,
-  which `docs/parity.md` records; retention itself is pinned as storage rules by `RetentionTests`,
-  and the cadence of the pass by `CadenceLoopTests`.
-- Batch selection: `internal/storage/batch.go` — next_check_at < now() AND parsing_error_count <
-  limit AND disabled IS false ORDER BY next_check_at ASC LIMIT BATCH_SIZE (default 100); optional
-  per-host limit (`POLLING_LIMIT_PER_HOST`, default 0 = off). Both zeros are switches: the error
-  condition and the `LIMIT` clause are added only for a positive number, so a batch size of 0 adds
-  no clause and an error limit of 0 excludes nothing. The per-host limit applies while the rows are
-  iterated, after the `LIMIT`, so a row it skips still uses one of the `LIMIT` slots, and the host
-  is `urllib.Domain` — the parsed host with its port, the input as written when the URL does not
-  parse, no `www.` strip. `feedScheduler` passes neither a user nor a category, so the batch is not
-  scoped. Upstream has no test for the builder; the port pins each rule in `SchedulerBatchTests`.
-- Manual pass: `internal/cli/refresh_feeds.go` — the same builder with the `config.Opts` values, the
-  jobs pushed to `WORKER_POOL_SIZE` goroutines over one channel, the process waiting for them before
-  it exits: there is no loop. Each job runs `RefreshFeed` with `forceRefresh` false, and a job that
-  fails is logged as a warning without stopping the worker. The values this pass reads are
-  `BATCH_SIZE` (100, validator at least 1), `WORKER_POOL_SIZE` (16, at least 1),
-  `POLLING_PARSING_ERROR_LIMIT` (3, at least 0) and `POLLING_LIMIT_PER_HOST` (0, at least 0);
-  `POLLING_FREQUENCY` (60, at least 1, minute type) is read by the loop, not by this pass. The
-  closing line reports the size of the whole batch and the duration. Migrations run before the
-  command is dispatched when `RUN_MIGRATIONS` is on, and the CLI then checks that the schema is up
-  to date on that path, before the branch that runs the pass; flags that return earlier, such as
-  `-flush-sessions`, `-create-admin` and `-reset-password`, run neither.
-- No status command upstream: `internal/cli/cli.go` at commit `c4d54f87` takes flags rather than
-  subcommands, and none of them reports the feed state — `--info` prints build information and
-  `--healthcheck` makes a request to an endpoint. Rivulet's `status` command and its `--json`
-  document are the port's own, recorded in `docs/parity.md`; what they read is the rows and the
-  batch rules above, so nothing here depends on a reference behavior beyond them.
-- Next interval: `internal/model/feed.go` `ScheduleNextCheck`:
-  - round-robin (default): fixed interval, min 60m / max 1440m;
-  - entry-frequency mode: `7d / (weekly_entries × factor)` clamped to [5m, 1440m] — the cap first,
-    then the floor — and when `weekly_entries ≤ 0` the interval is the maximum (1440m), because the
-    division has no divisor. `weekly_entries` is `WeeklyFeedEntryCount`
-    (`internal/storage/feed.go`), which upstream has no test for: the week rounded up over the
-    average gap between the entries of one feed inside one week, where the gap is the span over
-    `count - 1` — the reference's division keeps its fraction, because PostgreSQL divides an
-    interval by a scalar, so a span of 15 over two gaps is 7.5 and the rule answers 80640 — guarded
-    by `NULLIF` for a single entry and by `COALESCE` for an empty result, read for the rows of one
-    user inside the window, and read only for the entry-frequency mode. The port computes the same
-    value with exact integer arithmetic, because this SQLite driver has no `CEIL` at runtime, and
-    pins each half in `WeeklyEntryCountTests` and the mode in `NextCheckPolicyTests` and
-    `EntryFrequencyPipelineTests`.
-  - `interval = max(interval, refreshDelay)`, where `refreshDelay` comes from the RSS `<ttl>`,
-    `Retry-After` (429), `Cache-Control: max-age` or `Expires`
-    (`internal/reader/handler/handler.go`);
-  - `next_check_at = now + interval`.
-- Errors: **no backoff and no jitter** (verified — these concepts do not exist in the code). A
-  failed refresh increments `parsing_error_count`; at `POLLING_PARSING_ERROR_LIMIT` (default 3) the
-  feed is excluded from batches until a forced refresh succeeds and resets the counter.
-- Worker pool: `WORKER_POOL_SIZE` (default 16).
-- Daemon stop (`internal/cli/daemon.go`, commit `c4d54f87`): `signal.Notify` takes interrupt and
-  SIGTERM out of the default disposition and feeds one channel, which the daemon loop selects
-  against the ticker; the decision is made by whichever case is ready first, so a signal arriving
-  during an interval answers the loop before the interval ends. SIGHUP feeds a second channel that
-  reloads the TLS certificates — it is not a stop signal, and this port does not have it. On the
-  stop branch the order is: HTTP servers, then the worker pool, then return, so the jobs a tick had
-  started run before the teardown. A clean stop returns, and `main.go` exits 1 only on an error, so
-  the exit code of a clean stop is 0. What the port has instead of the pool is the storage
-  checkpoint and the fetcher close, which the shutdown hook runs once after the loop; the process
-  pin reads that the run's shutdown left the WAL empty, not the order inside it, which a clean
-  close resolves on its own.
+`internal/cli/scheduler.go` starts independent refresh and cleanup tickers. Each waits
+one full interval before the first run. A failed batch read is logged and the loop continues.
+
+| Setting | Default | Constraint |
+| --- | ---: | --- |
+| `POLLING_FREQUENCY` | 60 minutes | ≥ 1 |
+| `CLEANUP_FREQUENCY_HOURS` | 24 hours | ≥ 1 |
+| `BATCH_SIZE` | 100 | ≥ 1 in configuration |
+| `WORKER_POOL_SIZE` | 16 | ≥ 1 |
+| `POLLING_PARSING_ERROR_LIMIT` | 3 | 0 disables exclusion |
+| `POLLING_LIMIT_PER_HOST` | 0 | 0 disables the host cap |
+
+### Batch selection and manual refresh
+
+`internal/storage/batch.go` selects enabled feeds across users and categories with
+`next_check_at < now()` and, for a positive error limit, `parsing_error_count < limit`.
+Order by `next_check_at` ascending. The builder adds SQL `LIMIT` only for a positive batch
+size. The host cap applies **after** the SQL limit, so a skipped row consumes a slot.
+`urllib.Domain` keeps the port and `www.` and falls back to the raw input if parsing fails.
+There is no backoff or jitter. A successful forced refresh clears the error counter.
+
+`internal/cli/refresh_feeds.go` reads one batch with the same settings. It sends jobs over
+one channel to the worker pool with `forceRefresh=false` and waits for completion. Each
+failure logs a warning and the worker continues. The final log counts all selected jobs and
+reports elapsed time. Polling frequency only affects the daemon.
+
+`internal/cli/cli.go` applies optional migrations and checks the schema before dispatching
+`-refresh-feeds`. Earlier branches such as `-flush-sessions`, `-create-admin` and
+`-reset-password` skip both steps. `--info` reports build metadata and `--healthcheck`
+calls an endpoint. Only Rivulet has a [feed status command](parity.md#status-contract).
+
+### Next check
+
+`ScheduleNextCheck` in `internal/model/feed.go` starts at the round-robin minimum
+(default 60 minutes). Entry-frequency mode instead uses `7 days / (weekly count × factor)`,
+applying the maximum first and the minimum second (defaults 1,440 and 5 minutes).
+A nonpositive count selects the maximum. Both modes take the larger of the interval and
+the refresh delay, then cap it at the mode's maximum (1,440 minutes by default).
+`next_check_at` is the current time plus that final interval.
+
+Only entry-frequency mode reads `WeeklyFeedEntryCount` (`internal/storage/feed.go`).
+For one user's feed over the last week, divide a week by the mean publication gap and
+round up. PostgreSQL keeps fractional seconds when dividing the span by `count - 1`.
+A 15-second span across two gaps gives 7.5 seconds and 80,640 entries per week.
+`NULLIF` handles a single entry and `COALESCE` an empty result. See
+[SQLite arithmetic](parity.md#scheduler-tick) for the zero-span case.
+
+### Shutdown
+
+`internal/cli/daemon.go` selects between a stop channel (SIGINT or SIGTERM) and a
+TLS certificate reload channel (SIGHUP). The feed and cleanup timers run in separate
+goroutines in `internal/cli/scheduler.go`, so shutdown need not wait for a tick.
+On stop the daemon shuts down HTTP servers, then waits for the worker pool.
+A clean stop returns 0 and `main.go` exits 1 on error. See [shutdown order](parity.md#cadence-loop).
 
 ### The refresh path (`RefreshFeed`, `internal/reader/handler/handler.go`, commit `c4d54f87`)
 
@@ -131,29 +119,22 @@ Source: `internal/http/server/routes.go`, `internal/http/server/healthcheck.go`.
 
 ## Retention ("archiving")
 
-- `internal/cli/cleanup_tasks.go` runs on the reference's own scheduler every
-  `CLEANUP_FREQUENCY_HOURS` (default 24; validator requires ≥1); `miniflux -run-cleanup-tasks` runs
-  it once immediately and exits. It archives read entries older than `CLEANUP_ARCHIVE_READ_DAYS`
-  (default 60) and unread older than `CLEANUP_ARCHIVE_UNREAD_DAYS` (default 180); batch size
-  `CLEANUP_ARCHIVE_BATCH_SIZE` (default 10000).
-- The full task set also deletes web sessions older than `CLEANUP_REMOVE_SESSIONS_DAYS` (default 30)
-  and orphan icons. Web sessions belong to the web UI, which Rivulet does not have; orphan-icon
-  cleanup waits for icon fetching (stage 4). Stage 1 ports only the two `ArchiveEntries` calls.
-- "Archiving" is a hard `DELETE` plus a tombstone (`internal/storage/entry.go` `ArchiveEntries`):
-  skips `starred` (and shared entries — a feature Rivulet does not implement); keyed on
-  `created_at`.
-- Guards in `ArchiveEntries`: `interval < 0 || limit <= 0` archives nothing; the interval is
-  truncated to whole days and clamped to at least one (`max(days, 1)`); `ORDER BY created_at ASC`
-  makes a limited batch archive the oldest entries first.
-- Tombstones: `entry_tombstones(feed_id, hash, deleted_at)`; a tombstoned `(feed_id, hash)` must
-  never be re-inserted (`ErrEntryTombstoned`).
-- SQLite has no data-modifying CTEs: Rivulet deletes with an ordered, limited `DELETE … RETURNING`
-  and inserts the tombstones in the same caller-provided transaction
-  (`SQLiteStorage.withTransaction`), where the reference uses one statement. `Retention` runs the
-  read and unread passes in two transactions, mirroring the two reference calls, and takes `now` as
-  a parameter for deterministic tests.
-- Entry statuses in the application are only `unread` and `read` (`internal/model/entry.go`); the
-  legacy `removed` enum value survives only in old migrations and is no longer used.
+`internal/cli/cleanup_tasks.go` runs periodically or once via `-run-cleanup-tasks`.
+It also removes orphan icons and web sessions older than `CLEANUP_REMOVE_SESSIONS_DAYS`
+(default 30). Rivulet implements the two entry passes.
+
+- `ArchiveEntries` (`internal/storage/entry.go`) deletes rows and adds tombstones for
+  `(feed_id, hash)`. Reinsertion fails with `ErrEntryTombstoned`. Starred and shared
+  entries are exempt. Only `read` and `unread` are current states (`internal/model/entry.go`).
+  The legacy `removed` value survives in old migrations.
+- Use `created_at` strictly before the cutoff, oldest first. Defaults are 60 days for
+  `CLEANUP_ARCHIVE_READ_DAYS` and 180 for `CLEANUP_ARCHIVE_UNREAD_DAYS`, with
+  `CLEANUP_ARCHIVE_BATCH_SIZE` of 10,000. A negative interval or nonpositive limit
+  disables the pass. Truncate to whole days and clamp to at least one day.
+- Miniflux uses a single statement per pass. SQLite lacks data-modifying CTEs, so Rivulet
+  pairs an ordered, limited `DELETE … RETURNING` with tombstone insertion in one transaction.
+  The two passes commit independently and use the injected `now`.
+  See [per-feed overrides](parity.md#cadence-loop).
 
 ## Entry identity and hashing
 
@@ -258,7 +239,7 @@ Hash: SHA-256 hex (`internal/crypto`); uniqueness per feed: `UNIQUE(feed_id, has
   a URL with no tracker comes back with its pairs in the order the feed declared them.
 - Two rules of `internal/urllib` are not ported yet because no reader path uses them:
   `IsValidProxyURL` (the fetcher's proxy check, which needs a host as well as an HTTP or SOCKS5
-  prefix) and `JoinBaseURLAndPath` (the integrations, stage 6). Both read through the same parse
+  prefix) and `JoinBaseURLAndPath` (integrations). Both read through the same parse
   when they land.
 
 ## HTML sanitizer (`internal/reader/sanitizer`)
@@ -384,36 +365,22 @@ Hash: SHA-256 hex (`internal/crypto`); uniqueness per feed: `UNIQUE(feed_id, has
 - `FeedURLExists` reads `SELECT true FROM feeds WHERE user_id=$1 AND feed_url=$2 LIMIT 1`, and the
   feeds table has `unique (user_id, feed_url)`: the same url on two accounts is two rows, so the
   duplicate answer is per account. `CategoryIDExists` reads the pair `(user_id, id)`.
-- `CreateFeed` writes `feed_url` as it was submitted: the create path does not clean it, so a
-  tracked parameter survives to the row, and `title` and `site_url` are what a later fetch produces
-  — a row written before any fetch holds the empty strings the model's constructor gives them.
-- `RemoveFeed` deletes `WHERE id=$1 AND user_id=$2`, so a row another account has is not this
-  account's row; the rows below the feed go with it through the schema's cascade (`entries` and the
-  tombstones). The port's `enclosures` have no `feed_id`, so they cascade through their entry — the
-  difference is only in the path the cascade takes, not in the answer.
-- The feed listing order is the query builder's: `parsing_error_count DESC` (`DefaultFeedSorting`
-  with `DefaultFeedSortingDirection`), with `lower(f.title) ASC` appended after the sort expressions
-  — and only when there is at least one, so a builder with no sort clause has no title tiebreaker.
-  `lower()` on PostgreSQL folds non-ASCII letters, while SQLite's `LOWER` folds ASCII only; the two
-  answers differ for a title with a letter outside ASCII, which the pins do not read.
-- The reference's CLI has no `add`, `remove` or `list`: it dispatches by flags (`-create-admin`,
-  `-refresh-feeds`, `-export-feeds`, `-info`, `-health-check`) and reaches the feed rows through its
-  web UI. The three commands are the port's own surface, so their flags, their lines and the rules
-  the port names for what a command line has to answer — which account the command works for, and a
-  url the account has no row for — have no reference counterpart, and their wording is not pinned.
-- What the listing command traces to the reference is the order its two reads answer in:
-  `internal/storage/category.go` `Categories` is `SELECT ... FROM categories WHERE user_id=$1
-  ORDER BY title ASC` and selects `hide_globally`, which this port's schema does not have. That
-  read is what `tag/list`, `GET /v1/categories` without counts and the feed pages use; the
-  reference's own category page reads `CategoriesWithFeedCount` with the user's
-  `categories_sorting_order`, whose column default is `unread_count`, so the title order is not
-  what its web UI answers. `internal/storage/user.go` `Users` is `SELECT ... FROM users ORDER BY
-  username ASC` with no account condition, so the account listing is every row.
-- `position` is the port's own column: the reference's `categories` table has `id`, `user_id`,
-  `title` and `hide_globally` only, so the position-then-title order `CategoryRepository.list`
-  reads by it is the port's rule, not a ported one, and it is recorded in `docs/parity.md`.
-- `multipleListings`, the rule a run reports when two listing flags are given, is the port's
-  own, and the pins read it as the name the run writes.
+- `storage.CreateFeed` writes the supplied fields. The reader handler
+  (`internal/reader/handler/handler.go`) fetches first, checks the effective URL for a
+  duplicate, parses the feed and stores that URL with the parsed metadata. Rivulet's
+  `add` inserts the submitted URL without discovery or a fetch. The initial title and
+  site URL are empty.
+- `RemoveFeed` scopes the deletion by feed and user ID. Entries and tombstones cascade.
+  In Rivulet, enclosures cascade through entries because they have no `feed_id`.
+- The default feed order is `parsing_error_count DESC`. The query builder appends
+  `lower(f.title) ASC` only when at least one sort expression is present.
+- Miniflux CLI flags include `-create-admin`, `-refresh-feeds`, `-export-user-feeds`,
+  `-info` and `-healthcheck`. For Rivulet's `add`, `remove` and `list` commands,
+  see [CLI feed commands](parity.md#cli-feed-commands).
+- `Categories` (`internal/storage/category.go`) selects `id`, `user_id`, `title` and
+  `hide_globally` for one user in title order. `CategoriesWithFeedCount` uses the
+  user's `categories_sorting_order`. `Users` (`internal/storage/user.go`) lists all
+  accounts in username order.
 
 ## Maintenance commands (`internal/cli/cli.go`)
 
@@ -466,9 +433,9 @@ Implemented routes (`handler.go`, Go 1.22 mux):
 - `GET  /reader/api/0/user-info`
 - `GET  /reader/api/0/subscription/list` (embeds `iconUrl`)
 - `POST /reader/api/0/subscription/edit` (`ac=subscribe|edit|unsubscribe`)
-- `POST /reader/api/0/subscription/quickadd` (performs feed discovery on website URLs; the reference
-  finder additionally probes well-known paths and a few site-specific handlers — Rivulet's minimal
-  `<link rel="alternate">` scan is a recorded deviation)
+- `POST /reader/api/0/subscription/quickadd` performs discovery. See
+  [discovery differences](parity.md#google-reader-subscription-path).
+
 - `GET  /reader/api/0/stream/items/ids`
 - `POST /reader/api/0/stream/items/contents`
 - `POST /reader/api/0/mark-all-as-read`
@@ -814,71 +781,53 @@ Semantics:
   the
   acceptance client's reachability check sends.
 
-## Api keys and the auth read (`internal/api/middleware.go`, `internal/storage/api_key.go`,
-`internal/validator/api_key.go`, commit `c4d54f87`)
+## REST authentication and API keys
 
-- `ValidateAPIKeyCreation` has exactly two rules and applies them in this order: an empty
-  description answers the localized error `error.fields_mandatory`, and a description the account
-  already has answers `error.api_key_already_exists`. There is no character class and no length
-  rule here; those are the user rules, and this validator does not read them. The port names the
-  rules, so the two keys are recorded here rather than carried by the code.
-- `APIKeyExists` reads `SELECT true FROM api_keys WHERE user_id=$1 AND lower(description)=lower($2)
-  LIMIT 1`: both sides lowered, and the check is for the account it is given. `LOWER` on SQLite is
-  ASCII-only, which the stage-5 auth header records.
-- `CreateAPIKey` writes the description as submitted, with no `LOWER`, and stamps nothing for the
-  last use. `last_used_at` is written by `SetAPIKeyUsedTimestamp`, which the request path calls
-  after successful key authentication. Errors from the timestamp update are ignored.
-  The schema has `token text not null unique` and `unique (user_id, description)`. The value
-  reaches that write through `internal/ui/form/api_key.go`, which trims the spaces around the
-  description before the read runs, so what the form stores is the trimmed value.
-- `UserByAPIKey` reads the account through `INNER JOIN api_keys ON api_keys.user_id = u.id`, with
-  the token compared as read — no `LOWER`, unlike the account-name lookup.
-- `APIKeys` lists the account's keys by description in ascending order. `DeleteAPIKey` matches
-  both user ID and key ID and reports a missing key when no row was deleted. Miniflux exposes
-  key management through the web UI and REST API. Rivulet uses the CLI (see `docs/parity.md`).
-- `GenerateRandomStringHex(32)` is `hex.EncodeToString`, so the value is 64 lowercase hex
-  characters.
-- `api.go` wires `validateAPIKeyAuth` before `validateBasicAuth`. The key half reads `X-Auth-Token`
-  through `Header.Get`: the empty value is not read against the storage layer at all and the request
-  goes on to the basic half; a value is read against the key table, no row answers the JSON 401, and
-  a read that fails answers the JSON 500 shape. After the read passes the middleware writes
-  `SetLastLogin` and `SetAPIKeyUsedTimestamp`.
-- The basic half is skipped when the request is already authenticated, writes `WWW-Authenticate`
-  with the value `Basic realm="Restricted"` before its guards, answers the JSON 401 when `BasicAuth`
-  did not read the value or when the name or the password is empty, and compares the password with
-  the stored bcrypt hash read for the lowercased name. `CheckPassword` reads the hash, compares, and
-  then reads the row; for a name with no row it runs a dummy comparison so the timing is the same,
-  which the port also runs. In `validateBasicAuth`, a failure of `CheckPassword` maps to 401
-  even on a database error. A failure of the subsequent `UserByUsername` maps to 500.
-- `parseBasicAuth` compares the prefix with `ascii.EqualFold` — ASCII letters only, which is
-  narrower than a Unicode fold — decodes the whole rest of the value, skips only CR and LF inside
-  it, and splits the decoded value at the first colon; a value with no colon is the half that
-  reports the pair as not read. `Header.Get` keeps the first value carried for a name, and
-  `textproto` canonicalizes the name, so the two cases of one name count as one name.
-- `withCORSHeaders` is the outer half of the chain, so it runs before both auth halves, and the
-  three names it writes are on the answer a guard gives: `Access-Control-Allow-Origin` `*`,
-  `Access-Control-Allow-Methods` `GET, POST, PUT, DELETE, OPTIONS`, and
-  `Access-Control-Allow-Headers` `X-Auth-Token, Authorization, Content-Type, Accept`.
-  `Access-Control-Max-Age` `3600` is written only on the request whose method is `OPTIONS`, which
-  that half answers itself with no body.
-- `validateBasicAuth` writes `WWW-Authenticate: Basic realm="Restricted"` after the check that the
-  request is already authenticated, and before its two guards, so the name is on the answer for
-  every request that reaches that half, including one that passed it. A request the key half
-  answered does not reach it, and the key half writes nothing.
-- `currentUserHandler` reads the row by the id the request carries and answers the document for
-  it; the model struct declares 32 fields, one of them (`Password`) carrying the tag `json:"-"`, so
-  the answer carries 31, and the order the document writes them in is the order the struct
-  declares them in.
-- The mux answers 405 for a method its pattern does not register, and 404 as text for a path it
-  has no pattern for, both after the auth chain has run, so an unauthenticated request for one of
-  those paths answers the guard's 401 first.
+See `internal/api/api.go`, `internal/api/middleware.go`, `internal/storage/api_key.go`,
+`internal/validator/api_key.go` and `internal/ui/form/api_key.go`.
 
-## REST v1 routes (`internal/api/api.go`, commit `c4d54f87`)
+### Key management
 
-The reference registers 51 patterns on this prefix, one per path with the method written on it. The
-answer each pattern writes is the status the handler calls the builder with, read from the last
-`response` call the handler makes: the builder's own default is 200, `NoContent` writes 204,
-`JSONCreated` 201, `JSONAccepted` 202.
+- The UI trims the description. `ValidateAPIKeyCreation` rejects an empty value
+  (`error.fields_mandatory`), then a duplicate (`error.api_key_already_exists`).
+  There are no character or length rules. `APIKeyExists` compares `lower(description)`
+  with `lower($2)` for a single user, with `LIMIT 1`. SQLite's built-in lowercase
+  conversion covers ASCII only.
+- `CreateAPIKey` preserves the submitted case and leaves `last_used_at` unset.
+  The schema requires a unique non-null token and unique `(user_id, description)`.
+  `GenerateRandomStringHex(32)` returns 64 lowercase hex characters.
+- `APIKeys` sorts by description ascending. `DeleteAPIKey` checks both IDs and reports
+  a missing key if it deletes no row. Miniflux manages keys via its UI and REST API.
+  Rivulet uses [CLI commands](parity.md#rest-v1-api-keys).
+
+### Middleware order
+
+1. `withCORSHeaders` sets `Access-Control-Allow-Origin: *`, methods
+   `GET, POST, PUT, DELETE, OPTIONS` and headers `X-Auth-Token, Authorization, Content-Type, Accept`.
+   OPTIONS returns 204 immediately with an empty body and `Access-Control-Max-Age: 3600`.
+2. `validateAPIKeyAuth` reads the first `X-Auth-Token` value. An empty value falls
+   through without a lookup. `UserByAPIKey` joins the token to the account by user ID
+   with an exact, case-sensitive match. A missing row returns JSON 401 and a read error
+   returns JSON 500. Success updates `SetLastLogin` and `SetAPIKeyUsedTimestamp`
+   (timestamp errors are ignored) and skips Basic.
+3. `validateBasicAuth` writes `WWW-Authenticate: Basic realm="Restricted"` even on
+   success. `Header.Get` uses the first value for a canonicalized name. `parseBasicAuth`
+   folds ASCII letters in the prefix, decodes the remaining Base64 ignoring only CR and
+   LF, and splits at the first colon. Missing or invalid credentials and empty fields
+   return JSON 401. `CheckPassword` reads the hash by lowercased name and compares
+   bcrypt, using a dummy comparison for a missing account. Any failure here, including
+   a database error, returns 401. The subsequent `UserByUsername` lookup returns 500 on
+   a database error and 401 if the account has disappeared. On success the middleware
+   calls `SetLastLogin`.
+4. Only after authentication does the mux return 405 for an unsupported method or a
+   plain-text 404 for an unknown path. `currentUserHandler` reads the account by ID.
+   Of 32 declared fields, `Password` has `json:"-"`. The other 31 appear in declaration order.
+
+## REST v1 routes (`internal/api/api.go`)
+
+These 51 patterns belong to Miniflux. The [Rivulet route table](architecture.md#rest-v1-endpoints)
+lists the supported subset. The default success code is 200. `NoContent` returns 204,
+`JSONCreated` 201 and `JSONAccepted` 202.
 
 | Route | Answer |
 | --- | --- |
@@ -1109,7 +1058,7 @@ builds — `parsing_error_count DESC, title` — and the category title through 
     does neither. Rivulet's feed request builder sets none of those names (the reference's sets
     `Authorization` for feed credentials, which are not ported), so this matters only for the
     integration client's requests. Rivulet also confines provider redirects to the original
-    origin, as described in [parity](parity.md#integration-http-client-stage-9).
+    origin, as described in [parity](parity.md#integration-http-client).
   - A response name that appears twice is read as its first value: `textproto.ReadMIMEHeader`
     appends the values in the order they arrive, and `Header.Get` answers the first of that list, so
     the first `Location` is the hop `Client.Get` follows. The key is the canonical spelling
@@ -1242,21 +1191,15 @@ rests on.
   alone, which is why `rdf:RDF` is `RDF`; a failure ends the scan without an answer, so the answer
   is `unknown`; an Atom root with no `version` attribute reports `1.0`.
 
-### Tolerance decision table (the quirks the plan names)
+### XML tolerance decision table
 
-The rows are the rules the plan's test-plan item names — the byte-order mark, garbage before the
-prolog, character references, `<![CDATA[` — with the two configuration choices that decide them.
-They were confirmed by running the reference: Miniflux v2.3.3 at commit `c4d54f87`, Go 1.26.0, read
-through `NewXMLDecoder` and `Token()` — the reader path, not `Decode` — with `Strict = false` and
-`Entity = xml.HTMLEntity`, over 52 inputs, comparing the token stream and how the stream ends. The
-run found no divergence from the port, so the table records what the reference reports rather than a
-difference. 30 of those inputs are committed as the fixture
-`Tests/RivuletCoreTests/Fixtures/xml/tolerance_corpus.txt`, which the suite
-`Tests/RivuletCoreTests/XMLToleranceTests.swift` reads; a case is left out when a wrong
-implementation of the rule it names writes the same stream, so the pinned set is smaller than the
-read set. The method is in `docs/testing.md`. The pin compares the stream as `Token()` reports it,
-which carries no label for the production a run came from: the CDATA flag is this port's model, and
-it is pinned in `XMLTreeTests`.
+The comparison used `NewXMLDecoder` and `Token()` on Go 1.26.0 with `Strict = false`
+and `Entity = xml.HTMLEntity`. All 52 inputs matched the reference token stream and
+termination behavior. `XMLToleranceTests` reads 30 distinguishing cases from
+`Tests/RivuletCoreTests/Fixtures/xml/tolerance_corpus.txt`. Go's token stream does not
+label CDATA, so `XMLTreeTests` checks Rivulet's flag separately. See
+[fixture methodology](testing.md#fixtures).
+
 
 | Case | What the reference reports on this path | Pinned by the corpus case that says |
 | --- | --- | --- |

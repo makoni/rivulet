@@ -4,10 +4,9 @@ import Testing
 
 /// What `serve` does with the cadence loop, read as the calls the wiring makes through its seams.
 ///
-/// The wiring is the piece `docs/plan/stage-4-ingestion.md` left out of stage 4 and the piece
-/// `CadenceLoopTests` could not reach: it builds the loop from the values the environment gives,
-/// runs it to the end, and runs the shutdown hook after the loop returns, which is the rule the
-/// stage-6 process checks read as "no lost refresh batch". The pins drive the wiring with test
+/// Build the cadence loop from configuration and finish the current batch before
+/// running the shutdown hook. The process tests exercise this order with real signals.
+/// The wiring tests drive the same sequence through test
 /// seams so no pin waits: the cadence answers its decisions on a pattern, the runner records the
 /// jobs it was given, and the hook records its call.
 ///

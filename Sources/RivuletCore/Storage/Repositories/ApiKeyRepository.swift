@@ -64,7 +64,7 @@ public struct ApiKeyRepository {
     /// FROM api_keys WHERE user_id=$1 AND lower(description)=lower($2) LIMIT 1` reads it — both
     /// sides lowercase, which `ApiKeyRepositoryTests` pins, and the check is for the account it is
     /// given, which the same pin reads against a row of another user. `LOWER` on SQLite is
-    /// ASCII-only, which the stage-5 auth header records. The single row is what the reference
+    /// ASCII-only for this comparison. The single row is what the reference
     /// reads; no pin can tell a single-row read from one that read every match, so the limit is
     /// stated here.
     public func apiKeyExists(userID: Int, description: String) async throws -> Bool {

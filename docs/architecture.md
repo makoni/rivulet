@@ -2,7 +2,8 @@
 
 ## Overview
 
-Rivulet is a single binary with two faces over one core:
+Rivulet runs as a single binary without an external message queue. Existing reader apps
+provide the UI. The CLI and HTTP server share one core.
 
 ```
 ┌─────────────────────────────┐   ┌────────────────────────────────┐
@@ -32,7 +33,7 @@ Rivulet is a single binary with two faces over one core:
 
 ```
 Sources/
-├── RivuletCore/            # framework-independent core (DocC catalog added in stage 8)
+├── RivuletCore/            # framework-independent core and DocC catalog
 │   ├── Config/             # environment → Config, validation
 │   ├── Storage/            # Fluent models, repositories and raw SQLKit queries
 │   ├── Reader/             # fetcher (+ address resolver seam and address policy), parser, dates,
@@ -65,6 +66,30 @@ Vapor. The core takes configuration values, clocks and runners as inputs.
 - After commit, `IntegrationDispatcher` reads settings and the newly inserted entries on a
   separate checkout. For a saved entry it prepares the event on the caller's connection
   before the caller changes the starred state. Delivery uses a dedicated HTTP client.
+
+## Feed parsing
+
+The parser normalizes RSS 0.91, 0.92 and 2.0, RDF, Atom 0.3 and 1.0, and JSON Feed into
+`ParsedFeed` and `ParsedEntry`. Format adapters choose the entry identity before hashing.
+Changing the [fallback order](reference-notes.md#entry-identity-and-hashing) can create
+a duplicate on the next refresh. Date parsing affects the sort order by publication time.
+
+We evaluated FeedKit as a separate package on 11 encoding, eight parser and three XML
+fixtures. It handled correctly labelled legacy text, CDATA, RDF and JSON Feed 1.1.
+Preprocessing improved the result, but the following rules still needed our own code.
+
+| Input | Why Rivulet handles it |
+| --- | --- |
+| Incorrect or missing encoding label | Valid UTF-8 can override a bad label. For other bytes the decoder checks the BOM, HTTP and document metadata, with a Windows-1252 fallback. FeedKit could corrupt the text or reject it. |
+| Junk before the prolog, unknown entities, non-feed XML | The XML reader must tolerate the same malformed input as Miniflux and allow decoding before feed detection. |
+| Integer, missing or invalid dates | Try Unix seconds before layout parsing. Preserve named-zone and offset rules. An unreadable entry date uses the injected check time. A throwing model decoder could reject the entire feed. |
+| Atom 0.3 | The adapter needs the version and the `issued` and `modified` fields that the evaluated models omitted. |
+
+The [fixture inventory](../Tests/RivuletCoreTests/Fixtures/README.md) explains how to reproduce
+the reference output. Reconsider a model library if a client needs raw namespace data.
+Rivulet uses its own HTML tokenizer, fragment tree and allowlists for sanitization.
+SwiftSoup has separate roles in text extraction and scraping. See
+[parser differences](parity.md#html-sanitizer) for the security boundaries.
 
 ## Data model
 
@@ -137,11 +162,11 @@ account's feed lookup and any write. Reading settings leaves the feed timestamp 
   configuration gives the builder, each job runs once through the worker's path, a job that fails is
   reported without stopping the rest, and the pass prints what it ran. Migrations run when the flag
   is on, as `serve` has them gated, and this command does not run them when it is off.
-- `status` — the feed state, then exit: each row with its last fetch, errors and next check, plus
-  the counts, read through the storage layer; nothing is fetched and nothing sleeps. `--json`
-  selects the machine-readable document the stage-4 soak reads, whose keys are the column names —
-  with `enabled`, the positive form of the `disabled` column — and without the flag the same values
-  print as console lines. Migrations run when the flag is on, as `serve` has them gated.
+- `status` reads stored feeds and counts without fetching. `status --json` is the stable
+  [monitoring contract](parity.md#status-contract). The human output contains a summary.
+- `list` defaults to feeds. Optional flags select categories or accounts. Use `status --json`
+  for monitoring instead of parsing listing output.
+
 - `create-admin` — the first account, then exit: reads the name as plain console input and the
   password as the secure input, trims both, and writes the admin row with the default "All"
   category. The existence read runs before the rules, as the reference has it, so a stored name is
@@ -199,12 +224,48 @@ first. `RestV1Response` maps errors to the JSON envelope and applies the common 
 - `POST /accounts/ClientLogin` and `/reader/api/0/…` — the Google Reader API
   (`GoogleReaderRoutes`), authenticated with the integration credentials.
 - `/fever` — the Fever API (`FeverRoutes`), authenticated with the `api_key` digest of the Fever pair.
-- `/v1/…` — the Miniflux REST v1 subset Capy Reader calls (`RestV1Routes`, stage 10; the endpoint
-  list is in `docs/plan/stage-10-rest-v1.md`), authenticated with an `X-Auth-Token` API key or
-  basic auth. A `/v1` path with no registered pattern answers the router's 404.
+- The [REST v1 endpoints](#rest-v1-endpoints) accept an API key or HTTP Basic credentials.
 - `GET /feed-icon/:externalID` — the stored feed icon (`IconRoutes`).
 - `GET /proxy/:digest/:url` — the media proxy (`MediaProxyRoutes`): the media a signed link names,
   read from its origin through a fetcher with the media proxy's own timeout.
+
+### REST v1 endpoints
+
+`RestV1Routes` implements 24 of Capy Reader's 25 declared calls. A nonempty
+`X-Auth-Token` takes precedence over Basic authentication. An invalid key returns 401.
+Manage keys through `create-api-key`, `api-keys` and `remove-api-key`. See
+[the client notes](clients.md#capy-reader) for setup and the unsupported category lookup.
+
+| Method and path | Operation |
+| --- | --- |
+| `GET /v1/me` | Read the authenticated account |
+| `GET /v1/categories` | List categories, optionally with `counts=true` |
+| `POST /v1/categories` | Create a category |
+| `PUT /v1/categories/{categoryID}` | Update a category |
+| `DELETE /v1/categories/{categoryID}` | Delete a category |
+| `GET /v1/categories/{categoryID}/feeds` | List category feeds |
+| `GET /v1/categories/{categoryID}/entries` | List category entries |
+| `PUT /v1/categories/{categoryID}/mark-all-as-read` | Mark the category read |
+| `GET /v1/feeds` | List feeds |
+| `POST /v1/feeds` | Subscribe to a feed |
+| `GET /v1/feeds/{feedID}` | Read a feed |
+| `PUT /v1/feeds/{feedID}` | Update a feed |
+| `DELETE /v1/feeds/{feedID}` | Remove a feed |
+| `GET /v1/feeds/{feedID}/icon` | Read a feed icon |
+| `PUT /v1/feeds/{feedID}/refresh` | Refresh a feed |
+| `PUT /v1/feeds/{feedID}/mark-all-as-read` | Mark the feed read |
+| `GET /v1/feeds/{feedID}/entries` | List feed entries |
+| `GET /v1/entries` | List matching entries |
+| `PUT /v1/entries` | Update entry state in bulk |
+| `GET /v1/entries/{entryID}` | Read an entry |
+| `PUT /v1/entries/{entryID}/bookmark` | Toggle the star |
+| `POST /v1/entries/{entryID}/save` | Request delivery to a configured integration |
+| `GET /v1/icons/{iconID}` | Read an icon by ID |
+| `GET /v1/integrations/status` | Read integration status |
+
+`ClientSequenceReplayTests` compares these methods and paths with the live route table.
+A missing pattern such as `GET /v1/categories/{categoryID}` returns the router's 404.
+The client APIs have no browser sessions, REST key management or CORS preflight routes.
 
 ## Decisions and deviations from Miniflux
 
@@ -220,7 +281,7 @@ first. `RestV1Response` maps errors to the JSON envelope and applies the common 
 | Web sessions | cookie sessions for the web UI | none | No web UI (explicit non-goal) |
 | Bare invocation | `miniflux` starts the server | `rivulet` prints help and fails | The CLI is explicit about what it runs; `serve` is a command like any other |
 | Config names | `LISTEN_ADDR`, `BASE_URL`, `LOG_LEVEL`, … | same where meaningful; `DATABASE_URL` = SQLite file path | Familiar to Miniflux users |
-| Web UI and REST v1 | full UI + REST v1 | none in MVP; the subset one real consumer (Capy Reader) declares is worked as stage 10, outside the MVP | Focus on the client APIs that matter |
+| Web UI and REST v1 | full UI + REST v1 | CLI administration and the REST subset used by Capy Reader | Focus on the client APIs that matter |
 
 ## Configuration
 
@@ -261,7 +322,7 @@ validated before the fallback (an empty value is an error, like upstream); boole
   restart after shutdown. Application teardown closes all three pools permanently.
 - SQLite access goes through a thin storage wrapper because the driver manages only
   `PRAGMA foreign_keys` per connection: the wrapper applies the required pragmas on every pooled
-  connection checkout (`busy_timeout`, `synchronous=NORMAL`; `journal_mode=WAL` once per file)
+  connection checkout (`busy_timeout=5000`, `synchronous=NORMAL`) and `journal_mode=WAL` once per file
   and exposes `Database.withConnection` plus raw SQL via SQLKit. There is no `DatabasePool`
   type in FluentKit — pool configuration lives in `FluentSQLiteConfiguration`.
 - `SQLiteStorage.prepare()` enables `journal_mode=WAL`, verifies that SQLite accepted it, and
@@ -281,7 +342,10 @@ validated before the fallback (an empty value is an error, like upstream); boole
 - The scheduler owns a task group for one batch and starts at most `WORKER_POOL_SIZE`
   jobs at once. A job failure frees a slot for the next job. Cancelling the tick stops
   new jobs, waits for active children and skips pending retention. SIGINT and SIGTERM let
-  the current cycle finish, including any due retention pass.
+  the current cycle finish, including any due retention pass. The process installs
+  dispatch sources before starting the server. It logs failures and releases each batch
+  report before the next wait. The shutdown hook runs once after the loop. SIGHUP
+  reload is unsupported.
 - The server cancels and joins REST refreshes before stopping the notification dispatcher.
   Every concurrent dispatcher shutdown waits for in-flight sends to finish cancellation
   before the application closes its HTTP clients.
@@ -305,7 +369,7 @@ validated before the fallback (an empty value is an error, like upstream); boole
   truncation as `StorageError.checkpointBusy` instead of claiming success. The CLI stages forced
   replacements in the destination directory. `--verify` checks the snapshot on a separate
   connection before publication, including foreign keys and FTS5 consistency. See
-  `docs/backup-restore.md`.
+  [backup and restore](backup-restore.md).
 - Retention is a driver (`Retention.run` over `RetentionPolicy`), not a timer: it mirrors the
   reference's two `ArchiveEntries` passes, one transaction each, with the reference defaults, the
   batch guard and the one-day clamp. A feed's own age (`feeds.archive_read_days`,

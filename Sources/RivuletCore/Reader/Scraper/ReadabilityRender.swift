@@ -15,7 +15,7 @@ import SwiftSoup
 enum ReadabilityRender {
     /// `childTextNodesAreLiteral`, without `noscript`. The reference writes a `noscript` text node as it is
     /// because Go's parser keeps its content as raw text it never decoded; SwiftSoup keeps `noscript` content
-    /// as markup (`docs/parity.md`, "Scraper (stage 9)"), so the text node here holds decoded text and writing
+    /// as markup (`docs/parity.md`, "Scraper"), so the text node here holds decoded text and writing
     /// it as it is would turn escaped text back into markup.
     private static let literalTextElements = HTMLRender.literalTextElements.subtracting(["noscript"])
 

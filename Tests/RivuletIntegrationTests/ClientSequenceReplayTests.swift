@@ -255,15 +255,37 @@ import Vapor
         }
     }
 
+    private func registeredRoutes(_ app: Application) -> Set<String> {
+        Set(app.routes.all.map { route in
+            route.method.rawValue + " /" + route.path.map { component in
+                if case .parameter(let name) = component { return "{\(name)}" }
+                return component.description
+            }.joined(separator: "/")
+        })
+    }
+
+    /// Each row in the architecture guide starts with a method and path, including
+    /// the same parameter names used by the client inventories.
+    @Test func documentedRESTEndpointsMatchRegisteredRoutes() async throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let guide = try String(contentsOf: root.appendingPathComponent("docs/architecture.md"), encoding: .utf8)
+        let endpoints = guide.split(separator: "\n").compactMap { line -> String? in
+            guard line.hasPrefix("| `"), let cell = line.split(separator: "`").dropFirst().first,
+                cell.contains(" /v1/") else { return nil }
+            return String(cell)
+        }
+        try #require(!endpoints.isEmpty)
+        try await withServedApp { _, app, _ in
+            let registered = registeredRoutes(app).filter { $0.contains(" /v1/") }
+            #expect(endpoints.sorted() == registered.sorted())
+        }
+    }
+
     /// Match the method as well as the path. The Google Reader catch-all also answers 200.
     @Test func recordedRequestsMatchRegisteredRoutes() async throws {
         try await withServedApp { _, app, base in
-            let routes = Set(app.routes.all.map { route in
-                route.method.rawValue + " /" + route.path.map { component in
-                    if case .parameter(let name) = component { return "{\(name)}" }
-                    return component.description
-                }.joined(separator: "/")
-            })
+            let routes = registeredRoutes(app)
             for set in try CallingSets.all() {
                 for call in set.calls {
                     let path = call.path ?? call.key

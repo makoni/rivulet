@@ -9,20 +9,19 @@ local examples and reference output.
 | `encoding/` | `internal/reader/encoding/testdata` | 11 |
 | `parser/` | `internal/reader/parser/testdata` | 8 |
 | `parser/` | Local examples `rss_091.xml`, `rss_092.xml`, `atom_03.xml`, `json_11.json` | 4 |
-| `parser/parser_error_corpus.txt` | not an upstream file — the parser error corpus the plan names, see below | 1 |
+| `parser/parser_error_corpus.txt` | not an upstream file — the parser error corpus, see below | 1 |
 | `parser/golden/` | Output of Miniflux on all twelve parser inputs | 12 |
 | `xml/` | `internal/reader/xml/testdata` | 3 |
 | `sanitizer/` | `internal/reader/sanitizer/testdata` | 2 |
 | `sanitizer/golden/` | not an upstream file — the reference's output on the two fixtures, see below | 2 |
-| `sanitizer/hostile_corpus.txt` | not an upstream file — the corpus the plan names, see below | 1 |
-| `xml/tolerance_corpus.txt` | not an upstream file — the tolerance corpus the plan names, see below | 1 |
+| `sanitizer/hostile_corpus.txt` | not an upstream file — the corpus, see below | 1 |
+| `xml/tolerance_corpus.txt` | not an upstream file — the tolerance corpus, see below | 1 |
 | `readability/` | `internal/reader/readability/testdata` | 2 |
 | `readability/golden/` | not an upstream file — the reference's output on the two pages, see below | 2 |
 
 Upstream tests for these files live next to them (`encoding_test.go`, `decoder_test.go`);
 where a Rivulet test mirrors an upstream assertion, it names the upstream test in a comment.
-The whole corpus is copied in one go so that later slices of stage 3 work on the same inputs;
-the eight upstream parser fixtures are used only as benchmark and fuzz inputs — no upstream test
+The eight upstream parser fixtures are used only as benchmark and fuzz inputs — no upstream test
 asserts their parsed output, so the parser tests define their own expected values as golden files.
 As of the charset, the XML reader, the parser corpus, the hostile sanitizer corpus, the tolerance
 corpus, the parser error corpus and the sanitizer fixture corpus slices, `encoding/`, `xml/`
@@ -57,7 +56,7 @@ running Rivulet.
 
 The five were run again on that toolchain, in a copy of the pinned clone, and each value reproduces
 the file committed here — except the two kinds of line named above, which a fresh run answers with
-its own clock and with the adapter's failure. The counts the run reported are in the stage file.
+its own clock and with the adapter's failure.
 
 At the pinned commit, `internal/reader/readability/testdata` is a symbolic link to the
 sanitizer test data. The two input pages are identical in both directories. Each suite

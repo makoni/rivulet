@@ -1,6 +1,4 @@
-// The port's own command: Miniflux has no status command, so the shape is recorded in
-// `docs/parity.md`, and `docs/plan/stage-6-cli.md` keeps it stable for monitoring and the soak.
-
+// The stable monitoring fields and redaction rules are documented in docs/parity.md.
 import ConsoleKit
 import Foundation
 import RivuletCore

@@ -27,7 +27,7 @@ enum SubscriptionLinkRules {
         }
     }
 
-    /// The relation test this port adds for the scan the plan names. The value is the whole
+    /// The relation test for subscription discovery. The value is the whole
     /// attribute, read through the same fold the parser's relation rule uses.
     static func isAlternateLink(rel: String) -> Bool {
         AtomLink.equalFold(rel, "alternate")

@@ -6,7 +6,7 @@ import Vapor
 @testable import RivuletApp
 @testable import RivuletCore
 
-/// The entry paths this stage registers, read over a real socket: the five this suite pins, and the sixth,
+/// The entry paths Rivulet registers, read over a real socket: the five this suite pins, and the sixth,
 /// `POST /v1/entries/{entryID}/save`, which `RestV1SaveEntryTests` pins.
 ///
 /// Every pin reads the account the guard hands the handler, and the account read adds the default

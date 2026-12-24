@@ -5,7 +5,7 @@ import Testing
 import RivuletApp
 @testable import RivuletCore
 
-/// The minimal machine-readable contract the stage-4 soak reads: `rivulet status --json`. The
+/// The stable monitoring contract for `rivulet status --json`. The
 /// reference has no status command, so the document shape is the port's own, recorded in
 /// `docs/parity.md`; the values are the rows and the batch rules, which `StatusSnapshotTests` pins.
 ///
