@@ -133,16 +133,12 @@ status codes, `ETag`/ `Last-Modified`, gzip, redirects, delays (before the answe
 so a body can arrive later than a deadline), cut connections, chunked responses, charset headers.
 **Binds port 0** and exposes the assigned address; no fixed ports. The behavior table can be filled
 after the server started, with `setBehavior(_:_:)`, which is what lets a served document name
-the port the server was given. It records every request it
-receives (target and headers) so a test can check what the client actually sent, and
-`waitForRequest(for:)` waits for one to arrive — check and wait in one step under the lock — so a
-test can act while a request is in flight without polling or sleeping, which holds only while the
-answer is still pending: a quick response releases the client before the test can act. The cache
-test therefore holds the body back. `waitForArrival(for:)` is the same arrival read with the pin's
-own cancellation answered as the cancellation it was given, and answers whether an arrival came, so
-a pin whose rule may be answered no arrival fails at its limit instead of hanging — the process pin
-that reads the loop's read as a request the child makes is the one that needs it. The proxy tests
-use `StubProxy`, not this server.
+the port the server was given. Each connection records the index of its request head so simultaneous
+uploads to one path keep their own bodies. `waitForArrival(for:)` returns at the head and
+answers false on cancellation. `StubReads.swift` waits for complete webhook bodies in arrival
+order. A five-second deadline catches incomplete uploads. Absence and duplicate checks observe
+the entire window. `StubFeedServerTests` interleaves two POSTs and exercises cancellation before
+waiter registration.
 - `StubProxy.swift` — minimal proxy bound to port 0: it answers the `CONNECT` handshake and then
 serves one canned response on the tunnel, which is how AsyncHTTPClient proxies a request. Records
 the targets it was asked to connect to.

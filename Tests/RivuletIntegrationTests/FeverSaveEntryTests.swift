@@ -37,8 +37,7 @@ import Testing
                 + "&id=\(entryID)&as=saved")
             #expect(response.status == .ok)
 
-            let body = String(decoding: try #require(await receivedBody(from: server, path: Self.hookPath)),
-                as: UTF8.self)
+            let body = try #require(await receivedBodies(from: server, path: Self.hookPath, expecting: 1).first)
             #expect(body.contains("\"event_type\":\"save_entry\""))
             #expect(body.contains("\"starred\":false"),
                 "the state the handler read, not the state it wrote")
@@ -145,24 +144,13 @@ import Testing
                 + "&id=\(entryID)&as=saved")
             #expect(response.status == .ok)
 
-            let body = String(decoding: try #require(await receivedBody(from: server, path: Self.hookPath)),
-                as: UTF8.self)
+            let body = try #require(await receivedBodies(from: server, path: Self.hookPath, expecting: 1).first)
             #expect(body.contains("\"url\":\"https://example.com/media-one\""),
                 "the attachment the caller read for the row")
         }
     }
 
     // MARK: - Helpers
-
-    private func receivedBody(from server: StubFeedServer, path: String) async -> Data? {
-        for _ in 0..<250 {
-            if let body = server.received(for: path).first?.body, !body.isEmpty {
-                return body
-            }
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        return server.received(for: path).first?.body
-    }
 
     /// Seeds the graph and runs `body`. `droppedSettingsTable` removes the table after the settings row
     /// is written, so only the settings read can fail: the token read and the row read still work.

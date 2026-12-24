@@ -129,7 +129,7 @@ final class StubFeedServer: Sendable {
     /// not missed. A test that has to act while a request is in flight waits here instead of
     /// sleeping.
     func waitForRequest(for path: String) async {
-        await arrivals.wait(for: path)
+        _ = await waitForArrival(for: path)
     }
 
     /// Waits for one arrival and answers whether it came, answering this wait's cancellation as the
@@ -139,7 +139,16 @@ final class StubFeedServer: Sendable {
     /// rather than a hang, which is the harness rule that an unbounded wait carries a limit and
     /// that the limit counts only when the wait can answer at it.
     func waitForArrival(for path: String) async -> Bool {
-        await arrivals.waitForArrival(for: path)
+        await arrivals.wait(for: .head(path))
+    }
+
+    /// A request can arrive in chunks. Wait for each end marker in head order, even if
+    /// another connection finishes first.
+    func waitForBodies(for path: String, count: Int) async -> Bool {
+        for index in 0..<count {
+            guard await arrivals.wait(for: .end(path, index)) else { return false }
+        }
+        return true
     }
 
     /// Stops the server.
@@ -148,73 +157,46 @@ final class StubFeedServer: Sendable {
         try await group.shutdownGracefully()
     }
 
-    /// Arrivals per path, with a way to wait for one without polling. The handler records a path as
-    /// soon as the request head is read, which is after the fetcher took its client from the cache,
-    /// so a test that waits here knows the client was in use when the head arrived. That holds only
-    /// while the answer is still pending — a quick response releases the client before the test can
-    /// act — which is why the cache test holds the body back.
+    /// A head signals the first arrival. Each request gets its own end event. Record and
+    /// cancellation take waiters under the same lock, then resume outside it.
     private final class Arrivals: Sendable {
+        enum Event: Hashable {
+            case head(String)
+            case end(String, Int)
+        }
+
+        private typealias Waiter = CheckedContinuation<Bool, Never>
         private struct State {
-            var paths: [String: Int] = [:]
-            var waiters: [String: [Waiter]] = [:]
+            var seen: Set<Event> = []
+            var waiters: [Event: [UUID: Waiter]] = [:]
         }
 
         private let state = NIOLockedValueBox(State())
 
-        func record(_ path: String) {
-            let waiters: [Waiter] = state.withLockedValue { state in
-                state.paths[path, default: 0] += 1
-                return state.waiters.removeValue(forKey: path) ?? []
+        func record(_ event: Event) {
+            let waiters = state.withLockedValue { state in
+                state.seen.insert(event)
+                return state.waiters.removeValue(forKey: event)
             }
-            for waiter in waiters {
-                guard let continuation = waiter.continuation else { continue }
-                waiter.continuation = nil
-                continuation.resume(returning: true)
-            }
+            waiters?.values.forEach { $0.resume(returning: true) }
         }
 
-        func wait(for path: String) async {
-            _ = await waitForArrival(for: path)
-        }
-
-        /// One arrival read, answered by an arrival or by this wait's own cancellation.
-        ///
-        /// The waiter is kept so the cancellation is known to belong to the wait it was given: a
-        /// wait that was already answered has nothing left to answer, which is the same rule the
-        /// signal seam keeps.
-        func waitForArrival(for path: String) async -> Bool {
-            let waiter = Waiter()
-
+        func wait(for event: Event) async -> Bool {
+            let id = UUID()
             return await withTaskCancellationHandler {
-                let arrived = await withCheckedContinuation { (continuation:
-                    CheckedContinuation<Bool, Never>) in
-                    let counted = state.withLockedValue { state -> Bool in
-                        if state.paths[path] ?? 0 > 0 {
-                            return true
-                        }
-                        waiter.continuation = continuation
-                        state.waiters[path, default: []].append(waiter)
-                        return false
+                await withCheckedContinuation { continuation in
+                    let answer: Bool? = state.withLockedValue { state in
+                        if Task.isCancelled { return false }
+                        if state.seen.contains(event) { return true }
+                        state.waiters[event, default: [:]][id] = continuation
+                        return nil
                     }
-                    if counted {
-                        continuation.resume(returning: true)
-                    }
+                    if let answer { continuation.resume(returning: answer) }
                 }
-                return arrived
             } onCancel: {
-                let cancelled = state.withLockedValue { state -> CheckedContinuation<Bool, Never>? in
-                    guard let continuation = waiter.continuation else { return nil }
-                    waiter.continuation = nil
-                    state.waiters[path] = (state.waiters[path] ?? []).filter { $0 !== waiter }
-                    return continuation
-                }
-                cancelled?.resume(returning: false)
+                let waiter = state.withLockedValue { $0.waiters[event]?.removeValue(forKey: id) }
+                waiter?.resume(returning: false)
             }
-        }
-
-        /// One wait, with the continuation it answers, so the cancellation belongs to this wait.
-        private final class Waiter: @unchecked Sendable {
-            var continuation: CheckedContinuation<Bool, Never>?
         }
     }
 
@@ -228,6 +210,7 @@ final class StubFeedServer: Sendable {
         private let received: NIOLockedValueBox<[String: [Received]]>
         private let arrivals: Arrivals
         private var path = ""
+        private var requestIndex = 0
 
         init(behaviors: NIOLockedValueBox<[String: Behavior]>,
             received: NIOLockedValueBox<[String: [Received]]>, arrivals: Arrivals) {
@@ -245,24 +228,19 @@ final class StubFeedServer: Sendable {
                     headers[name] = value
                 }
                 let peerPort = context.channel.remoteAddress?.port
-                received.withLockedValue { $0[path, default: []].append(
-                    Received(peerPort: peerPort, target: path, method: String(describing: request.method),
-                        body: Data(), headers: headers)
-                ) }
-                arrivals.record(path)
+                requestIndex = received.withLockedValue { recorded in
+                    let index = recorded[path]?.count ?? 0
+                    recorded[path, default: []].append(Received(peerPort: peerPort, target: path,
+                        method: String(describing: request.method), body: Data(), headers: headers))
+                    return index
+                }
+                arrivals.record(.head(path))
             case .body(let buffer):
-                // The body parts come after the head, so they fill in the last entry recorded for
-                // this path; the stub assumes one request in flight per path at a time.
                 received.withLockedValue { recorded in
-                    guard var entries = recorded[path], !entries.isEmpty else {
-                        return
-                    }
-                    var entry = entries[entries.count - 1]
-                    entry.body += Data(buffer.readableBytesView)
-                    entries[entries.count - 1] = entry
-                    recorded[path] = entries
+                    recorded[path]?[requestIndex].body.append(contentsOf: buffer.readableBytesView)
                 }
             case .end:
+                arrivals.record(.end(path, requestIndex))
                 answer(context.channel, behaviors.withLockedValue { $0[path] ?? Behavior() })
             }
         }
