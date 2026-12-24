@@ -99,6 +99,51 @@ import Testing
         }
     }
 
+    /// A transport failure and a rate limit are two separate failed checks. The next
+    /// conditional hit must repair the stored error state without replacing the entry.
+    @Test func aConditionalHitRecoversAfterAnInterruptedDownloadAndARateLimit() async throws {
+        try await withPipeline { server, storage, user, feed, pipeline in
+            _ = try await pipeline.refresh(userID: user, feedID: feed)
+            var interrupted = response("Incomplete", etag: "partial")
+            interrupted.truncateBody = true
+            server.setBehavior("/feed", interrupted)
+            do {
+                _ = try await pipeline.refresh(userID: user, feedID: feed)
+                Issue.record("A short HTTP body was accepted as a complete document")
+            } catch FetchError.network {}
+
+            server.setBehavior("/feed", .init(status: 429, headers: ["Retry-After": "7200", "ETag": "busy"]))
+            await #expect(throws: FetchError.status(429)) {
+                try await pipeline.refresh(userID: user, feedID: feed)
+            }
+            try await storage.withConnection { connection in
+                let stored = try #require(await FeedRepository(connection).fetch(userID: user, id: feed))
+                #expect(stored.parsingErrorCount == 2)
+                #expect(!stored.parsingErrorMessage.isEmpty)
+                #expect(stored.nextCheckAt == now + 7200)
+                #expect(stored.refreshRevision == 3)
+            }
+
+            server.setBehavior("/feed", .init(status: 304))
+            let result = try await pipeline.refresh(userID: user, feedID: feed)
+            #expect(result.conditionalHit)
+            #expect(result.newEntryHashes.isEmpty && result.updatedEntryHashes.isEmpty)
+            let sent = try #require(server.received(for: "/feed").last)
+            #expect(sent.headers["If-None-Match"] == "initial")
+            #expect(sent.headers["If-Modified-Since"] == modified)
+            try await storage.withConnection { connection in
+                let stored = try #require(await FeedRepository(connection).fetch(userID: user, id: feed))
+                #expect(stored.parsingErrorCount == 0)
+                #expect(stored.parsingErrorMessage.isEmpty)
+                #expect(stored.nextCheckAt == now + 3600)
+                #expect(stored.refreshRevision == 4)
+                #expect(try await entryCount(connection) == 1)
+                #expect(try await searchCount(connection, term: "Original") == 1)
+                #expect(try await searchCount(connection, term: "Incomplete") == 0)
+            }
+        }
+    }
+
     private func withPipeline(
         _ body: (StubFeedServer, SQLiteStorage, Int, Int, RefreshPipeline) async throws -> Void
     ) async throws {
