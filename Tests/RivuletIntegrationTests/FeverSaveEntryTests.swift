@@ -37,8 +37,7 @@ import Testing
                 + "&id=\(entryID)&as=saved")
             #expect(response.status == .ok)
 
-            let body = String(decoding: try #require(await receivedBody(from: server, path: Self.hookPath)),
-                as: UTF8.self)
+            let body = try #require(await receivedBodies(from: server, path: Self.hookPath, expecting: 1).first)
             #expect(body.contains("\"event_type\":\"save_entry\""))
             #expect(body.contains("\"starred\":false"),
                 "the state the handler read, not the state it wrote")
@@ -72,26 +71,16 @@ import Testing
     }
 
     @Test func theAnswerComesBackBeforeTheSendFinishes() async throws {
-        // The stub holds the webhook answer back for three seconds, so the pin can read whether the handler
-        // answered before the send finished.
-        let held = Duration.seconds(3)
-        try await withCase(behaviors: [Self.hookPath: StubFeedServer.Behavior(body: Data("ok".utf8),
-            delay: held)]) { storage, requests, server, token, entryID in
+        let hook = HeldWebhook()
+        try await withCase(behaviors: [Self.hookPath: hook.behavior]) { storage, requests, server, token, entryID in
+            defer { hook.release() }
             let response = try await requests.get("api&api_key=\(token)&api&mark=item"
                 + "&id=\(entryID)&as=saved")
             let returnedAt = ContinuousClock.now
 
             #expect(response.status == .ok)
 
-            // The send is still in flight when the handler answers, so the pin lets it finish before the
-            // helper shuts the client down: a client closed while a request is in flight trips
-            // AsyncHTTPClient's deinit assertion instead of reporting the pin.
-            // The positive half reads through the body helper, which answers as soon as the send arrives:
-            // the send is fire-and-forget, so a fixed window here would be a race rather than a rule.
-            #expect(await receivedBodies(from: server, path: Self.hookPath, expecting: 1).count == 1)
-            let request = try #require(server.received(for: Self.hookPath).first)
-            #expect(returnedAt < request.arrivedAt + held, "the caller must return before the webhook replies")
-            try await Task.sleep(for: held + .milliseconds(300))
+            _ = try await hook.confirmReturn(at: returnedAt, server: server, path: Self.hookPath)
         }
     }
 
@@ -145,24 +134,13 @@ import Testing
                 + "&id=\(entryID)&as=saved")
             #expect(response.status == .ok)
 
-            let body = String(decoding: try #require(await receivedBody(from: server, path: Self.hookPath)),
-                as: UTF8.self)
+            let body = try #require(await receivedBodies(from: server, path: Self.hookPath, expecting: 1).first)
             #expect(body.contains("\"url\":\"https://example.com/media-one\""),
                 "the attachment the caller read for the row")
         }
     }
 
     // MARK: - Helpers
-
-    private func receivedBody(from server: StubFeedServer, path: String) async -> Data? {
-        for _ in 0..<250 {
-            if let body = server.received(for: path).first?.body, !body.isEmpty {
-                return body
-            }
-            try? await Task.sleep(for: .milliseconds(20))
-        }
-        return server.received(for: path).first?.body
-    }
 
     /// Seeds the graph and runs `body`. `droppedSettingsTable` removes the table after the settings row
     /// is written, so only the settings read can fail: the token read and the row read still work.

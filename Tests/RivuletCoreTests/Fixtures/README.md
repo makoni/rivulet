@@ -59,7 +59,9 @@ The five were run again on that toolchain, in a copy of the pinned clone, and ea
 the file committed here — except the two kinds of line named above, which a fresh run answers with
 its own clock and with the adapter's failure. The counts the run reported are in the stage file.
 
-The two `readability/` pages are read end to end against `readability/golden/`. Upstream reads them
+At the pinned commit, `internal/reader/readability/testdata` is a symbolic link to the
+sanitizer test data. The two input pages are identical in both directories. Each suite
+uses its own expected output. The two `readability/` pages are read end to end against `readability/golden/`. Upstream reads them
 only in `BenchmarkExtractContent`, and no upstream test asserts what they produce, so
 `readability/golden/` contains reference output. Each of its two
 files is the reference's `ExtractContent` answer for its page, byte for byte and with no header line,

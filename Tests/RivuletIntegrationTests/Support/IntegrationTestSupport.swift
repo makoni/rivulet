@@ -5,6 +5,17 @@ import RivuletCore
 /// Runs `body` with an integration client started for this test and shuts it on both paths, so the
 /// provider tests read the same shutdown rule `IntegrationHTTPClientTests` reads.
 enum IntegrationTestSupport {
+    /// Join tracked sends before tearing down their client and database, including on failure.
+    static func withSends(_ dispatcher: IntegrationDispatcher, _ body: () async throws -> Void) async throws {
+        do {
+            try await body()
+        } catch {
+            await dispatcher.shutdown()
+            throw error
+        }
+        await dispatcher.shutdown()
+    }
+
     static func withClient(
         allowPrivateNetworks: Bool = true,
         resolver: any AddressResolver = SystemAddressResolver(),

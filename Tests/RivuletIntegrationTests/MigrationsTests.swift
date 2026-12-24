@@ -8,17 +8,9 @@ import Testing
     /// Creates a database in production order — WAL first (the storage layer verifies
     /// it), then the schema — and runs `body` against it.
     private func withMigratedDatabase(_ body: (TestDatabase) async throws -> Void) async throws {
-        let database = try await TestDatabase.make()
-        do {
-            let storage = SQLiteStorage(database: database.app.db(.sqlite), path: database.path)
-            try await storage.prepare()
-            try await database.app.autoMigrate()
+        try await withMigratedStorage { database, _ in
             try await body(database)
-        } catch {
-            await database.shutdown()
-            throw error
         }
-        await database.shutdown()
     }
 
     @Test func schemaContainsAllTablesIncludingFTS() async throws {
@@ -87,14 +79,7 @@ import Testing
         // `SQLiteStorage.prepare()` does that, since `PRAGMA journal_mode=WAL` on a fresh
         // database populates the connection's schema cache. Index inspection must still
         // see the migrated schema on such a connection.
-        let fresh = try await TestDatabase.make()
-        let loops = Array(fresh.app.eventLoopGroup.makeIterator())
-        guard loops.count > 1 else {
-            await fresh.shutdown()
-            try Test.cancel("the scenario needs two event loops")
-        }
-
-        do {
+        try await TestDatabase.withMultipleLoops { fresh, loops in
             let preMigration = try #require(
                 fresh.app.databases.database(.sqlite, logger: fresh.app.logger, on: loops[0])
             )
@@ -113,11 +98,7 @@ import Testing
                 ["user_id", "status", "created_at"],
                 on: sql
             )
-        } catch {
-            await fresh.shutdown()
-            throw error
         }
-        await fresh.shutdown()
     }
 
     @Test func migrationsAreIdempotent() async throws {

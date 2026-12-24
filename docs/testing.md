@@ -133,16 +133,12 @@ status codes, `ETag`/ `Last-Modified`, gzip, redirects, delays (before the answe
 so a body can arrive later than a deadline), cut connections, chunked responses, charset headers.
 **Binds port 0** and exposes the assigned address; no fixed ports. The behavior table can be filled
 after the server started, with `setBehavior(_:_:)`, which is what lets a served document name
-the port the server was given. It records every request it
-receives (target and headers) so a test can check what the client actually sent, and
-`waitForRequest(for:)` waits for one to arrive — check and wait in one step under the lock — so a
-test can act while a request is in flight without polling or sleeping, which holds only while the
-answer is still pending: a quick response releases the client before the test can act. The cache
-test therefore holds the body back. `waitForArrival(for:)` is the same arrival read with the pin's
-own cancellation answered as the cancellation it was given, and answers whether an arrival came, so
-a pin whose rule may be answered no arrival fails at its limit instead of hanging — the process pin
-that reads the loop's read as a request the child makes is the one that needs it. The proxy tests
-use `StubProxy`, not this server.
+the port the server was given. Each connection records the index of its request head so simultaneous
+uploads to one path keep their own bodies. `waitForArrival(for:)` returns at the head and
+answers false on cancellation. `StubReads.swift` waits for complete webhook bodies in arrival
+order. A five-second deadline catches incomplete uploads. Absence and duplicate checks observe
+the entire window. `StubFeedServerTests` interleaves two POSTs and exercises cancellation before
+waiter registration.
 - `StubProxy.swift` — minimal proxy bound to port 0: it answers the `CONNECT` handshake and then
 serves one canned response on the tunnel, which is how AsyncHTTPClient proxies a request. Records
 the targets it was asked to connect to.
@@ -170,7 +166,7 @@ and probe tests).
 bootstrap slot, so commands can run in-process without a second `LoggingSystem.bootstrap` (swift-log
 traps on a second one).
 - Time injection: long-running logic takes the current time explicitly — `Retention.run(now:)` takes
-Unix seconds, scheduling will take a clock — so tests pass fixed values and never sleep.
+Unix seconds, scheduling uses an injected clock — so tests pass fixed values and never sleep.
 
 `SystemAddressResolver` tests pass numeric IPv4 and IPv6 addresses to the real `getaddrinfo`.
 This checks the bytes in network order without a DNS query. Run
@@ -203,37 +199,39 @@ App-level tests build the real Vapor app with a temp database and speak real HTT
 `/healthz` tests start the server on an ephemeral port (never the configured one) and use Vapor's
 client. The same socket-level approach backs the client-API journey tests.
 
-Determinism rules: no fixed ports, no sleeps or real-time waits (`TZ=UTC` for date tests, per-test
-temp directories, no network access except to the local stub server or the stub proxy). The ported
-date parser needs neither the clock nor the machine's zone: it reads no clock and no tzdata, and a
-value that reads no zone is read as UTC, which is what the reference does as well. A bounded timeout
-that proves a failure is fast rather than hanging is allowed — the pool-timeout test asserts one —
-and a test whose pass condition is a timeout says so in its comment. A stub-side hold is the only
-margin that can turn a test into a false pass: the first cache test keeps a request in flight under
-a one-second body delay while eight local round trips fill the cache, and a slow machine can only
-make that a false pass, never a false failure; the fetch timing tests hold their margin the same
-way, with the first hop's delay small against the deadline so CI overhead can only make the deadline
-fire earlier, never let a hop that should be cut finish. Besides the pool timeout and the
-performance budget below, two groups of pins read elapsed time against a three-second stub hold: the
-notification pins that check a caller does not wait for its send (the caller returned before the stub could reply,
-measured from request arrival to exclude setup and refresh work, or `shutdown()` returned in
-less time than the hold), and the fetcher pin that checks a cancelled fetch ends its
-request (`FetcherClientCacheTests`). A request the code awaited through the hold cannot pass them, so
-only a machine that took longer than the hold for a local request could fail them; the notification
-pins then wait out the hold before the stub is torn down. A test that waits without a bound
-carries a `timeLimit` so a regression fails instead of hanging.
+Use ephemeral ports, per-test directories and local servers. Pass fixed dates to the parser
+and scheduler. Prefer an observable event over a sleep. Give an unbounded wait a test time
+limit and make sure cancellation can end the wait.
 
-### Core lifecycle checks
+- `FetcherClientCacheTests` holds the slow response body until all cache fillers finish.
+  A slow runner cannot let the request finish before eviction is exercised.
+- `HeldWebhook` holds the entire HTTP reply while the caller returns or shutdown cancels the
+  send. The three client APIs and refresh keep the three-second caller bound measured from
+  request arrival. The two-second cancellation checks remain independent of that bound.
+  Tests join sends before closing their client.
+- A bounded wait is appropriate when the rule is a deadline or an absence. Examples include
+  pool exhaustion, cancellation, fetch timeouts and checking that no second webhook arrives.
 
-- `SchedulerTickTests` cancels ticks with one and two busy slots and checks that no
-  queued jobs or pending retention passes start. `ServeProcessTests` checks that a shutdown
-  signal lets the current cycle finish.
-- `IntegrationSendLifetimeTests` holds a send in cancellation cleanup while two shutdown
-  calls run on its actor. Neither caller can return early.
-- `ConcurrentRefreshTests` uses separate SQLite connections and held HTTP responses to
-  check transaction rollback, stale revisions and ownership of the final write.
-- `CommandLineTests` passes oversized settings to the executable and checks for a normal
-  error exit before SQLite creates a file.
+### Failure and recovery coverage
+
+Use these suites to start a focused run. The full parallel run also checks interactions
+between suites. Unit checks cover policy and parsing. Integration checks use real SQLite
+files or local HTTP connections. Process checks launch the built executable.
+
+| Failure | Suites | Observable result |
+| --- | --- | --- |
+| Invalid settings or closed input | `ConfigTests`, `CommandLineTests`, `SpawnedProcessTests` | Oversized settings fail before SQLite creates a file. CLI errors exit normally. Concurrent commands keep independent output and exit codes. |
+| Interrupted migration or failed backup | `VersionedMigrationTests`, `BackupRecoveryTests`, `PragmasTests` | The migration batch rolls back, an existing snapshot survives failed verification and a retry succeeds. Independent pools observe WAL and connection settings. |
+| Blocked address, redirect or oversized response | `NetworkAddressPolicyTests`, `FetcherRedirectRuleTests`, `FetcherHostileInputTests` | Outbound policy and body limits hold across hops and decompression. |
+| Interrupted download, malformed feed or rate limit | `FetchResponseTests`, `FetcherRecoveryTests`, `RefreshRecoveryTests` | A retry reuses the previous validators. A 304 after a short download and a 429 clears both errors and restores the normal schedule. Search still finds the original entry. |
+| Stale refresh or failed SQLite write | `ConcurrentRefreshTests`, `RefreshNotificationTests` | Two connections expose stale writes. Rollback leaves the batch due and a successful retry sends one webhook. |
+| Cancelled batch or shutdown during delivery | `SchedulerTickTests`, `IntegrationSendLifetimeTests`, `IntegrationSendsTests` | Cancellation stops admission and pending retention. Concurrent shutdown callers join the same sends before returning. |
+| Signal during server work | `ServeProcessTests`, `ManualRefreshShutdownTests` | The server drains a scheduled cycle and leaves an interrupted manual refresh due. The cadence check waits for a real one-minute tick. |
+| Client authentication or sync error | `GoogleReaderAuthTests`, `FeverAuthTests`, `RestV1AuthTests`, `RestV1SyncTests` | The real HTTP routes enforce credentials, error precedence and account boundaries. See [client coverage](clients.md) for the scope of replay. |
+| Invalid installer arguments or release tag | `LinuxInstallerTests`, `ReleaseVersionTests`, `DeploymentSecurityTests` | The scripts reject invalid inputs. The release branch also tests upgrade rollback, verifies packaged assets and runs the static binary in a container before publication. |
+
+The release workflow and the Swift test job exercise different artifacts. Track real clients,
+external integrations and deployment checks separately in issue #130.
 
 ## Fixtures
 
@@ -388,16 +386,17 @@ container smoke test. The checks that require a real client or deployment remain
 
 ## Running
 
-- `swift test` — everything (unit + integration); this is what CI runs.
-- `swift test --filter RivuletCoreTests` — unit only (fast loop).
-- `swift test --filter RivuletIntegrationTests` — integration only.
-- `swift build --build-tests` — must finish with no warnings.
-- Heavy suites (100k-entry benchmarks, big-feed scenarios) are disabled by default behind an
-  `.enabled(if:)` trait gated on `RIVULET_HEAVY`; run them with `RIVULET_HEAVY=1 swift test --filter
-  HeavyTests`. The reduced large-feed scenario (`LargeFeedTests`) is not gated and runs in the default
-  job.
-- A few storage tests need at least two event loops (one pooled connection per loop); they
-  `Test.cancel` on single-loop runners. CI runners always expose ≥ 2 event loops.
+- `swift test` runs the default suites in parallel, including `LargeFeedTests`.
+- `swift test --filter RivuletCoreTests` runs the core tests.
+- `swift test --filter RivuletIntegrationTests` runs the integration and process tests.
+- `swift build --build-tests` must finish without warnings.
+- `RIVULET_HEAVY=1 swift test --force-resolved-versions` matches CI and includes the
+  100,000-entry SQLite check. Run just that test with `RIVULET_HEAVY=1 swift test --filter HeavyTests`.
+  Without the environment variable the heavy test is the only expected local skip.
+- The WAL, connection pragma and schema cache checks use four dedicated event loops to
+  exercise independent pools even on a single-core host. To verify isolation, run
+  `NIO_SINGLETON_GROUP_LOOP_COUNT=1 swift test --filter 'PragmasTests|MigrationsTests'`.
+  Check the log for cancellations as well as the process exit status.
 - `RIVULET_SKIP_BUILD=1 Scripts/build-release.sh` checks a static artifact already on disk without
   rebuilding it.
 
@@ -409,11 +408,12 @@ The release job uploads the checked binary and its checksum together.
 
 ### Diagnosing failed test runs
 
-CI (`.github/workflows/ci.yml`) runs `swift build` and `swift test` with
-`--force-resolved-versions` in the `swift:latest` container
-on `ubuntu-latest` with a 15-minute timeout; keep the default suite well under that.
-The Test step keeps both output streams in the job log. It fails on a nonzero test exit or
-a `SWIFT TASK CONTINUATION MISUSE` diagnostic, which can appear even when every test passes.
+CI (`.github/workflows/ci.yml`) uses `swift:latest` on `ubuntu-latest` with the
+resolved dependencies. The 15-minute job budget includes setup, compilation and testing.
+Compare the build and test step durations separately. Swift Testing runs tests in parallel,
+so adding individual durations overstates the elapsed time. The job keeps both output streams
+and checks for nonzero exits, continuation misuse, skipped tests and cancellations.
+A successful process exit alone can hide a cancelled test.
 
 To capture a local failure in Bash, run the following from the repository root.
 
@@ -421,7 +421,7 @@ To capture a local failure in Bash, run the following from the repository root.
 set -o pipefail
 log=$(mktemp)
 echo "$log"
-swift test 2>&1 | tee "$log"
+RIVULET_HEAVY=1 swift test --force-resolved-versions 2>&1 | tee "$log"
 ```
 
 For a crash, keep the first assertion or fatal error and the backtrace of the crashing thread.
