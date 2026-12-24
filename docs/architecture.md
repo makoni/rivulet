@@ -71,7 +71,8 @@ Vapor. The core takes configuration values, clocks and runners as inputs.
 
 The parser normalizes RSS 0.91, 0.92 and 2.0, RDF, Atom 0.3 and 1.0, and JSON Feed into
 `ParsedFeed` and `ParsedEntry`. Format adapters choose the entry identity before hashing.
-A different date or fallback field can create a duplicate entry on the next refresh.
+Changing the [fallback order](reference-notes.md#entry-identity-and-hashing) can create
+a duplicate on the next refresh. Date parsing affects the sort order by publication time.
 
 We evaluated FeedKit as a separate package on 11 encoding, eight parser and three XML
 fixtures. It handled correctly labelled legacy text, CDATA, RDF and JSON Feed 1.1.
@@ -321,7 +322,7 @@ validated before the fallback (an empty value is an error, like upstream); boole
   restart after shutdown. Application teardown closes all three pools permanently.
 - SQLite access goes through a thin storage wrapper because the driver manages only
   `PRAGMA foreign_keys` per connection: the wrapper applies the required pragmas on every pooled
-  connection checkout (`busy_timeout`, `synchronous=NORMAL`; `journal_mode=WAL` once per file)
+  connection checkout (`busy_timeout=5000`, `synchronous=NORMAL`) and `journal_mode=WAL` once per file
   and exposes `Database.withConnection` plus raw SQL via SQLKit. There is no `DatabasePool`
   type in FluentKit — pool configuration lives in `FluentSQLiteConfiguration`.
 - `SQLiteStorage.prepare()` enables `journal_mode=WAL`, verifies that SQLite accepted it, and
