@@ -37,29 +37,43 @@ import Testing
     }
 
     @Test(arguments: [true, false])
-    func repeatedHashesAndRemovedEnclosuresFollowInputOrder(update: Bool) async throws {
+    func repeatedHashesFollowInputOrder(update: Bool) async throws {
+        try await withMigratedStorage { _, storage in
+            try await storage.withTransaction { connection in
+                let (user, _, feed) = try await seedFeed(connection)
+                let repository = EntryRepository(connection)
+                let first = try await repository.mergeRefresh(userID: user, feedID: feed, inputs: [
+                    entryInput(hash: "repeat", title: "First"),
+                    entryInput(hash: "repeat", title: "Second")
+                ], updateExisting: update)
+                #expect(first.new == ["repeat"])
+                #expect(first.updated == (update ? ["repeat"] : []))
+
+                let rows = try await repository.list(userID: user, feedID: feed, hashes: ["repeat"])
+                #expect(rows.map(\.title) == [update ? "Second" : "First"])
+            }
+        }
+    }
+
+    @Test(arguments: [true, false])
+    func missingEnclosuresAreRemovedOnlyWhenUpdating(update: Bool) async throws {
         try await withMigratedStorage { _, storage in
             try await storage.withTransaction { connection in
                 let (user, _, feed) = try await seedFeed(connection)
                 let repository = EntryRepository(connection)
                 let audio = EntryInput.Enclosure(url: "https://example.org/audio")
                 let first = try await repository.mergeRefresh(userID: user, feedID: feed, inputs: [
-                    entryInput(hash: "repeat", title: "First"),
-                    entryInput(hash: "repeat", title: "Second"),
                     entryInput(hash: "audio", enclosures: [audio])
                 ], updateExisting: update)
-                #expect(first.new == ["repeat", "audio"])
-                #expect(first.updated == (update ? ["repeat"] : []))
-
+                #expect(first.new == ["audio"])
                 let second = try await repository.mergeRefresh(userID: user, feedID: feed, inputs: [
                     entryInput(hash: "audio"), entryInput(hash: "last")
                 ], updateExisting: update)
                 #expect(second.new == ["last"])
                 #expect(second.updated == (update ? ["audio"] : []))
-                let stored = try await repository.list(userID: user, feedID: feed, hashes: ["repeat", "audio"])
-                try #require(stored.count == 2)
-                #expect(stored[0].title == (update ? "Second" : "First"))
-                let id = try stored[1].requireID()
+                let stored = try await repository.list(userID: user, feedID: feed, hashes: ["audio"])
+                try #require(stored.count == 1)
+                let id = try stored[0].requireID()
                 #expect(try await repository.fetchEnclosures(entryID: id).count == (update ? 0 : 1))
             }
         }
@@ -74,11 +88,14 @@ import Testing
                     BEGIN SELECT RAISE(ABORT, 'last row'); END
                     """).run()
             }
-            await #expect(throws: (any Error).self) {
+            do {
                 try await storage.withTransaction { connection in
                     _ = try await EntryRepository(connection).mergeRefresh(userID: user, feedID: feed,
                         inputs: (0..<150).map { entryInput(hash: "h\($0)") }, updateExisting: true)
                 }
+                Issue.record("An insert in the last batch should have failed")
+            } catch {
+                #expect(String(describing: error).contains("last row"))
             }
             try await storage.withConnection { connection async throws -> Void in
                 #expect(try await entryCount(connection) == 0)
