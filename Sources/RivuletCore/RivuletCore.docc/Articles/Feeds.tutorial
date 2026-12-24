@@ -1,27 +1,24 @@
 @Article(time: 5) {
   @Intro(title: "Feeds") {
-    Subscriptions are managed from the command line.
+    For a new account named `alice`, subscribe once and check the result.
 
     ```sh
-    rivulet add https://example.com/feed.xml --user alice
-    rivulet add https://example.com/feed.xml --category news --user alice
-    rivulet remove https://example.com/feed.xml --user alice
-    rivulet list
-    rivulet list --categories
-    rivulet import feeds.opml --user alice
-    rivulet import https://example.com/feeds.opml --user alice
-    rivulet export --file feeds.opml --user alice
+    rivulet add https://github.com/makoni/rivulet/commits/main.atom --user alice
+    sleep 1
     rivulet refresh
-    rivulet cleanup
+    rivulet list --user alice
     rivulet status --json
     ```
 
-    `add` needs an absolute URL and refuses a feed the account already has. Without `--category` the
-    feed goes into the account's default category. `--user` can be left out when there is only one
-    account. `add` stores the subscription without fetching it.
+    `add` requires an absolute URL. Use `--category` with an existing category title
+    to override the default. `rivulet list --categories --user alice` shows the choices.
+    With multiple accounts, supply `--user` for subscription commands. A refresh
+    processes due feeds across accounts.
 
-    `list` lists feeds; `--categories` lists categories and `--users` lists accounts, one listing
-    per run. `import` and `export` read and write OPML; `import` also takes an `http(s)` URL.
+    Export subscriptions with `rivulet export --file feeds.opml --user alice`. To import
+    an existing OPML file, run `rivulet import feeds.opml --user alice`. Import also
+    accepts HTTP and HTTPS URLs. Removing a subscription with `rivulet remove` deletes
+    its entries.
 
     Rivulet reads RSS, RDF, Atom and JSON Feed. XML feeds, OPML and JSON documents can
     nest up to 128 levels, counting the root. Atom 1.0 and RDF require the correct XML
@@ -41,8 +38,8 @@
 
     Feeds are fetched by the scheduler inside `rivulet serve`: every `POLLING_FREQUENCY` minutes it
     takes up to `BATCH_SIZE` feeds that are due and refreshes them, `WORKER_POOL_SIZE` at a time. A
-    failing feed is reported and the rest continue; after `POLLING_PARSING_ERROR_LIMIT` consecutive
-    errors a feed stops being polled. `rivulet refresh` runs one such pass by hand.
+    failing feed is reported and the rest continue; a positive `POLLING_PARSING_ERROR_LIMIT` stops
+    polling a feed after that many consecutive errors. `rivulet refresh` runs one such pass by hand.
 
     Rivulet downloads the feed, articles and icon before opening one SQLite write transaction.
     When two refreshes overlap, the first to commit sets the next check time. A late reply
@@ -52,7 +49,7 @@
     `CLEANUP_FREQUENCY_HOURS` (read entries after `CLEANUP_ARCHIVE_READ_DAYS`, unread after
     `CLEANUP_ARCHIVE_UNREAD_DAYS`, starred entries never); `rivulet cleanup` runs it once. A feed
     can carry its own ages instead of the global ones, and then the pass uses them for that feed's
-    entries only: `rivulet retention https://example.com/feed.xml --read-days 7` sets the read age of
+    entries only: `rivulet retention https://github.com/makoni/rivulet/commits/main.atom --read-days 7 --user alice` sets the read age of
     that one feed, and a feed with no value of its own keeps using the global setting.
 
     Stopping the server lets the current scheduled batch finish. It cancels manual refreshes

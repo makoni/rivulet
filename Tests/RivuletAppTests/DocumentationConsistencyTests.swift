@@ -12,10 +12,10 @@ import Testing
     private static let root = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 
-    /// The documents an operator follows: the README, the deployment and backup guides, the DocC
-    /// catalog, and the deployment examples.
+    /// Scan the entry point, operator guides, DocC catalog and deployment examples.
     private static func userDocuments() throws -> [(path: String, text: String)] {
-        let fixed = ["README.md", "docs/deploy.md", "docs/backup-restore.md", ".env.example",
+        let fixed = ["README.md", "docs/cli.md", "docs/clients.md",
+                     "docs/deploy.md", "docs/backup-restore.md", ".env.example",
                      "docs/install.md", "deploy/compose.yml", "deploy/rivulet.service"]
         let catalog = try files(under: "Sources/RivuletCore/RivuletCore.docc") {
             $0.hasSuffix(".tutorial") || $0.hasSuffix(".md")
@@ -65,11 +65,15 @@ import Testing
         #expect(unknown.isEmpty, "variables the documents set that the configuration does not read: \(unknown)")
     }
 
-    @Test func theReadmeConfigurationTableIsEveryVariableTheConfigurationReads() throws {
+    @Test func readmeLinksToTheCompleteCommandAndConfigurationReference() throws {
+        let readme = try Self.text("README.md")
+        #expect(readme.contains("](docs/cli.md)"))
+        let reference = try Self.text("docs/cli.md")
+        let commands = Self.matches(#"(?m)^\| `rivulet ([a-z-]+)\b"#, in: reference)
+        let variables = Self.matches(#"(?m)^\| `([A-Z][A-Z0-9_]+)` \|"#, in: reference)
         let read = try Self.configurationNames()
-        let table = Set(Self.matches(#"(?m)^\| `([A-Z][A-Z0-9_]+)` \|"#, in: try Self.text("README.md")))
-        let extra = table.subtracting(read).sorted(), missing = read.subtracting(table).sorted()
-        #expect(table == read, "README lists \(extra) the configuration does not read, and misses \(missing)")
+        #expect(commands.sorted() == Self.commands().keys.sorted())
+        #expect(variables.sorted() == read.sorted())
     }
 
     @Test func everyPublicDeclarationHasADocumentationComment() throws {
@@ -122,7 +126,7 @@ import Testing
     }
 
     /// Each `rivulet <command>` the text shows, with the `--flags` that follow it on the same line. In
-    /// a table row (the README's command table) every flag the row names belongs to its command.
+    /// a table row (the CLI reference) every flag the row names belongs to its command.
     private static func invocations(in text: String) -> [(command: String, flags: [String])] {
         text.split(separator: "\n").flatMap { line -> [(command: String, flags: [String])] in
             let parts = line.replacingOccurrences(of: "rivulet-ctl ", with: "rivulet ")

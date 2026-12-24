@@ -1,69 +1,47 @@
-# Deploy runbook
+# Deployment and operations
 
-On a fresh Debian or Ubuntu server, follow [Install Rivulet on Linux](install.md) for the
-optional installer, a dedicated service account, Nginx configuration and a login check.
-The manual path below uses the same binary.
-
-One static binary and one SQLite file. The server needs no Swift toolchain, no interpreter and no
-other service. The binary is the static musl build `Scripts/build-release.sh` produces; the data is
-the file `DATABASE_URL` names.
+For Debian or Ubuntu x86-64 with systemd, use the [installation guide](install.md).
+It covers the dedicated account, service, HTTPS and upgrades. For a manual setup,
+start with `rivulet` on your `PATH`. The static Linux binary runs without a Swift
+toolchain. For containers, skip to [Docker Compose](#docker-compose).
 
 ## Configuration
 
-Only `DATABASE_URL` is required. Set it to a filesystem path such as
-`/var/lib/rivulet/rivulet.db`. SQLite `file:` URIs are unsupported. The README lists every variable.
-A variable Rivulet does not read is silently ignored, so check the spelling.
+Run as the user who will own the data. Choose a new private directory on local storage.
+Set `DATABASE_URL` to a file path. SQLite `file:` URIs are unsupported. The
+[command and configuration reference](cli.md) lists every setting. Export variables
+in the process environment. For a manual launch, a file named `.env` alone is insufficient.
 
 ```sh
-export DATABASE_URL=/var/lib/rivulet/rivulet.db
+umask 077
+mkdir -m 700 "$HOME/rivulet-data"
+export DATABASE_URL="$HOME/rivulet-data/rivulet.db"
 export LISTEN_ADDR=127.0.0.1:8080
-export BASE_URL=https://reader.example.com
-export RUN_MIGRATIONS=1
-export POLLING_FREQUENCY=60
-export POLLING_PARSING_ERROR_LIMIT=3
-export LOG_LEVEL=info
-export LOG_FORMAT=text
-export FETCHER_ALLOW_PRIVATE_NETWORKS=0
+export BASE_URL=http://127.0.0.1:8080
 ```
 
-`LISTEN_ADDR` must be `host:port` (default `127.0.0.1:8080`); a value without a port is an error.
-`FETCHER_ALLOW_PRIVATE_NETWORKS` stays off unless you subscribe to feeds on your own network: with it
-off, the fetcher refuses loopback and private addresses.
+For remote clients, set `BASE_URL` to the public HTTPS address, including any prefix.
+Keep the local listener on loopback and [configure the reverse proxy](install.md#4-serve-the-api-over-https).
+For a manual installation, take the snippet from [the repository](../deploy/nginx-rivulet.conf).
+Keep `MEDIA_PROXY_PRIVATE_KEY` stable and private so cached media links survive restarts.
+Leave private network access disabled unless you need it and trust the feeds.
 
 ## Zero to running
 
-```sh
-# Run as the account that will own the database.
-umask 077
-sudo install -d -m 0700 -o "$(id -u)" -g "$(id -g)" /var/lib/rivulet
-rivulet migrate
-rivulet create-admin
-rivulet integration-credentials
-rivulet add https://example.com/feed.xml --user alice
-rivulet status --json
-rivulet serve
-```
-
-`create-admin`, `create-user`, `reset-password` and `integration-credentials` prompt for passwords on
-the terminal. Run them in an interactive shell. If a text prompt reaches the end of input,
-the command exits with status 1. Run it again with the terminal attached.
-Clients log in with the pairs `integration-credentials`
-stores (Google Reader and Fever); until it has run, Google Reader logins answer 401
-and Fever answers `auth: 0`. Clients that use the
-Miniflux REST API log in with the account password or a key from `rivulet create-api-key`.
-
-`add` stores the subscription without fetching it; `serve` fetches it on its first scheduler pass.
-Run `rivulet refresh` to fetch due feeds immediately.
+Follow the [local quick start](../README.md#quick-start) from `rivulet migrate` onward
+using the environment above. Run password prompts in an interactive terminal. Use
+[client setup](clients.md) to choose credentials. Run `rivulet integration-credentials`
+before logging in over Google Reader or Fever.
 
 ## More accounts
 
 ```sh
 rivulet create-user
 rivulet integration-credentials
-rivulet add https://example.com/feed.xml --user bob
+rivulet add https://github.com/makoni/rivulet/commits/main.atom --user bob
 ```
 
-`create-user` adds a regular account with the same prompts as `create-admin`; each account has its
+Choose `bob` or replace it with your new account name. `create-user` adds a regular account with the same prompts as `create-admin`; each account has its
 own feeds, entries and client logins, and once there is more than one, the feed commands need
 `--user`. `rivulet reset-password` sets a new password for an account (at least 6 bytes); it
 changes the password the REST API's basic auth reads and nothing else, so the account's Google Reader
@@ -80,10 +58,9 @@ Uses before upgrading to a version that tracks this field are unknown.
 ```sh
 rivulet create-api-key "Phone app" --user alice
 rivulet api-keys --user alice
-rivulet remove-api-key "Phone app" --user alice
 ```
 
-Use the exact description, including case and spaces. Removal takes effect on the next
+To revoke the key, run `rivulet remove-api-key "Phone app" --user alice`. Use the exact description, including case and spaces. Removal takes effect on the next
 request without a restart or a confirmation prompt. Other keys keep working. You can omit
 `--user` when there is only one account.
 
@@ -106,13 +83,29 @@ that are still fetching and waits for writes already in progress. It cancels pen
 notifications, attempts a WAL checkpoint and exits with status 0 on a clean stop.
 Notifications interrupted at shutdown are not replayed on restart.
 
-`deploy/compose.yml` with the `Dockerfile` is the container alternative: copy the static binary into
-the build context as `rivulet` and put the configuration in `.env` (see `.env.example`).
-Keep `LISTEN_ADDR=0.0.0.0:8080` inside the container. The host publishes only
-`127.0.0.1:8080` for the HTTPS proxy. A new Docker volume inherits the image directory's
-ownership. Before upgrading an existing volume, stop the service, make a backup and
-give UID and GID 10001 ownership of the database directory and its contents. The root
-filesystem is read-only. Use a separate writable mount for backups.
+## Docker Compose
+
+Use a fresh checkout. Place the static Linux x86-64 executable in the repository root
+as `rivulet`. The [Dockerfile](../Dockerfile) builds a minimal image. Copy
+[.env.example](../.env.example) to `.env` in the repository root and set `BASE_URL`
+and a private `MEDIA_PROXY_PRIVATE_KEY`. Keep `DATABASE_URL=/var/lib/rivulet/rivulet.db`
+and `LISTEN_ADDR=0.0.0.0:8080` inside the container. Run from the repository root.
+
+```sh
+docker compose -f deploy/compose.yml build
+docker compose -f deploy/compose.yml run --rm rivulet create-admin
+docker compose -f deploy/compose.yml up -d
+curl -fsS --retry 10 --retry-all-errors --retry-delay 1 --max-time 15 http://127.0.0.1:8080/readiness
+docker compose -f deploy/compose.yml exec rivulet /rivulet status --json
+```
+
+Wait for `OK` before connecting. Unlike `run`, `exec` needs the executable path after
+the service name. The [Compose file](../deploy/compose.yml) publishes the port only on host loopback.
+Run `docker compose -f deploy/compose.yml exec rivulet /rivulet integration-credentials` for
+Google Reader or Fever. The read-only root filesystem needs a separate writable mount
+for backups. A new volume inherits the data directory's ownership. For existing volumes,
+stop all writers, back up the data and check that UID and GID 10001 own the directory
+and its contents. Preserve the volume when replacing the container.
 
 ## Health checks
 
@@ -123,40 +116,22 @@ every path is at the root whatever `BASE_URL` carries. A readiness check waits f
 connection, so give the check a timeout of at least 15 seconds.
 
 ```sh
-curl -fsS http://127.0.0.1:8080/healthcheck
+curl -fsS --max-time 15 http://127.0.0.1:8080/readiness
 ```
 
 ## Backups
 
-The installer creates `/var/backups/rivulet/`. For a manual installation choose an existing
-directory outside the live data directory that the database owner can write.
-
-```sh
-rivulet backup --verify /var/backups/rivulet/snapshot.db
-rivulet vacuum
-```
-
-`backup` writes a consistent snapshot with `VACUUM INTO`. It first checks there is room for about
-twice the combined size of the database and its WAL in the destination directory. Use
-`--force --verify` to replace a previous snapshot only after SQLite integrity, foreign key and
-search index checks pass. Without `--force`, a nonempty destination is refused.
-`vacuum` rebuilds the live database to release free pages. More detail is in `docs/backup-restore.md`.
+[Take a verified snapshot](backup-restore.md#taking-a-backup) while the service runs.
+Save the configuration and matching executable separately. Test a restore regularly.
 
 ## Restore
 
-There is no restore command; restoring is a file swap.
-
-1. Stop all processes using the database.
-2. Follow the [restore procedure](backup-restore.md#restoring) to move the database and its
-   WAL and shared-memory files aside together, then put the backup in place.
-3. Run `rivulet migrate` (it does nothing when the schema is current).
-4. Check the counts with `rivulet status --json` against what you expect.
+[Restore the database](backup-restore.md#restoring) with all writers stopped. The guide
+covers SQLite journal files, service ownership, startup checks and rollback.
 
 ## Durability
 
-SQLite runs with `synchronous=NORMAL` and WAL: commits reach the OS cache, not the disk, on every
-write, so a power loss can lose the refresh round that was running. Each feed refresh is one write
-transaction. The WAL is checkpointed when `serve` stops.
+[WAL and durability](backup-restore.md#durability) explain what can be lost during a power failure.
 
 ## Time
 
@@ -166,8 +141,10 @@ next check is now in the past are fetched at the next pass. Keep the clock synch
 
 ## Upgrade
 
+For systemd, follow the [managed upgrade](install.md#upgrade). For a manual setup, use these steps.
+
 1. Stop the service and take a verified backup with the old binary. Use a fresh path, for example
-   `RUN_MIGRATIONS=false rivulet backup --verify /var/backups/rivulet/before-upgrade.db`.
+   `RUN_MIGRATIONS=false rivulet backup --verify "$HOME/before-upgrade.db"`.
 2. Replace the binary and run `rivulet migrate` against the same `DATABASE_URL`. It prints the
    versions applied or reports that the schema is current. If a migration fails, the batch rolls
    back. Fix the reported problem and run the command again.

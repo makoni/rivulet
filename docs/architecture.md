@@ -200,8 +200,7 @@ account's feed lookup and any write. Reading settings leaves the feed timestamp 
   displays a webhook secret only when it generates one.
 - The rest: `create-api-key`, `api-keys` and `remove-api-key` (REST v1 keys), the feed commands `add`, `remove`, `retention`, `feed-notifications` and `list`, the OPML
   commands `import` and `export`, and the maintenance commands `backup`, `vacuum` and `cleanup` (the
-  retention pass once with the `CLEANUP_ARCHIVE_*` values, then exit). The README has
-  the full table.
+  retention pass once with the `CLEANUP_ARCHIVE_*` values, then exit). See the [full command table](cli.md#commands).
 
 `--help` lists every command and, like `version`, works without configuration.
 
