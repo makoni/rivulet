@@ -2,13 +2,10 @@ import Foundation
 
 /// Rivulet configuration loaded from environment variables.
 ///
-/// Variable names mirror Miniflux where a single value maps cleanly. Parsing follows the
-/// upstream semantics (`internal/config/parser.go`): keys and values are trimmed; empty
-/// values fall back to the defaults — except `LOG_LEVEL`/`LOG_FORMAT`, whose choices are
-/// validated first (an empty value is an error, like upstream); booleans accept
-/// `1/yes/true/on` and `0/no/false/off` (case-insensitive). The deliberate deviations are
-/// listed in `docs/architecture.md` (`DATABASE_URL` is required and points to a SQLite
-/// file, `RUN_MIGRATIONS` defaults to `true`, `LISTEN_ADDR` accepts a single TCP address).
+/// Variable names follow Miniflux where the settings have the same meaning. Names are
+/// matched exactly and values are trimmed. An empty choice or resource list is invalid.
+/// Boolean settings accept 1, yes, true or on and 0, no, false or off, ignoring case.
+/// The database path is required and automatic migrations are enabled by default.
 public struct Config: Sendable, Equatable {
     /// Log verbosity. Matches the Miniflux choices.
     public enum LogLevel: String, Sendable, CaseIterable {
@@ -92,137 +89,80 @@ public struct Config: Sendable, Equatable {
 
     /// Loads the configuration from an environment dictionary.
     ///
-    /// Unknown variables are ignored. Keys and values are trimmed; empty values fall back to
-    /// the defaults — except the choice options, which validate first (an empty `LOG_LEVEL`
-    /// or `LOG_FORMAT` is an error). `DATABASE_URL` is the only required variable.
+    /// Unknown variables are ignored. DATABASE_URL is the only required variable.
+    ///
+    /// Numeric settings must fit after conversion to seconds or bytes.
     ///
     /// - Throws: ``ConfigError`` when a required variable is missing or a value is invalid.
     public static func load(
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) throws -> Config {
-        Config(
+        let values = EnvironmentValues(environment: environment)
+        return Config(
             listenAddress: try parseListenAddress(environment["LISTEN_ADDR"]),
             baseURL: try parseBaseURL(environment["BASE_URL"]),
             databasePath: try parseDatabasePath(environment["DATABASE_URL"]),
-            logLevel: try parseEnum(
-                LogLevel.self,
-                variable: "LOG_LEVEL",
-                value: environment["LOG_LEVEL"],
-                fallback: .info
-            ),
-            logFormat: try parseEnum(
-                LogFormat.self,
-                variable: "LOG_FORMAT",
-                value: environment["LOG_FORMAT"],
-                fallback: .text
-            ),
-            runMigrations: try parseBoolean(
-                variable: "RUN_MIGRATIONS",
-                value: environment["RUN_MIGRATIONS"],
-                fallback: true
-            ),
+            logLevel: try values.choice(variable: "LOG_LEVEL", fallback: .info),
+            logFormat: try values.choice(variable: "LOG_FORMAT", fallback: .text),
+            runMigrations: try values.boolean(variable: "RUN_MIGRATIONS", fallback: true),
             fetcher: try FetcherOptions.load(environment: environment),
-            scheduler: try parseSchedulerOptions(environment: environment),
-            cleanup: try parseCleanupOptions(environment: environment),
-            nextCheck: try parseNextCheckPolicy(environment: environment),
-            mediaProxy: try parseMediaProxyOptions(environment: environment),
-            integrationAllowPrivateNetworks: try parseBoolean(
-                variable: "INTEGRATION_ALLOW_PRIVATE_NETWORKS",
-                value: environment["INTEGRATION_ALLOW_PRIVATE_NETWORKS"],
-                fallback: false
-            )
+            scheduler: try parseSchedulerOptions(values),
+            cleanup: try parseCleanupOptions(values),
+            nextCheck: try parseNextCheckPolicy(values),
+            mediaProxy: try parseMediaProxyOptions(values),
+            integrationAllowPrivateNetworks: try values.boolean(
+                variable: "INTEGRATION_ALLOW_PRIVATE_NETWORKS", fallback: false)
         )
     }
 
-    /// The scheduler values, with the upstream defaults and the upstream validators: the three
-    /// that a positive number is read as require at least one, while `POLLING_LIMIT_PER_HOST`
-    /// and `POLLING_PARSING_ERROR_LIMIT` allow zero because there zero is the switch that reads
-    /// no filter, and `POLLING_FREQUENCY` is the upstream minute type, so the value is read as
-    /// minutes.
-    private static func parseSchedulerOptions(
-        environment: [String: String]
-    ) throws -> SchedulerOptions {
-        let minutes = try parseInteger(variable: "POLLING_FREQUENCY",
-            rawValue: environment["POLLING_FREQUENCY"], fallback: 60, minimum: 1)
+    private static func parseSchedulerOptions(_ values: EnvironmentValues) throws -> SchedulerOptions {
+        let minutes = try values.minutes(variable: "POLLING_FREQUENCY", fallback: 60)
+        let defaults = SchedulerOptions.defaults
         return SchedulerOptions(
             pollingFrequency: .seconds(minutes * 60),
-            batchSize: try parseInteger(variable: "BATCH_SIZE", rawValue: environment["BATCH_SIZE"],
-                fallback: 100, minimum: 1),
-            workerPoolSize: try parseInteger(variable: "WORKER_POOL_SIZE",
-                rawValue: environment["WORKER_POOL_SIZE"], fallback: 16, minimum: 1),
-            parsingErrorLimit: try parseInteger(variable: "POLLING_PARSING_ERROR_LIMIT",
-                rawValue: environment["POLLING_PARSING_ERROR_LIMIT"], fallback: 3, minimum: 0),
-            limitPerHost: try parseInteger(variable: "POLLING_LIMIT_PER_HOST",
-                rawValue: environment["POLLING_LIMIT_PER_HOST"], fallback: 0, minimum: 0)
+            batchSize: try values.integer(variable: "BATCH_SIZE", fallback: defaults.batchSize),
+            workerPoolSize: try values.integer(variable: "WORKER_POOL_SIZE", fallback: defaults.workerPoolSize),
+            parsingErrorLimit: try values.integer(variable: "POLLING_PARSING_ERROR_LIMIT",
+                fallback: defaults.parsingErrorLimit, minimum: 0),
+            limitPerHost: try values.integer(variable: "POLLING_LIMIT_PER_HOST",
+                fallback: defaults.limitPerHost, minimum: 0)
         )
     }
 
-    /// The cleanup values, with the upstream defaults and the upstream validators: hours and the
-    /// batch size require at least one, while the two day options have no validator upstream, so a
-    /// negative age is read as it is, and the retention pass keeps that status for every feed without
-    /// an age of its own.
-    private static func parseCleanupOptions(
-        environment: [String: String]
-    ) throws -> CleanupOptions {
-        let hours = try parseInteger(variable: "CLEANUP_FREQUENCY_HOURS",
-            rawValue: environment["CLEANUP_FREQUENCY_HOURS"], fallback: 24, minimum: 1)
-        let readDays = try parseInteger(variable: "CLEANUP_ARCHIVE_READ_DAYS",
-            rawValue: environment["CLEANUP_ARCHIVE_READ_DAYS"], fallback: 60, minimum: Int.min)
-        let unreadDays = try parseInteger(variable: "CLEANUP_ARCHIVE_UNREAD_DAYS",
-            rawValue: environment["CLEANUP_ARCHIVE_UNREAD_DAYS"], fallback: 180, minimum: Int.min)
-        let batchSize = try parseInteger(variable: "CLEANUP_ARCHIVE_BATCH_SIZE",
-            rawValue: environment["CLEANUP_ARCHIVE_BATCH_SIZE"], fallback: 10_000, minimum: 1)
+    private static func parseCleanupOptions(_ values: EnvironmentValues) throws -> CleanupOptions {
+        let hours = try values.integer(variable: "CLEANUP_FREQUENCY_HOURS", fallback: 24, maximum: Int.max / 3600)
+        // Negative ages disable retention for that status.
+        let defaults = RetentionPolicy.default
+        let readDays = try values.integer(variable: "CLEANUP_ARCHIVE_READ_DAYS",
+            fallback: defaults.readEntryAgeDays, minimum: .min)
+        let unreadDays = try values.integer(variable: "CLEANUP_ARCHIVE_UNREAD_DAYS",
+            fallback: defaults.unreadEntryAgeDays, minimum: .min)
+        let batchSize = try values.integer(variable: "CLEANUP_ARCHIVE_BATCH_SIZE", fallback: defaults.batchSize)
         return CleanupOptions(frequency: .seconds(hours * 3600),
             retention: RetentionPolicy(readEntryAgeDays: readDays,
                 unreadEntryAgeDays: unreadDays, batchSize: batchSize))
     }
 
-    /// The scheduling policy, with the upstream defaults and the upstream validators: the mode is
-    /// a choice, and each of the five numbers is read as positive — the four intervals as minutes,
-    /// the factor as a plain count — so zero is rejected for all of them.
-    private static func parseNextCheckPolicy(
-        environment: [String: String]
-    ) throws -> NextCheckPolicy {
-        NextCheckPolicy(
-            mode: try parseEnum(NextCheckPolicy.Mode.self,
-                variable: "POLLING_SCHEDULER",
-                value: environment["POLLING_SCHEDULER"],
-                fallback: .roundRobin),
-            roundRobinMinIntervalMinutes: try parseInteger(
-                variable: "SCHEDULER_ROUND_ROBIN_MIN_INTERVAL",
-                rawValue: environment["SCHEDULER_ROUND_ROBIN_MIN_INTERVAL"],
-                fallback: NextCheckPolicy.defaultRoundRobinMinIntervalMinutes, minimum: 1),
-            roundRobinMaxIntervalMinutes: try parseInteger(
-                variable: "SCHEDULER_ROUND_ROBIN_MAX_INTERVAL",
-                rawValue: environment["SCHEDULER_ROUND_ROBIN_MAX_INTERVAL"],
-                fallback: NextCheckPolicy.defaultRoundRobinMaxIntervalMinutes, minimum: 1),
-            entryFrequencyMinIntervalMinutes: try parseInteger(
-                variable: "SCHEDULER_ENTRY_FREQUENCY_MIN_INTERVAL",
-                rawValue: environment["SCHEDULER_ENTRY_FREQUENCY_MIN_INTERVAL"],
-                fallback: NextCheckPolicy.defaultEntryFrequencyMinIntervalMinutes, minimum: 1),
-            entryFrequencyMaxIntervalMinutes: try parseInteger(
-                variable: "SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL",
-                rawValue: environment["SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL"],
-                fallback: NextCheckPolicy.defaultEntryFrequencyMaxIntervalMinutes, minimum: 1),
-            entryFrequencyFactor: try parseInteger(
-                variable: "SCHEDULER_ENTRY_FREQUENCY_FACTOR",
-                rawValue: environment["SCHEDULER_ENTRY_FREQUENCY_FACTOR"],
-                fallback: NextCheckPolicy.defaultEntryFrequencyFactor, minimum: 1)
+    private static func parseNextCheckPolicy(_ values: EnvironmentValues) throws -> NextCheckPolicy {
+        try NextCheckPolicy(
+            mode: values.choice(variable: "POLLING_SCHEDULER", fallback: .roundRobin),
+            roundRobinMinIntervalMinutes: values.minutes(variable: "SCHEDULER_ROUND_ROBIN_MIN_INTERVAL",
+                fallback: NextCheckPolicy.defaultRoundRobinMinIntervalMinutes),
+            roundRobinMaxIntervalMinutes: values.minutes(variable: "SCHEDULER_ROUND_ROBIN_MAX_INTERVAL",
+                fallback: NextCheckPolicy.defaultRoundRobinMaxIntervalMinutes),
+            entryFrequencyMinIntervalMinutes: values.minutes(variable: "SCHEDULER_ENTRY_FREQUENCY_MIN_INTERVAL",
+                fallback: NextCheckPolicy.defaultEntryFrequencyMinIntervalMinutes),
+            entryFrequencyMaxIntervalMinutes: values.minutes(variable: "SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL",
+                fallback: NextCheckPolicy.defaultEntryFrequencyMaxIntervalMinutes),
+            entryFrequencyFactor: values.integer(variable: "SCHEDULER_ENTRY_FREQUENCY_FACTOR",
+                fallback: NextCheckPolicy.defaultEntryFrequencyFactor)
         )
     }
 
-    /// The media proxy values, with the upstream defaults and the upstream validators: the mode is a
-    /// choice, the resource list needs at least one item and only the three known kinds, the custom
-    /// URL must parse as Go's `url.Parse` reads it, the key is the value's bytes, and the timeout
-    /// is at least one second.
-    private static func parseMediaProxyOptions(
-        environment: [String: String]
-    ) throws -> MediaProxyOptions {
-        let mode = try parseEnum(MediaProxyOptions.Mode.self, variable: "MEDIA_PROXY_MODE",
-            value: environment["MEDIA_PROXY_MODE"], fallback: .httpOnly)
-
+    private static func parseMediaProxyOptions(_ values: EnvironmentValues) throws -> MediaProxyOptions {
+        let mode: MediaProxyOptions.Mode = try values.choice(variable: "MEDIA_PROXY_MODE", fallback: .httpOnly)
         var resourceTypes = MediaProxyOptions.defaults.resourceTypes
-        if let raw = environment["MEDIA_PROXY_RESOURCE_TYPES"] {
+        if let raw = values.environment["MEDIA_PROXY_RESOURCE_TYPES"] {
             let value = raw.trimmingCharacters(in: .whitespaces)
             let items = MediaProxyOptions.parseList(value)
             guard !items.isEmpty else {
@@ -236,57 +176,16 @@ public struct Config: Sendable, Equatable {
             resourceTypes = items
         }
 
-        var customURL: String?
-        let rawCustomURL = (environment["MEDIA_PROXY_CUSTOM_URL"] ?? "").trimmingCharacters(in: .whitespaces)
-        if !rawCustomURL.isEmpty {
-            do {
-                _ = try ParsedURL.parse(rawCustomURL)
-            } catch {
-                throw ConfigError.invalidValue(variable: "MEDIA_PROXY_CUSTOM_URL", value: rawCustomURL,
-                    reason: "expected a URL")
-            }
-            customURL = rawCustomURL
+        let customURL = values.text(variable: "MEDIA_PROXY_CUSTOM_URL")
+        if let customURL, (try? ParsedURL.parse(customURL)) == nil {
+            throw ConfigError.invalidValue(variable: "MEDIA_PROXY_CUSTOM_URL", value: customURL,
+                reason: "expected a URL")
         }
-
-        let rawKey = (environment["MEDIA_PROXY_PRIVATE_KEY"] ?? "").trimmingCharacters(in: .whitespaces)
-        let privateKey = rawKey.isEmpty ? MediaProxyOptions.randomKey() : Array(rawKey.utf8)
-
-        let seconds = try parseInteger(variable: "MEDIA_PROXY_HTTP_CLIENT_TIMEOUT",
-            rawValue: environment["MEDIA_PROXY_HTTP_CLIENT_TIMEOUT"], fallback: 120, minimum: 1)
-
+        let privateKey = values.text(variable: "MEDIA_PROXY_PRIVATE_KEY").map { Array($0.utf8) }
+            ?? MediaProxyOptions.randomKey()
+        let seconds = try values.integer(variable: "MEDIA_PROXY_HTTP_CLIENT_TIMEOUT", fallback: 120)
         return MediaProxyOptions(mode: mode, customURL: customURL, resourceTypes: resourceTypes,
             privateKey: privateKey, httpClientTimeout: .seconds(seconds))
-    }
-
-    // MARK: - Parsing helpers
-
-    /// Parses an integer option. An empty value falls back to the default; the value must be at
-    /// least `minimum`, like the upstream validators.
-    static func parseInteger(
-        variable: String,
-        rawValue: String?,
-        fallback: Int,
-        minimum: Int
-    ) throws -> Int {
-        let value = (rawValue ?? "").trimmingCharacters(in: .whitespaces)
-        guard !value.isEmpty else {
-            return fallback
-        }
-        guard let parsed = Int(value) else {
-            throw ConfigError.invalidValue(
-                variable: variable,
-                value: value,
-                reason: "expected an integer"
-            )
-        }
-        guard parsed >= minimum else {
-            throw ConfigError.invalidValue(
-                variable: variable,
-                value: value,
-                reason: "must be at least \(minimum)"
-            )
-        }
-        return parsed
     }
 
     /// `DATABASE_URL` is required, names a SQLite file and must not carry a URL scheme.
@@ -341,57 +240,5 @@ public struct Config: Sendable, Equatable {
 
         let trimmed = value.hasSuffix("/") ? String(value.dropLast()) : value
         return URL(string: trimmed) ?? url
-    }
-
-    /// Parses a case-insensitive choice value.
-    ///
-    /// Upstream runs the choices validator before the empty-value fallback, so an empty
-    /// value is an error for these options (unlike string/boolean options).
-    static func parseEnum<Value: RawRepresentable & CaseIterable>(
-        _ type: Value.Type,
-        variable: String,
-        value: String?,
-        fallback: Value
-    ) throws -> Value where Value.RawValue == String {
-        guard let value else {
-            return fallback
-        }
-        let normalized = value.trimmingCharacters(in: .whitespaces).lowercased()
-        guard let parsed = Value(rawValue: normalized) else {
-            let allowed = Value.allCases.map(\.rawValue).joined(separator: ", ")
-            throw ConfigError.invalidValue(
-                variable: variable,
-                value: value,
-                reason: "expected one of: \(allowed)"
-            )
-        }
-        return parsed
-    }
-
-    /// Parses booleans the way Miniflux does.
-    ///
-    /// Ported from Miniflux `internal/config/parser.go` (`parseBoolValue`, Apache-2.0);
-    /// adapted for Swift. Values are trimmed; empty values fall back to the default.
-    static func parseBoolean(
-        variable: String,
-        value: String?,
-        fallback: Bool
-    ) throws -> Bool {
-        let normalized = (value ?? "").trimmingCharacters(in: .whitespaces).lowercased()
-        guard !normalized.isEmpty else {
-            return fallback
-        }
-        switch normalized {
-        case "1", "yes", "true", "on":
-            return true
-        case "0", "no", "false", "off":
-            return false
-        default:
-            throw ConfigError.invalidValue(
-                variable: variable,
-                value: value ?? "",
-                reason: "expected a boolean (1/0, true/false, yes/no, on/off)"
-            )
-        }
     }
 }

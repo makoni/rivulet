@@ -106,69 +106,29 @@ public struct FetcherOptions: Sendable, Equatable {
 
     /// Loads the fetcher options from an environment dictionary.
     ///
-    /// - Throws: ``ConfigError`` when a numeric option is not a positive integer or a boolean
-    ///   is not one of the accepted words.
+    /// - Throws: ``ConfigError`` for invalid booleans, nonpositive numbers or a body limit
+    ///   that cannot be represented in bytes.
     public static func load(
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) throws -> FetcherOptions {
-        let seconds = try timeoutSeconds(from: environment)
-        let megabytes = try maxBodySizeMegabytes(from: environment)
-        let userAgent = trimmed(from: environment, variable: "HTTP_CLIENT_USER_AGENT") ?? defaultUserAgent
-        let proxyURL = trimmed(from: environment, variable: "HTTP_CLIENT_PROXY")
-        let ignoreHTTPCache = try Config.parseBoolean(
-            variable: "FETCHER_IGNORE_HTTP_CACHE",
-            value: environment["FETCHER_IGNORE_HTTP_CACHE"],
-            fallback: defaults.ignoreHTTPCache
-        )
-        let allowPrivateNetworks = try Config.parseBoolean(
-            variable: "FETCHER_ALLOW_PRIVATE_NETWORKS",
-            value: environment["FETCHER_ALLOW_PRIVATE_NETWORKS"],
-            fallback: defaults.allowPrivateNetworks
-        )
-
+        let values = EnvironmentValues(environment: environment)
+        let seconds = try values.integer(variable: "HTTP_CLIENT_TIMEOUT",
+            fallback: Int(defaultTimeout.components.seconds))
+        let bytesPerMiB = 1024 * 1024
+        let megabytes = try values.integer(variable: "HTTP_CLIENT_MAX_BODY_SIZE",
+            fallback: defaultMaxBodySize / bytesPerMiB, maximum: Int.max / bytesPerMiB)
         return FetcherOptions(
             timeout: .seconds(seconds),
-            userAgent: userAgent,
+            userAgent: values.text(variable: "HTTP_CLIENT_USER_AGENT") ?? defaultUserAgent,
             acceptHeader: defaultAcceptHeader,
-            maxBodySize: megabytes * 1024 * 1024,
+            maxBodySize: megabytes * bytesPerMiB,
             maxRedirects: defaultMaxRedirects,
             decompression: true,
-            ignoreHTTPCache: ignoreHTTPCache,
-            proxyURL: proxyURL,
-            allowPrivateNetworks: allowPrivateNetworks
+            ignoreHTTPCache: try values.boolean(variable: "FETCHER_IGNORE_HTTP_CACHE",
+                fallback: defaults.ignoreHTTPCache),
+            proxyURL: values.text(variable: "HTTP_CLIENT_PROXY"),
+            allowPrivateNetworks: try values.boolean(variable: "FETCHER_ALLOW_PRIVATE_NETWORKS",
+                fallback: defaults.allowPrivateNetworks)
         )
-    }
-
-    /// `HTTP_CLIENT_TIMEOUT`, read as a positive whole number of seconds.
-    ///
-    /// The default is a whole number of seconds, so `components.seconds` is exact here. A
-    /// sub-second default would truncate, and the fetcher's own conversion is the one that keeps
-    /// fractions.
-    private static func timeoutSeconds(from environment: [String: String]) throws -> Int {
-        try Config.parseInteger(
-            variable: "HTTP_CLIENT_TIMEOUT",
-            rawValue: environment["HTTP_CLIENT_TIMEOUT"],
-            fallback: Int(defaultTimeout.components.seconds),
-            minimum: 1
-        )
-    }
-
-    /// `HTTP_CLIENT_MAX_BODY_SIZE`, read in megabytes as upstream reads it.
-    private static func maxBodySizeMegabytes(from environment: [String: String]) throws -> Int {
-        try Config.parseInteger(
-            variable: "HTTP_CLIENT_MAX_BODY_SIZE",
-            rawValue: environment["HTTP_CLIENT_MAX_BODY_SIZE"],
-            fallback: defaultMaxBodySize / (1024 * 1024),
-            minimum: 1
-        )
-    }
-
-    /// A trimmed environment value, or nothing when the variable is absent or blank.
-    private static func trimmed(from environment: [String: String], variable: String) -> String? {
-        guard let value = environment[variable] else {
-            return nil
-        }
-        let trimmed = value.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? nil : trimmed
     }
 }

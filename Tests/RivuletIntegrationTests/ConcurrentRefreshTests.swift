@@ -94,6 +94,34 @@ import Testing
         }
     }
 
+    @Test func aLateForcedRefreshCannotReplaceANewerCommit() async throws {
+        try await withFeed { server, _, other, userID, feedID, pipeline in
+            let gate = AsyncStream<Void>.makeStream()
+            defer { gate.continuation.finish() }
+            let url = server.url("/same").absoluteString
+            let old = rss([("Old", url)])
+            server.setBehavior("/feed", .init(status: 302, headers: ["Location": "/held"]))
+            server.setBehavior("/held", .init(headers: ["ETag": "old"], body: Data(old.utf8),
+                bodyGate: gate.stream))
+            async let delayed = pipeline.refresh(userID: userID, feedID: feedID, forceRefresh: true)
+            try #require(await server.waitForArrival(for: "/held"))
+            let new = rss([("New", url)])
+            server.setBehavior("/feed", .init(headers: ["ETag": "new"], body: Data(new.utf8)))
+            let winner = try await pipeline.run(userID: userID, feedID: feedID)
+            try #require(winner.newEntryHashes.count == 1)
+            gate.continuation.finish()
+            let late = try await delayed
+            #expect(late.newEntryHashes.isEmpty)
+            #expect(late.updatedEntryHashes.isEmpty)
+            try await other.withConnection { connection in
+                let feed = try await FeedRepository(connection).fetch(userID: userID, id: feedID)
+                #expect(feed?.etag == "new")
+                let rows = try await EntryRepository(connection).list(EntryQuery(userID: userID))
+                #expect(rows.first?.content.contains("New") == true)
+            }
+        }
+    }
+
     @Test func lateFailureCannotReplaceTheSuccessfulSchedule() async throws {
         try await withFeed { server, _, other, userID, feedID, pipeline in
             let gate = AsyncStream<Void>.makeStream()

@@ -3,32 +3,8 @@
 
 import Foundation
 
-/// The jobs the tick hands out, read through a queue instead of a Go channel.
-private actor JobQueue: Sendable {
-    private var pending: ArraySlice<RefreshJob>
-
-    init(_ jobs: [RefreshJob]) {
-        pending = jobs[...]
-    }
-
-    func next() -> RefreshJob? {
-        pending.popFirst()
-    }
-}
-
-/// One tick of the scheduler: the due batch and the pool that runs it, as
-/// `docs/architecture.md` shapes it — an actor over the seams.
-///
-/// The reference `feedScheduler` wakes every `pollingFrequency`, builds the batch through the
-/// storage layer and pushes the jobs to a channel that `workerPoolSize` workers read, without
-/// awaiting the batch. This type is one tick without the loop, because nothing can pin a sleeping
-/// loop: `docs/plan/stage-4-ingestion.md` asks tests to drive the scheduler with explicit `tick()`
-/// calls, and the loop itself lands with `rivulet serve`. The pool is the same shape as the
-/// reference's: workers reading the queue, one per slot the batch can use, which is what
-/// `workerPoolSize` goroutines over one channel do there; the cap itself cannot be pinned without a
-/// timed wait, which `docs/testing.md` forbids, so the pins state it honestly. A job that fails is
-/// reported as the failed outcome and does not stop the rest, which is the worker's rule: it keeps
-/// reading the channel after a job that failed.
+/// Selects a due batch and runs at most one refresh per worker slot at a time.
+/// The parent task owns the queue and joins all started jobs before returning.
 public actor Scheduler {
     private let storage: SQLiteStorage
     private let clock: any Clock
@@ -44,41 +20,39 @@ public actor Scheduler {
         self.runner = runner
     }
 
-    /// Runs one tick on the clock it was given.
-    /// - Returns: One outcome per job of the batch, in the order the workers finished, which
-    ///   concurrency does not fix; a pin reads the outcome for each job instead.
-    /// - Throws: The storage failure the batch read reported. A failure inside one run is not an
-    ///   error here: it becomes the failed outcome, as the worker reports it.
+    /// Runs a batch, giving the next job to each available slot.
+    /// - Returns: One outcome per job, in completion order. A failed job leaves its slot available.
+    /// - Throws: A database error if selection fails, or cancellation if the caller cancels the tick.
     public func tick() async throws -> [JobOutcome] {
+        try Task.checkCancellation()
         let jobs = try await storage.withConnection { connection in
-            try await FeedRepository(connection).dueBatch(now: self.clock.now(),
-                options: self.options)
+            try await FeedRepository(connection).dueBatch(now: self.clock.now(), options: self.options)
         }
-
-        var outcomes: [JobOutcome] = []
-        await withTaskGroup(of: [JobOutcome].self) { group in
-            let queue = JobQueue(jobs)
-            // One worker per slot the batch can use. The reference starts the whole pool over one
-            // channel and every worker runs nothing when the channel is empty, so a positive pool
-            // never runs a job twice.
-            for _ in 0..<min(self.options.workerPoolSize, jobs.count) {
-                group.addTask {
-                    var ran: [JobOutcome] = []
-                    while let job = await queue.next() {
-                        do {
-                            try await self.runner.run(job: job)
-                            ran.append(JobOutcome.refreshed(job))
-                        } catch {
-                            ran.append(JobOutcome.failed(job, error))
-                        }
+        let limit = min(options.workerPoolSize, jobs.count)
+        let runner = self.runner
+        let outcomes = await withTaskGroup(of: JobOutcome.self) { group in
+            var results: [JobOutcome] = []
+            var remaining = jobs.makeIterator()
+            func submit(_ job: RefreshJob) {
+                _ = group.addTaskUnlessCancelled {
+                    do {
+                        try await runner.run(job: job)
+                        return .refreshed(job)
+                    } catch {
+                        return .failed(job, error)
                     }
-                    return ran
                 }
             }
-            for await ran in group {
-                outcomes.append(contentsOf: ran)
+            for _ in 0..<max(0, limit) {
+                if let job = remaining.next() { submit(job) }
             }
+            while let outcome = await group.next() {
+                results.append(outcome)
+                if let job = remaining.next() { submit(job) }
+            }
+            return results
         }
+        try Task.checkCancellation()
         return outcomes
     }
 }

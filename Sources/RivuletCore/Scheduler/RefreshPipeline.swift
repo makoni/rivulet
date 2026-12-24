@@ -1,16 +1,15 @@
 // Ported from Miniflux internal/reader/handler/handler.go (Apache-2.0); adapted for Swift/SQLite.
 
-import FluentKit
 import Foundation
 
 /// Fetches and processes a feed without holding a database connection across network calls.
 /// The entries, icon and schedule commit together. Only newly inserted entries trigger a push.
 public struct RefreshPipeline: Sendable {
-    private let storage: SQLiteStorage
+    let storage: SQLiteStorage
     private let fetcher: Fetcher
     private let options: FetcherOptions
-    private let nextCheck: NextCheckPolicy
-    private let clock: any Clock
+    let nextCheck: NextCheckPolicy
+    let clock: any Clock
     private let scraper: Scraper
     private let dispatcher: IntegrationDispatcher?
 
@@ -35,63 +34,24 @@ public struct RefreshPipeline: Sendable {
     public func refresh(userID: Int, feedID: Int, forceRefresh: Bool = false)
         async throws -> RefreshOutcome {
         try Task.checkCancellation()
-        let snapshot = try await read(userID: userID, feedID: feedID)
-        let prepared = try await prepare(snapshot, forceRefresh: forceRefresh)
+        let feed = try await snapshot(userID: userID, feedID: feedID)
+        let prepared = try await prepare(feed, forceRefresh: forceRefresh)
         try Task.checkCancellation()
-        let outcome = try await storage.withTransaction { connection in
-            try await commit(prepared, for: snapshot, forceRefresh: forceRefresh, on: connection)
-        }.get()
+        let outcome = try await write(prepared, for: feed, forceRefresh: forceRefresh)
         if let dispatcher, !outcome.newEntryHashes.isEmpty {
             await dispatcher.startPush(userID: userID, feedID: feedID, entryHashes: outcome.newEntryHashes)
         }
         return outcome
     }
 
-    private struct Settings: Equatable, Sendable {
-        let url, siteURL, userAgent, scraperRules: String
-        let crawler, ignoreHTTPCache, fetchViaProxy: Bool
-
-        init(_ feed: Feed) {
-            url = feed.url
-            siteURL = feed.siteURL.isEmpty ? feed.url : feed.siteURL
-            userAgent = feed.userAgent
-            scraperRules = feed.scraperRules
-            crawler = feed.crawler
-            ignoreHTTPCache = feed.ignoreHTTPCache
-            fetchViaProxy = feed.fetchViaProxy
-        }
-    }
-
-    private struct Snapshot: Sendable {
-        let userID, feedID, revision, checkedAt, weeklyCount: Int
-        let settings: Settings
-        let etag, lastModified: String
-        let hasIcon: Bool
-    }
-
-    private func read(userID: Int, feedID: Int) async throws -> Snapshot {
-        try await storage.withConnection { connection in
-            let feeds = FeedRepository(connection)
-            guard let feed = try await feeds.fetch(userID: userID, id: feedID) else {
-                throw StorageError.feedNotFound(id: feedID)
-            }
-            let now = clock.now()
-            let count = nextCheck.mode == .entryFrequency
-                ? try await feeds.weeklyEntryCount(userID: userID, feedID: feedID, now: now) : 0
-            return Snapshot(userID: userID, feedID: feedID, revision: feed.refreshRevision,
-                checkedAt: now, weeklyCount: count, settings: Settings(feed), etag: feed.etag,
-                lastModified: feed.lastModified, hasIcon: feed.iconID != nil)
-        }
-    }
-
-    private struct Update: Sendable {
+    struct Update: Sendable {
         let etag, lastModified: String
         let conditionalHit: Bool
         let entries: [EntryInput]
         let icon: IconCandidate?
     }
 
-    private struct Prepared: Sendable {
+    struct Prepared: Sendable {
         let nextCheckAt: Int
         let result: Result<Update, any Error>
     }
@@ -162,9 +122,7 @@ public struct RefreshPipeline: Sendable {
         var content = entry.content
         var base = url
         if scrape {
-            let needed = forceRefresh ? true : try await storage.withConnection { connection in
-                try await EntryRepository(connection).isNewEntry(feedID: feed.feedID, hash: entry.hash)
-            }
+            let needed = forceRefresh ? true : try await needsScrape(feedID: feed.feedID, hash: entry.hash)
             if needed, let page = try? await scraper.scrape(pageURL: url,
                 rules: feed.settings.scraperRules, userAgent: feed.settings.userAgent) {
                 base = page.baseURL
@@ -177,42 +135,6 @@ public struct RefreshPipeline: Sendable {
             enclosures: entry.enclosures.map {
                 EntryInput.Enclosure(url: $0.url, mimeType: $0.mimeType, size: $0.size)
             })
-    }
-
-    struct FeedSettingsChanged: Error, CustomStringConvertible {
-        let description = "The feed settings changed during the refresh. Retry with the current settings."
-    }
-
-    private func commit(_ prepared: Prepared, for feed: Snapshot, forceRefresh: Bool,
-        on connection: any Database) async throws -> Result<RefreshOutcome, any Error> {
-        let feeds = FeedRepository(connection)
-        guard let current = try await feeds.fetch(userID: feed.userID, id: feed.feedID) else {
-            throw StorageError.feedNotFound(id: feed.feedID)
-        }
-        guard Settings(current) == feed.settings else { throw FeedSettingsChanged() }
-        let ownsRevision = current.refreshRevision == feed.revision
-        switch prepared.result {
-        case .failure(let error):
-            if ownsRevision {
-                try await feeds.recordParsingError(feedID: feed.feedID, message: Self.failureMessage(error),
-                    nextCheckAt: prepared.nextCheckAt, checkedAt: feed.checkedAt)
-            }
-            return .failure(error)
-        case .success(let update):
-            let hashes = try await merge(update.entries, feed: feed, on: connection,
-                updateExisting: ownsRevision && (forceRefresh || !feed.settings.crawler))
-            if ownsRevision {
-                if let icon = update.icon, forceRefresh || current.iconID == nil {
-                    try await IconChecker.store(icon, feedID: feed.feedID, icons: IconRepository(connection))
-                }
-                try await feeds.recordFetch(feedID: feed.feedID, etag: update.etag,
-                    lastModified: update.lastModified, nextCheckAt: prepared.nextCheckAt,
-                    checkedAt: feed.checkedAt, siteURL: feed.settings.siteURL)
-            }
-            let next = ownsRevision ? prepared.nextCheckAt : (current.nextCheckAt ?? prepared.nextCheckAt)
-            return .success(RefreshOutcome(conditionalHit: update.conditionalHit,
-                newEntryHashes: hashes.new, updatedEntryHashes: hashes.updated, nextCheckAt: next))
-        }
     }
 
     /// Describe failures without copying URLs, response headers or arbitrary input
@@ -234,21 +156,5 @@ public struct RefreshPipeline: Sendable {
         case is JSONError: "Malformed JSON document"
         default: String(describing: error)
         }
-    }
-
-    private func merge(_ inputs: [EntryInput], feed: Snapshot, on connection: any Database,
-        updateExisting: Bool) async throws -> (new: [String], updated: [String]) {
-        let entries = EntryRepository(connection)
-        var new: [String] = []
-        var updated: [String] = []
-        for input in inputs {
-            switch try await entries.upsert(userID: feed.userID, feedID: feed.feedID, input: input,
-                updateExisting: updateExisting) {
-            case .created: new.append(input.hash)
-            case .updated: updated.append(input.hash)
-            case .existing, .tombstoned: break
-            }
-        }
-        return (new, updated)
     }
 }

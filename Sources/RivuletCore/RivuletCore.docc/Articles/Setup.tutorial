@@ -19,7 +19,9 @@
     `LISTEN_ADDR` must be `host:port`; the default is `127.0.0.1:8080`, and a value without a port is
     an error. `POLLING_FREQUENCY` is in minutes. Numeric settings have a minimum —
     `POLLING_FREQUENCY`, `BATCH_SIZE` and `WORKER_POOL_SIZE` at least 1, the two limits at least 0 —
-    and a value below it is reported as an error rather than replaced by the default.
+    and a value below the minimum stops startup. Polling and scheduling intervals, cleanup
+    frequency and the HTTP body size must fit after conversion to seconds or bytes. If a value
+    is too large, the error names the variable and its maximum in the original unit.
 
     `FETCHER_ALLOW_PRIVATE_NETWORKS` stays off unless you subscribe to feeds on your own network: with
     it off, the fetcher refuses loopback and private addresses.
