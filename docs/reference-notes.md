@@ -365,36 +365,22 @@ Hash: SHA-256 hex (`internal/crypto`); uniqueness per feed: `UNIQUE(feed_id, has
 - `FeedURLExists` reads `SELECT true FROM feeds WHERE user_id=$1 AND feed_url=$2 LIMIT 1`, and the
   feeds table has `unique (user_id, feed_url)`: the same url on two accounts is two rows, so the
   duplicate answer is per account. `CategoryIDExists` reads the pair `(user_id, id)`.
-- `CreateFeed` writes `feed_url` as it was submitted: the create path does not clean it, so a
-  tracked parameter survives to the row, and `title` and `site_url` are what a later fetch produces
-  — a row written before any fetch holds the empty strings the model's constructor gives them.
-- `RemoveFeed` deletes `WHERE id=$1 AND user_id=$2`, so a row another account has is not this
-  account's row; the rows below the feed go with it through the schema's cascade (`entries` and the
-  tombstones). The port's `enclosures` have no `feed_id`, so they cascade through their entry — the
-  difference is only in the path the cascade takes, not in the answer.
-- The feed listing order is the query builder's: `parsing_error_count DESC` (`DefaultFeedSorting`
-  with `DefaultFeedSortingDirection`), with `lower(f.title) ASC` appended after the sort expressions
-  — and only when there is at least one, so a builder with no sort clause has no title tiebreaker.
-  `lower()` on PostgreSQL folds non-ASCII letters, while SQLite's `LOWER` folds ASCII only; the two
-  answers differ for a title with a letter outside ASCII, which the pins do not read.
-- The reference's CLI has no `add`, `remove` or `list`: it dispatches by flags (`-create-admin`,
-  `-refresh-feeds`, `-export-feeds`, `-info`, `-health-check`) and reaches the feed rows through its
-  web UI. The three commands are the port's own surface, so their flags, their lines and the rules
-  the port names for what a command line has to answer — which account the command works for, and a
-  url the account has no row for — have no reference counterpart, and their wording is not pinned.
-- What the listing command traces to the reference is the order its two reads answer in:
-  `internal/storage/category.go` `Categories` is `SELECT ... FROM categories WHERE user_id=$1
-  ORDER BY title ASC` and selects `hide_globally`, which this port's schema does not have. That
-  read is what `tag/list`, `GET /v1/categories` without counts and the feed pages use; the
-  reference's own category page reads `CategoriesWithFeedCount` with the user's
-  `categories_sorting_order`, whose column default is `unread_count`, so the title order is not
-  what its web UI answers. `internal/storage/user.go` `Users` is `SELECT ... FROM users ORDER BY
-  username ASC` with no account condition, so the account listing is every row.
-- `position` is the port's own column: the reference's `categories` table has `id`, `user_id`,
-  `title` and `hide_globally` only, so the position-then-title order `CategoryRepository.list`
-  reads by it is the port's rule, not a ported one, and it is recorded in `docs/parity.md`.
-- `multipleListings`, the rule a run reports when two listing flags are given, is the port's
-  own, and the pins read it as the name the run writes.
+- `storage.CreateFeed` writes the supplied fields. The reader handler
+  (`internal/reader/handler/handler.go`) fetches first, checks the effective URL for a
+  duplicate, parses the feed and stores that URL with the parsed metadata. Rivulet's
+  `add` inserts the submitted URL without discovery or a fetch. The initial title and
+  site URL are empty.
+- `RemoveFeed` scopes the deletion by feed and user ID. Entries and tombstones cascade.
+  In Rivulet, enclosures cascade through entries because they have no `feed_id`.
+- The default feed order is `parsing_error_count DESC`. The query builder appends
+  `lower(f.title) ASC` only when at least one sort expression is present.
+- Miniflux CLI flags include `-create-admin`, `-refresh-feeds`, `-export-user-feeds`,
+  `-info` and `-healthcheck`. For Rivulet's `add`, `remove` and `list` commands,
+  see [CLI feed commands](parity.md#cli-feed-commands).
+- `Categories` (`internal/storage/category.go`) selects `id`, `user_id`, `title` and
+  `hide_globally` for one user in title order. `CategoriesWithFeedCount` uses the
+  user's `categories_sorting_order`. `Users` (`internal/storage/user.go`) lists all
+  accounts in username order.
 
 ## Maintenance commands (`internal/cli/cli.go`)
 
