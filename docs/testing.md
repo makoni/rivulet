@@ -361,10 +361,11 @@ and how the scan ends.
 Per-suite notes — what each pin can fail on and what it cannot show — live in the header comment of
 the suite itself, not here.
 
-Performance budgets are documented rather than asserted, because a number one machine measured
-cannot be a pin: `LargeFeedTests` reads a single 250 ms bound on the corpus read path (which
-measures 1–4 ms), and the memory budget is the corpus rows plus the body the fetcher can hold, the
-15 MiB cap the configuration reads by default. Measured numbers are in `docs/performance.md`.
+`LargeFeedTests` checks a 250 ms bound on the 10k-entry read path and verifies the
+query plan for unread counts. Run `HeavyTests` for the 100k-entry corpus. The default
+15 MiB fetch limit applies to each response body. Process memory also includes the
+runtime, parser, SQLite caches and concurrent work. See the [release measurements](performance.md)
+for resident memory, CPU time, disk usage and latency across runs.
 
 ## Manual scripts (outside CI)
 
@@ -378,6 +379,7 @@ are in the release checklist issue (#130).
 | `Scripts/build-release.sh` | Builds the static musl binary and checks it: statically linked, prints the source's version, migrates and answers `status --json` |
 | `Scripts/build-docs.sh` | Builds the DocC archive for static hosting, outside the repository |
 | `Scripts/perf.sh` | Prints rough timings for a refresh pass over 100 local feeds and the read path (`docs/performance.md`) |
+| `Scripts/profile-release.py` | Compares Linux release binaries on the [100k-entry workload](performance.md) with local feeds and disposable databases |
 
 ## Running
 

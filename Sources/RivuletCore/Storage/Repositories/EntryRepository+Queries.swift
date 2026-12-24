@@ -177,12 +177,11 @@ extension EntryRepository {
         }
     }
 
-    /// Builds a `SELECT` over entries joined with their feeds.
+    /// Builds an entry listing or count.
     ///
-    /// The reference always joins `feeds` for the category filter and adds the
-    /// FTS relation for search (`internal/storage/entry_query_builder.go`);
-    /// the same shape works in SQLite. `paginate` adds the ordering, `LIMIT`
-    /// and `OFFSET`; `count` leaves them out.
+    /// Only category filters need the feed row. Omitting that join elsewhere
+    /// lets SQLite count unread entries directly from the covering index.
+    /// Pagination adds ordering, `LIMIT` and `OFFSET`.
     ///
     /// Internal, so the plan pin reads the text this builder produces instead of
     /// writing its own `SELECT`: the plan is read on the text the read runs, so a
@@ -193,7 +192,10 @@ extension EntryRepository {
         paginate: Bool
     ) -> SQLQueryString {
         let search = SearchFilter(query.search)
-        var sql: SQLQueryString = "SELECT \(columns) FROM entries e JOIN feeds f ON f.id = e.feed_id"
+        var sql: SQLQueryString = "SELECT \(columns) FROM entries e"
+        if query.categoryID != nil {
+            sql += " JOIN feeds f ON f.id = e.feed_id"
+        }
         if search.isMatching {
             sql += " JOIN entries_fts ON entries_fts.rowid = e.id"
         }

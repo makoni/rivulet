@@ -75,7 +75,8 @@ extension RefreshPipeline {
             }
             return .failure(error)
         case .success(let update):
-            let hashes = try await merge(update.entries, feed: feed, on: connection,
+            let hashes = try await EntryRepository(connection).mergeRefresh(
+                userID: feed.userID, feedID: feed.feedID, inputs: update.entries,
                 updateExisting: ownsRevision && (forceRefresh || !feed.settings.crawler))
             if ownsRevision {
                 if let icon = update.icon, forceRefresh || current.iconID == nil {
@@ -89,21 +90,5 @@ extension RefreshPipeline {
             return .success(RefreshOutcome(conditionalHit: update.conditionalHit,
                 newEntryHashes: hashes.new, updatedEntryHashes: hashes.updated, nextCheckAt: next))
         }
-    }
-
-    private func merge(_ inputs: [EntryInput], feed: Snapshot, on connection: any Database,
-        updateExisting: Bool) async throws -> (new: [String], updated: [String]) {
-        let entries = EntryRepository(connection)
-        var new: [String] = []
-        var updated: [String] = []
-        for input in inputs {
-            switch try await entries.upsert(userID: feed.userID, feedID: feed.feedID, input: input,
-                updateExisting: updateExisting) {
-            case .created: new.append(input.hash)
-            case .updated: updated.append(input.hash)
-            case .existing, .tombstoned: break
-            }
-        }
-        return (new, updated)
     }
 }
