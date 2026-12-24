@@ -379,8 +379,10 @@ are in the release checklist issue (#130).
   `.enabled(if:)` trait gated on `RIVULET_HEAVY`; run them with `RIVULET_HEAVY=1 swift test --filter
   HeavyTests`. The reduced large-feed scenario (`LargeFeedTests`) is not gated and runs in the default
   job.
-- A few storage tests need at least two event loops (one pooled connection per loop); they
-  `Test.cancel` on single-loop runners. CI runners always expose ≥ 2 event loops.
+- The WAL, connection pragma and schema cache checks use four dedicated event loops to
+  exercise independent pools even on a single-core host. To verify isolation, run
+  `NIO_SINGLETON_GROUP_LOOP_COUNT=1 swift test --filter 'PragmasTests|MigrationsTests'`.
+  Check the log for cancellations as well as the process exit status.
 - `RIVULET_SKIP_BUILD=1 Scripts/build-release.sh` checks a static artifact already on disk without
   rebuilding it.
 
