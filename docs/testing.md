@@ -378,6 +378,7 @@ are in the release checklist issue (#130).
 | `Scripts/build-release.sh` | Builds the static musl binary and checks it: statically linked, prints the source's version, migrates and answers `status --json` |
 | `Scripts/build-docs.sh` | Builds the DocC archive for static hosting, outside the repository |
 | `Scripts/perf.sh` | Prints rough timings for a refresh pass over 100 local feeds and the read path (`docs/performance.md`) |
+| `Scripts/profile-release.py` | Compares Linux release binaries on the [100k-entry workload](performance.md) with local feeds and disposable databases |
 
 ## Running
 
