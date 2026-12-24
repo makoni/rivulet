@@ -497,21 +497,18 @@ next_check_at ASC`, `LIMIT` only for a positive batch size, the per-host limit a
 rows are iterated — after the `LIMIT`, so it caps the rows read, not the jobs kept — and the host as
 `urllib.Domain` reads it: the parsed host with its port, no `www.` strip, the string as written when
 Go's parse fails. The scheduler calls the builder without a user or a category, so the batch is not
-scoped to the user. A failing run does not stop the batch: the reference worker keeps reading the
-channel, here the worker keeps pulling from the queue. Each job runs exactly once.
+scoped to the user. Each selected job runs once in a completed tick. If one job fails, the
+scheduler continues with the remaining jobs.
 
 **What differs.**
 
 - The reference logs that a worker received a job and reports a status to the metrics collector
 (`internal/worker/worker.go`). Rivulet returns one outcome per job and logs failed
 scheduled jobs with the feed ID and error type.
-- The reference pushes the batch to the channel and does not await it, so a slow batch can overlap
-the next tick there; here `tick()` runs the whole batch before it returns. The loop that makes the
-two shapes meet lands with `rivulet serve`.
-- The pool is workers reading a queue instead of goroutines reading a channel. The toolchain has no
-bounded `withTaskGroup` overload, so the window is kept by hand; the cap itself is not pinned —
-pinning a cap would need a timed wait, which `docs/testing.md` forbids — and the suite header states
-it honestly.
+- The reference pushes jobs onto a channel and returns. Rivulet waits for the batch to
+finish before the next tick. Each completed child task frees a slot in the bounded group.
+Explicit cancellation stops the tick from scheduling additional jobs and propagates to
+the active children. The server's normal shutdown signal lets the current cycle finish.
 - The scheduling calculation uses wider integers for the weekly rate and interval, then
 clamps the Unix timestamp to the range of an Int. This avoids overflow for large factors
 or timestamps while preserving the configured minimum, delay and maximum.
@@ -637,9 +634,8 @@ the size of the whole batch, counting a job it could not refresh, so for a batch
 number and this report's count of what ran without a failure differ.
 - A batch read that fails is logged and the function returns there, which leaves the process exit
 code 0; here the error leaves the command and the entry point reports it.
-- The reference starts `WORKER_POOL_SIZE` goroutines whatever the batch holds; `Scheduler` here
-starts `min(pool size, jobs)`, the shape its own header states, and `SchedulerTickTests` names the
-cap as unpinnable.
+- The reference starts `WORKER_POOL_SIZE` goroutines whatever the batch holds. Rivulet
+starts at most one task per available job, up to the configured pool size.
 - The scheduling rule this pass uses is the configured `NextCheckPolicy`: `POLLING_SCHEDULER` and the
 `SCHEDULER_*` values are read from the environment with the reference's defaults and validators, as
 the reference reads them through `config.Opts`.
@@ -1817,7 +1813,7 @@ of them; what follows is what the providers themselves do differently from the r
   itself. At exit the two differ. The reference's goroutines are cut short at exit and nothing is logged
   for them; this port runs its sends through `IntegrationSends` — its own bookkeeping, which the reference
   has nothing like — so `shutdown()` drops a start made after it, and cancels the sends that were running
-  and waits for them, so each cut-short send is logged by its own failure path before the client is closed.
+  and waits for them. Concurrent shutdown calls wait for the same sends.
   The cancellation reaches a send through the fetcher, which cancels the request of a cancelled task, so
   the connection is closed rather than read to its deadline. `rivulet refresh` is cut short at exit the
   way the reference's `-refresh-feeds` is, with the same difference.

@@ -218,6 +218,18 @@ only a machine that took longer than the hold for a local request could fail the
 pins then wait out the hold before the stub is torn down. A test that waits without a bound
 carries a `timeLimit` so a regression fails instead of hanging.
 
+### Core lifecycle checks
+
+- `SchedulerTickTests` cancels ticks with one and two busy slots and checks that no
+  queued jobs or pending retention passes start. `ServeProcessTests` checks that a shutdown
+  signal lets the current cycle finish.
+- `IntegrationSendLifetimeTests` holds a send in cancellation cleanup while two shutdown
+  calls run on its actor. Neither caller can return early.
+- `ConcurrentRefreshTests` uses separate SQLite connections and held HTTP responses to
+  check transaction rollback, stale revisions and ownership of the final write.
+- `CommandLineTests` passes oversized settings to the executable and checks for a normal
+  error exit before SQLite creates a file.
+
 ## Fixtures
 
 Ported from Miniflux (Apache-2.0) into `Tests/RivuletCoreTests/Fixtures/<area>/`. The directory gets
