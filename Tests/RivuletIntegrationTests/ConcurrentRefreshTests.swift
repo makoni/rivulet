@@ -300,13 +300,9 @@ import Testing
                             logger: Logger(label: "rivulet.test"))
                         let pipeline = RefreshPipeline(storage: storage, fetcher: fetcher,
                             options: options, nextCheck: NextCheckPolicy(), clock: clock, dispatcher: dispatcher)
-                        do {
+                        try await IntegrationTestSupport.withSends(dispatcher) {
                             try await body(server, storage, other, graph.userID, feedID, pipeline)
-                        } catch {
-                            await dispatcher.shutdown()
-                            throw error
                         }
-                        await dispatcher.shutdown()
                     }
                 }
             }

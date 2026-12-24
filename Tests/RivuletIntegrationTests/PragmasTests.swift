@@ -23,13 +23,9 @@ import Vapor
     }
 
     @Test func prepareEnablesWALThatPersistsOnTheFile() async throws {
-        try await withPreparedStorage { database, _ in
+        try await TestDatabase.withMultipleLoops { database, loops in
             // WAL is a property of the database file: prepare through one pool, then read the
             // mode from a connection belonging to a different pool (event loop).
-            let loops = Self.eventLoops(of: database.app)
-            guard loops.count > 1 else {
-                try Test.cancel("the persistence check needs at least two event loops")
-            }
 
             let writer = try makeStorage(on: loops[0], in: database)
             try await writer.prepare()
@@ -53,15 +49,13 @@ import Vapor
     }
 
     @Test func sessionPragmasAreAppliedOnConnectionsAcrossEventLoops() async throws {
-        try await withPreparedStorage { database, _ in
+        try await TestDatabase.withMultipleLoops { database, loops in
             // The driver keeps one pooled connection per event loop: every loop must get a
             // connection with the pragmas applied (a single shared connection would hide a
             // wrapper that applies them only once).
-            let loops = Self.eventLoops(of: database.app)
-            guard loops.count > 1 else {
-                try Test.cancel("the check needs at least two event loops")
-            }
 
+            let writer = try makeStorage(on: loops[0], in: database)
+            try await writer.prepare()
             for loop in loops {
                 let loopStorage = try makeStorage(on: loop, in: database)
                 try await loopStorage.withConnection { connection in
@@ -78,10 +72,6 @@ import Vapor
             database.app.databases.database(.sqlite, logger: database.app.logger, on: loop)
         )
         return SQLiteStorage(database: connection, path: database.path)
-    }
-
-    private static func eventLoops(of app: Application) -> [any EventLoop] {
-        Array(app.eventLoopGroup.makeIterator()).prefix(4).map { $0 }
     }
 
     private static func assertSessionPragmas(on connection: any Database) async throws {

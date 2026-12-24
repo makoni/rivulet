@@ -16,20 +16,17 @@ import Testing
     func aClientInFlightIsNotClosedToMakeRoomInTheCache() async throws {
         // The regression: a second fetch could prune the cache while the first was waiting for its
         // body, close the client the first was using, and fail that request with a cancellation.
-        // The stub holds the body for a second so that request is still in flight while the eight
-        // fillers run; if they took longer than that it would have finished and the test would pass
-        // without exercising the bug, which is the margin those eight local round trips have. The
-        // wait has no bound of its own, so the test carries a one-minute `timeLimit`: a fetch that
-        // never reached the stub fails at the limit instead of hanging the job. The fetch is local
-        // with a valid URL, so the head arrives well inside the margin.
+        // Keep it in flight until all fillers finish, even on a busy runner.
+        let gate = AsyncStream<Void>.makeStream()
         try await FetchTestSupport.withServer(behaviors: [
-            "/slow": StubFeedServer.Behavior(body: Data("slow".utf8), bodyDelay: .seconds(1)),
+            "/slow": StubFeedServer.Behavior(body: Data("slow".utf8), bodyGate: gate.stream),
             "/fast": StubFeedServer.Behavior(body: Data("fast".utf8)),
         ]) { server in
             try await FetchTestSupport.withFetcher(
                 options: FetchTestSupport.options(),
                 resolver: LoopbackResolver()
             ) { fetcher in
+                defer { gate.continuation.finish() }
                 let slow = Task {
                     try await fetcher.fetch(
                         FetchRequest(url: URL(string: "http://slow.example:\(server.port)/slow")!, headers: [:])
@@ -47,6 +44,7 @@ import Testing
                     _ = try await fetcher.fetch(FetchRequest(url: url, headers: [:]))
                 }
 
+                gate.continuation.finish()
                 let response = try await slow.value
                 #expect(response.status == 200)
                 #expect(response.body == Data("slow".utf8))
