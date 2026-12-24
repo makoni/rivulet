@@ -90,33 +90,26 @@ public struct NextCheckPolicy: Sendable, Equatable {
     ///     reads nothing.
     ///   - refreshDelay: The delay the answer carries — `<ttl>`, `Retry-After`,
     ///     `Cache-Control: max-age` or `Expires` — as a `Duration`, which keeps its seconds.
-    /// - Returns: The instant the next check falls on.
+    /// - Returns: The next Unix timestamp, clamped to the range of an Int.
     public func nextCheckAt(now: Int, weeklyCount: Int, refreshDelay: Duration) -> Int {
-        // The reference starts from the round-robin minimum and only the selected mode changes it.
-        var interval = Duration.seconds(roundRobinMinIntervalMinutes * 60)
-
-        if mode == .entryFrequency {
-            if weeklyCount <= 0 {
-                interval = Duration.seconds(entryFrequencyMaxIntervalMinutes * 60)
-            } else {
-                // Go's integer division truncates, so the week is divided as whole seconds.
-                let seconds = 7 * 24 * 60 * 60 / (weeklyCount * entryFrequencyFactor)
-                interval = Duration.seconds(seconds)
-                interval = min(interval, Duration.seconds(entryFrequencyMaxIntervalMinutes * 60))
-                interval = max(interval, Duration.seconds(entryFrequencyMinIntervalMinutes * 60))
-            }
-        }
-
-        // Use the delay the answer carries when it is larger, then cap the interval with
-        // the maximum of the mode in effect, which is the order the reference keeps.
-        interval = max(interval, refreshDelay)
+        // Keep intermediate units wider than the stored Unix timestamp. A large factor can
+        // put the interval below one second even when the rate cannot fit in an Int.
+        let interval: Int128
+        let cap: Int128
         switch mode {
         case .roundRobin:
-            interval = min(interval, Duration.seconds(roundRobinMaxIntervalMinutes * 60))
+            interval = Int128(roundRobinMinIntervalMinutes) * 60
+            cap = Int128(roundRobinMaxIntervalMinutes) * 60
         case .entryFrequency:
-            interval = min(interval, Duration.seconds(entryFrequencyMaxIntervalMinutes * 60))
+            cap = Int128(entryFrequencyMaxIntervalMinutes) * 60
+            if weeklyCount > 0 && entryFrequencyFactor > 0 {
+                let rate = Int128(weeklyCount) * Int128(entryFrequencyFactor)
+                interval = max(7 * 24 * 3600 / rate, Int128(entryFrequencyMinIntervalMinutes) * 60)
+            } else {
+                interval = cap
+            }
         }
-
-        return now + Int(interval.components.seconds)
+        let seconds = min(cap, max(interval, Int128(refreshDelay.components.seconds)))
+        return Int(clamping: Int128(now) + seconds)
     }
 }

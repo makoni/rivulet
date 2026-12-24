@@ -512,6 +512,9 @@ two shapes meet lands with `rivulet serve`.
 bounded `withTaskGroup` overload, so the window is kept by hand; the cap itself is not pinned —
 pinning a cap would need a timed wait, which `docs/testing.md` forbids — and the suite header states
 it honestly.
+- The scheduling calculation uses wider integers for the weekly rate and interval, then
+clamps the Unix timestamp to the range of an Int. This avoids overflow for large factors
+or timestamps while preserving the configured minimum, delay and maximum.
 - The due rule compares the instant the caller passes instead of SQL `now()`; this is the injected
 clock the pipeline section already records, and the pins read only instants after the process clock,
 so the two cannot be confused.

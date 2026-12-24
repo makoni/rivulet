@@ -31,6 +31,14 @@ import Testing
     /// The reference's defaults, from `internal/config/options.go` at `c4d54f87`.
     private let defaultPolicy = NextCheckPolicy()
 
+    @Test func extremeRatesAndTimestampsStayWithinTheSchedule() {
+        let policy = NextCheckPolicy(mode: .entryFrequency, entryFrequencyFactor: Int.max)
+        #expect(policy.nextCheckAt(now: 15, weeklyCount: 2, refreshDelay: .zero) == 315)
+        #expect(policy.nextCheckAt(now: Int.max - 1, weeklyCount: 0, refreshDelay: .zero) == Int.max)
+        let large = NextCheckPolicy(roundRobinMinIntervalMinutes: Int.max)
+        #expect(large.nextCheckAt(now: 0, weeklyCount: 0, refreshDelay: .zero) == 86_400)
+    }
+
     @Test func theDefaultIntervalIsTheReferenceDefault() {
         // `TestFeedScheduleNextCheckRoundRobinDefault`: no delay, so the policy interval answers.
         #expect(defaultPolicy.mode == .roundRobin)

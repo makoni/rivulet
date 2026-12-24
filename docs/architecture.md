@@ -211,7 +211,7 @@ first. `RestV1Response` maps errors to the JSON envelope and applies the common 
 
 ## Configuration
 
-Environment parsing follows Miniflux (`internal/config/parser.go`): keys and values are trimmed;
+`EnvironmentValues` reads exact environment keys and trims their values. As in Miniflux,
 empty values fall back to the defaults — except the choice options (`LOG_LEVEL`, `LOG_FORMAT`,
 `POLLING_SCHEDULER`, `MEDIA_PROXY_MODE`) and `MEDIA_PROXY_RESOURCE_TYPES`, whose values are
 validated before the fallback (an empty value is an error, like upstream); booleans accept
@@ -226,6 +226,9 @@ validated before the fallback (an empty value is an error, like upstream); boole
   compares them as written.
 - An empty numeric value falls back to its default; upstream runs the validator first, so an empty
   `MEDIA_PROXY_HTTP_CLIENT_TIMEOUT`, for one, is an error there.
+- Polling and scheduling minutes, cleanup hours and the HTTP body size must fit in a signed
+  integer after conversion to seconds or bytes. A conversion error names the variable and
+  stops startup before opening the database.
 
 ## Storage and concurrency
 

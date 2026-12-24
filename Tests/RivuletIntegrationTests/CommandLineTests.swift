@@ -195,12 +195,28 @@ import RivuletCore
         }
     }
 
-    private func runWithoutInput(_ arguments: [String], database: String) throws -> String {
+    @Test(arguments: ["POLLING_FREQUENCY", "CLEANUP_FREQUENCY_HOURS", "HTTP_CLIENT_MAX_BODY_SIZE",
+        "SCHEDULER_ROUND_ROBIN_MIN_INTERVAL", "SCHEDULER_ROUND_ROBIN_MAX_INTERVAL",
+        "SCHEDULER_ENTRY_FREQUENCY_MIN_INTERVAL", "SCHEDULER_ENTRY_FREQUENCY_MAX_INTERVAL"])
+    func overflowingUnitsReportTheVariableBeforeOpeningSQLite(_ variable: String) throws {
+        let directory = try TemporaryDirectory()
+        defer { directory.remove() }
+        let path = directory.path("overflow.db")
+        let message = try runWithoutInput(["status"], database: path, environment: [variable: String(Int.max)])
+        #expect(message.contains("invalid value for \(variable)"))
+        #expect(!FileManager.default.fileExists(atPath: path))
+    }
+
+    private func runWithoutInput(_ arguments: [String], database: String,
+        environment: [String: String] = [:]) throws -> String {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: CommandLine.arguments[0])
             .deletingLastPathComponent().appendingPathComponent("rivulet")
         process.arguments = arguments
-        process.environment = ["DATABASE_URL": database, "SWIFT_BACKTRACE": "enable=no"]
+        var variables = environment
+        variables["DATABASE_URL"] = database
+        variables["SWIFT_BACKTRACE"] = "enable=no"
+        process.environment = variables
         process.standardInput = FileHandle.nullDevice
         let output = Pipe()
         process.standardOutput = output
