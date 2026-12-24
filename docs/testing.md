@@ -114,6 +114,11 @@ is that value rather than the process clock.
 OPML import, one refresh pass, then client requests over the socket.
 - `CommandLineTests` runs the built executable with closed input and also sends an OPML export
 to a missing directory. The process must report the failure, shut down cleanly and exit with code 1.
+The CLI and server tests share a POSIX launcher. Each short-lived command captures stdout and stderr
+in its own file and waits for its own child, so concurrent commands keep separate output and exit codes.
+A child killed by a signal fails the normal exit check. The launcher closes extra descriptors in
+the child after redirection. On Linux, `SpawnedProcessTests` checks the server's open descriptors
+in `/proc` to ensure it cannot keep a neighboring command's output pipe open.
 - `SpawnedProcess.swift` — the process harness: spawns the built `rivulet` executable, reads the
 line it writes once it serves, sends signals, and reports how the child exited (`ServeProcessTests`).
 The port it hands the child stays bound by the probe socket until the run ends, so a test running
