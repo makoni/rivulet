@@ -122,7 +122,10 @@ scan bounded by its batch, as in the reference. Feeds by `next_check_at` and
 Entry listings use `EntryQuery` (status/starred/feed/category/id filters, date and id cursors,
 pagination and optional FTS5 search) through `EntryRepository`, which also owns feed- and
 category-scoped mark-as-read. Unread counts are derived from `status` through the same filters;
-there is no counter table.
+there is no counter table. Entry lists and counts join `feeds` only to filter by category.
+SQLite can count unread rows directly from the user and status index. REST entry pages
+load the subscriptions referenced by the page in groups of at most 500 IDs. The single
+entry endpoint reads its own subscription. Both lookups are scoped to the account.
 
 `SchemaMigrations.all` lists migrations in order. The names in Fluent's `_fluent_migrations`
 must match the start of that list. Batch numbers start at one and advance once per upgrade.
@@ -357,6 +360,11 @@ validated before the fallback (an empty value is an error, like upstream); boole
   tombstone check. It cannot overwrite entries, validators, errors, the icon or the schedule.
   This also covers another process refreshing the same feed within the same second.
   Only hashes inserted by a committed transaction are handed to the dispatcher.
+- The refresh writer compares up to 64 entries at a time and inserts new ones in input
+  order behind a tombstone check. An unchanged entry still counts as updated when
+  updates are enabled, without rewriting its HTML or full-text index. A removed
+  enclosure still requires a write. Batches containing attachments or duplicate hashes
+  use the ordered single-entry path. Every batch shares the feed's transaction.
 - WAL allows concurrent readers with a single writer; `busy_timeout` absorbs short lock
   contention; a truncating checkpoint runs on shutdown (a blocked checkpoint is logged and the
   teardown continues); `journal_size_limit` (64 MiB) is the size the WAL is truncated to when it
