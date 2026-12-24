@@ -84,6 +84,23 @@ public struct FeedRepository {
             .first()
     }
 
+    /// Loads just the subscriptions represented on an entry page. Bound each
+    /// query even for clients requesting an unlimited page.
+    package func feedsByID(userID: Int, ids: Set<Int>) async throws -> [Int: Feed] {
+        var result: [Int: Feed] = [:]
+        var remaining = Array(ids)[...]
+        while !remaining.isEmpty {
+            let batch = remaining.prefix(500)
+            let feeds = try await Feed.query(on: database)
+                .filter(\Feed.$userID == userID)
+                .filter(\Feed.$id ~~ Array(batch))
+                .all()
+            for feed in feeds { result[try feed.requireID()] = feed }
+            remaining = remaining.dropFirst(batch.count)
+        }
+        return result
+    }
+
     /// Returns the feeds of `userID`, ordered by id.
     public func list(userID: Int) async throws -> [Feed] {
         try await Feed.query(on: database)

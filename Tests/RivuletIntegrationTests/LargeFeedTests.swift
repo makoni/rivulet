@@ -45,6 +45,20 @@ import Testing
     /// The order a client listing reads, newest first, which is the order the hot path is used in.
     private let newestFirst = EntrySort(field: .publishedAt, direction: .descending)
 
+    @Test func unreadTotalsUseACoveringIndexWithoutLookingUpEachFeed() async throws {
+        try await withMigratedStorage { _, storage in
+            try await storage.withConnection { connection in
+                let query = EntryQuery(userID: 1, statuses: [.unread])
+                let sql = EntryRepository.selectSQL(query, columns: "COUNT(*) AS count", paginate: false)
+                let rows = try await RawSQL.sql(on: connection)
+                    .raw(("EXPLAIN QUERY PLAN " as SQLQueryString) + sql).all()
+                let plan = try rows.map { try $0.decode(column: "detail", as: String.self) }
+                #expect(plan.contains { $0.contains("COVERING INDEX") })
+                #expect(!plan.contains { $0.hasPrefix("SEARCH f ") })
+            }
+        }
+    }
+
     @Test func theHotUnreadListingReadsThroughTheIndexTheSchemaNames() async throws {
         try await withMigratedStorage { _, storage in
             let corpus = try await Seeding.seed(on: storage, feeds: feeds, entries: entries)

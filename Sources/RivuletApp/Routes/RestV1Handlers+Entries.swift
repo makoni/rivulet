@@ -34,7 +34,7 @@ extension RestV1Handlers {
     /// The reference's builder reads the row with the joined feed fields and fetches the entry's
     /// enclosures in one more query, and the handler then rewrites the content and the enclosure urls
     /// through the media proxy before the document is built. The same reads run here on one checked-out
-    /// connection: the row, its enclosures, the account's feeds for the nested feed, and the feed
+    /// connection: the row, its enclosures, the entry's feed, and the feed
     /// context.
     func entry(request: RestV1Request, userID: Int) async throws -> Response {
         let entryID = try request.id(.entry)
@@ -45,9 +45,9 @@ extension RestV1Handlers {
             guard let row = try await entries.list(query).first else { return nil }
             let rowID = try row.requireID()
             let enclosures = try await entries.fetchEnclosures(entryIDs: [rowID])
-            let feeds = try await entryFeeds(connection, userID: userID)
+            let feed = try await FeedRepository(connection).fetch(userID: userID, id: row.feedID)
             let context = try await RestV1FeedContext.read(connection, userID: userID)
-            let nestedFeed = feeds[row.feedID].map {
+            let nestedFeed = feed.map {
                 RestV1Shape.entryFeedDocument($0, userID: row.userID, context: context)
             } ?? .null
             return RestV1Shape.entryDocument(row, content: mediaProxy.rewriteDocument(row.content),
@@ -171,10 +171,7 @@ extension RestV1Handlers {
         return RestV1Response.response(status: .ok, document: document, headers: request.headers)
     }
 
-    /// What the listing reads for one answer, in the reference's order: the page, then the count
-    /// without the page, then the enclosures for the ids the page answered — which the reference's
-    /// builder fetches in one query (`EnclosuresByEntryIDs`) — then the account's feeds for the nested
-    /// feed, and the feed context the pairs read.
+    /// One page with its unpaginated total, enclosures and referenced feeds.
     private struct EntryPage {
         let total: Int
         let rows: [Entry]
@@ -192,17 +189,12 @@ extension RestV1Handlers {
             let rows = try await entries.list(query)
             let total = try await entries.count(query)
             let enclosures = try await entries.fetchEnclosures(entryIDs: rows.compactMap(\.id))
-            let feeds = try await entryFeeds(connection, userID: query.userID)
+            let feeds = try await FeedRepository(connection).feedsByID(userID: query.userID,
+                ids: Set(rows.map(\.feedID)))
             let context = try await RestV1FeedContext.read(connection, userID: query.userID)
             return EntryPage(total: total, rows: rows, enclosures: enclosures,
                 feeds: feeds, context: context)
         }
-    }
-
-    /// The account's feeds, keyed by row id, for the entry documents' nested feed.
-    private func entryFeeds(_ connection: any Database, userID: Int) async throws -> [Int: Feed] {
-        Dictionary(uniqueKeysWithValues: try await FeedRepository(connection).list(userID: userID)
-            .map { (try $0.requireID(), $0) })
     }
 
     /// `ProxifyEnclosureURL`: the reference points every attachment url at the media proxy next to the

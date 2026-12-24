@@ -12,6 +12,24 @@ import Testing
     private let now = 1_700_000_000
     private let policy = NextCheckPolicy()
 
+    @Test func identicalItemsRemainInTheRefreshReportWithoutRewritingTheSearchIndex() async throws {
+        let document = rss((1...150).map { ("<p>Article</p>", "https://example.org/\($0)") })
+        try await withCase(behaviors: ["/feed": answer(document)],
+            options: FetchTestSupport.options(maxBodySize: 32_768)) { _, storage, userID, feedID, pipeline in
+            let first = try await pipeline.refresh(userID: userID, feedID: feedID)
+            #expect(first.newEntryHashes.count == 150)
+            try await storage.withConnection { connection in
+                try await sqlDatabase(connection).raw("""
+                    CREATE TRIGGER reject_reindex BEFORE UPDATE OF title, content_text ON entries
+                    BEGIN SELECT RAISE(ABORT, 'unchanged item reindexed'); END
+                    """).run()
+            }
+            let next = try await pipeline.refresh(userID: userID, feedID: feedID, forceRefresh: true)
+            #expect(next.newEntryHashes.isEmpty)
+            #expect(next.updatedEntryHashes == first.newEntryHashes)
+        }
+    }
+
     @Test func entriesLandSanitizedAndIndexedAndWriteNothingWithoutModification() async throws {
         try await withCase(behaviors: ["/feed": answer(rss([
             ("<p>Hello</p><script>alert(1)</script>", "https://example.org/a"),
@@ -337,9 +355,9 @@ import Testing
     /// second one, which the single pooled connection cannot serve.
     private func withCase(
         behaviors: [String: StubFeedServer.Behavior],
+        options: FetcherOptions = FetchTestSupport.options(),
         _ body: (StubFeedServer, SQLiteStorage, Int, Int, RefreshPipeline) async throws -> Void
     ) async throws {
-        let options = FetchTestSupport.options()
         try await withMigratedStorage { _, storage in
             try await FetchTestSupport.withServer(behaviors: behaviors) { server in
                 try await FetchTestSupport.withFetcher(options: options) { fetcher in
