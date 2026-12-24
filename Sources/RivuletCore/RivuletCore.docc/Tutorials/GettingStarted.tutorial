@@ -11,15 +11,18 @@
 
     @Steps {
       @Step {
-        In a fresh terminal, choose a private directory and export the settings.
+        In a fresh terminal run `umask 077` and `mkdir -m 700 "$HOME/rivulet-data"`.
+        Choose a new directory if this one already contains data.
+      }
 
-        ```sh
-        umask 077
-        mkdir -m 700 "$HOME/rivulet-data"
-        export DATABASE_URL="$HOME/rivulet-data/rivulet.db"
-        export BASE_URL=http://127.0.0.1:8080
-        export LISTEN_ADDR=127.0.0.1:8080
-        ```
+      @Step {
+        Set the database path with `export DATABASE_URL="$HOME/rivulet-data/rivulet.db"`.
+        Keep using this terminal for the rest of the setup.
+      }
+
+      @Step {
+        Set the local address with `export LISTEN_ADDR=127.0.0.1:8080` and
+        `export BASE_URL=http://127.0.0.1:8080`.
       }
 
       @Step {
@@ -29,15 +32,14 @@
       }
 
       @Step {
-        Subscribe to the project's Atom feed. `add` stores the subscription.
-        Wait one second so the new feed is due when you run `refresh`.
+        Subscribe to the project's Atom feed with
+        `rivulet add https://github.com/makoni/rivulet/commits/main.atom`.
+        This stores the subscription without fetching it.
+      }
 
-        ```sh
-        rivulet add https://github.com/makoni/rivulet/commits/main.atom
-        sleep 1
-        rivulet refresh
-        rivulet status --json
-        ```
+      @Step {
+        Wait one second with `sleep 1` so the feed is due. Run `rivulet refresh`
+        and then `rivulet status --json`.
 
         Look for a nonempty `fetched_at` and `parsing_error_count` of zero.
       }
