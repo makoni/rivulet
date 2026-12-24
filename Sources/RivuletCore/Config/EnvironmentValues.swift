@@ -1,3 +1,5 @@
+// Ported from Miniflux internal/config/parser.go (Apache-2.0); adapted for Swift/SQLite.
+
 import Foundation
 
 /// Fetch the raw value and report a parsing error using the same environment key.

@@ -119,7 +119,7 @@ import Testing
             // A mismatched entry must never use this account's webhook, even with a local feed ID.
             rows[0].userID = c.userID + 1
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
-                userID: c.userID, entries: [rows[1], rows[0], rows[1]], readsEnclosures: true)
+                userID: c.userID, entries: [rows[1], Entry(), rows[0], rows[1]], readsEnclosures: true)
             #expect(prepared.map(\.entry.hash) == ["h2", "h2"])
             #expect(prepared.map(\.entry.enclosures.count) == [1, 1])
         }
@@ -139,7 +139,8 @@ import Testing
             let prepared = try await c.dispatcher.prepareSaveEntries(c.connection,
                 userID: c.userID, entries: [rows[1], entry, rows[0]], readsEnclosures: true)
             #expect(prepared.map(\.feed.categoryTitle) == ["Tech", "Other", "Tech"])
-            #expect(prepared.map(\.webhookURL) == [hookPath, feedHookPath, hookPath].map { c.server.url($0).absoluteString })
+            let expected = [hookPath, feedHookPath, hookPath].map { c.server.url($0).absoluteString }
+            #expect(prepared.map(\.webhookURL) == expected)
             #expect(prepared.map(\.entry.enclosures.count) == [1, 0, 1])
         }
     }

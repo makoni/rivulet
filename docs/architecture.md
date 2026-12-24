@@ -224,8 +224,8 @@ first. `RestV1Response` maps errors to the JSON envelope and applies the common 
 
 ## Configuration
 
-`EnvironmentValues` reads exact environment keys and trims their values. As in Miniflux,
-empty values fall back to the defaults — except the choice options (`LOG_LEVEL`, `LOG_FORMAT`,
+`EnvironmentValues` reads exact environment keys and trims their values.
+Empty values fall back to the defaults — except the choice options (`LOG_LEVEL`, `LOG_FORMAT`,
 `POLLING_SCHEDULER`, `MEDIA_PROXY_MODE`) and `MEDIA_PROXY_RESOURCE_TYPES`, whose values are
 validated before the fallback (an empty value is an error, like upstream); booleans accept
 `1/yes/true/on` and `0/no/false/off` (case-insensitive). Deliberate differences:

@@ -156,8 +156,8 @@ public struct IntegrationDispatcher: Sendable {
     /// The reference reads the settings after its write, so a failing read there answers the 500 with the
     /// write already done; here the read is the caller's first half, so the caller answers the 500 before
     /// writing. That difference is recorded in `docs/parity.md`. The rows are the rows as the caller read
-    /// them, so each event carries the state before the star. Entries for a different account
-    /// or without a matching feed are skipped.
+    /// them, so each event carries the state before the star. Skip unsaved entries and entries
+    /// without a matching account or feed.
     ///
     /// `readsEnclosures` is whether the caller's own read loaded the attachments. The reference reads them on
     /// the Fever path because `GetEntry()` calls `EnclosuresByEntryID`
@@ -177,7 +177,7 @@ public struct IntegrationDispatcher: Sendable {
     /// - Throws: The read failure, which the callers answer with the 500.
     public func prepareSaveEntries(_ connection: any Database, userID: Int, entries: [Entry],
         readsEnclosures: Bool) async throws -> [PreparedSaveEntry] {
-        let owned = entries.filter { $0.userID == userID && $0.id != nil }
+        let owned = entries.filter { $0.id != nil && $0.$userID.value == userID }
         guard !owned.isEmpty else { return [] }
         let settings = try await IntegrationRepository(connection).settings(userID: userID)
         guard settings.webhookEnabled else { return [] }

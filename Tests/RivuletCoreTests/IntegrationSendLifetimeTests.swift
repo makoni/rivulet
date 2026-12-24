@@ -3,7 +3,8 @@ import Testing
 @testable import RivuletCore
 
 @Suite struct IntegrationSendLifetimeTests {
-    @Test func overlappingShutdownCallsBothWaitForTheSendToFinish() async throws {
+    @Test(.timeLimit(.minutes(1)))
+    func overlappingShutdownCallsBothWaitForTheSendToFinish() async throws {
         let sends = IntegrationSends()
         let gate = AsyncStream<CheckedContinuation<Void, Never>>.makeStream()
         await sends.start {
