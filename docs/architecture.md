@@ -105,7 +105,7 @@ ConsoleKit dispatches commands in `RivuletApp`.
 One-shot commands that use the prepared database run inside `CommandRuntime`. It loads the
 configuration, sets up logging and closes the application even if the command fails while
 writing its output. A shutdown error cannot mask the command's own error. Backup checks its
-destination before opening the database and verifies the copy after shutdown.
+destination before opening the database. With `--verify`, it checks the copy after shutdown.
 
 `FeedCommandAccount` resolves a named account or requires exactly one account when the name is
 omitted. Retention and notification settings use the same connection for this lookup, the
