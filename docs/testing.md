@@ -388,8 +388,8 @@ container smoke test. The checks that require a real client or deployment remain
 | Script | What it does |
 | --- | --- |
 | `Scripts/client-run.sh` | Serves a seeded throwaway instance behind `Tools/clients/observer.py`, a logging proxy, so a person can walk a real client and get one JSON line per request (see `docs/clients.md`) |
-| `Scripts/build-release.sh` | Builds the static musl binary, strips debug sections from a copy with GNU binutils, checks linkage, version, migration and status, and stages the executable, SHA-256 checksum and release installer under `.build/static/assets/` |
-| `Scripts/smoke-release.sh` | Verifies the checksum and runs the x86-64 package in the scratch image with Docker. Checks version, migration, startup, health, readiness and shutdown |
+| `Scripts/build-release.sh` | Builds the native static musl binary, strips debug sections from a copy, checks linkage, version, migration and status, and stages the executable, SHA-256 checksum and release installer under `.build/static/assets/` |
+| `Scripts/smoke-release.sh` | Verifies the checksum and runs the selected Linux package in the scratch image with Docker. Checks version, migration, startup, health, readiness and shutdown |
 | `Scripts/build-docs.sh` | Builds the DocC archive for static hosting, outside the repository |
 | `Scripts/perf.sh` | Prints rough timings for a refresh pass over 100 local feeds and the read path (`docs/performance.md`) |
 | `Scripts/profile-release.py` | Compares Linux release binaries on the [100k-entry workload](performance.md) with local feeds and disposable databases |
@@ -414,9 +414,15 @@ The [release workflow](../.github/workflows/release.yml) tests packaging on pull
 touch the release files. It uses Swift 6.4.4 with the matching SDK and verifies the SDK against
 the checksum in [Swift's release metadata](https://www.swift.org/api/v1/install/releases.json).
 Only a `v*` tag matching the version in the source and changelog can trigger publication.
-`Scripts/package-installer.sh` embeds the deployment files, versioned binary URL and
-SHA-256 digest in `install.sh`. The release job uploads the installer, the checked
-static Linux x86-64 executable and its checksum together.
+The workflow builds and smoke-tests each executable on a matching Linux runner.
+The packaging job checks both digests before `Scripts/package-installer.sh` generates a
+single `install.sh` for x86-64 and arm64. The release contains this installer, two
+executables and two checksums. A local build creates an installer for its target alone.
+
+For a cross-build, set `RIVULET_STATIC_TRIPLE` to `aarch64-swift-linux-musl` or
+`x86_64-swift-linux-musl` for both scripts. Use a separate `RIVULET_BUILD_DIR`.
+The host needs `llvm-strip` and support for executing the target binary on the
+host and in Docker, for example through QEMU and binfmt_misc.
 
 ### Diagnosing failed test runs
 

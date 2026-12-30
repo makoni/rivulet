@@ -19,7 +19,11 @@ if [[ $# -gt 0 ]]; then
     fi
 fi
 
-asset=rivulet-linux-x86_64-musl
+case "$(uname -sm)" in
+    'Linux x86_64') asset=rivulet-linux-x86_64-musl ;;
+    'Linux aarch64'|'Linux arm64') asset=rivulet-linux-aarch64-musl ;;
+    *) fail 'requires x86-64 or arm64 Linux' ;;
+esac
 dir=$(cd -- "$(dirname -- "$0")" && pwd)
 files=("$asset" "$asset.sha256" "$dir/rivulet.service" "$dir/rivulet-ctl" "$dir/upgrade.sh")
 snippet="$dir/nginx-rivulet.conf"
@@ -44,8 +48,7 @@ if $check; then
 fi
 
 [[ $EUID == 0 ]] || fail 'run as root or use --check'
-[[ $(uname -sm) == 'Linux x86_64' && -d /run/systemd/system ]] ||
-    fail 'requires x86-64 Linux running systemd'
+[[ -d /run/systemd/system ]] || fail 'requires systemd'
 for tool in systemctl useradd getent ss curl od tr runuser flock cmp; do
     command -v "$tool" >/dev/null || fail "missing command: $tool"
 done

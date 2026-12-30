@@ -7,7 +7,8 @@ import Testing
     private let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
 
-    private func run(_ script: String, download: String = "abc") throws -> (Int32, String) {
+    private func run(_ script: String, download: String = "abc", machine: String = "x86_64")
+        throws -> (Int32, String) {
         let files = FileManager.default
         let dir = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try files.createDirectory(at: dir, withIntermediateDirectories: false)
@@ -33,7 +34,11 @@ import Testing
         process.currentDirectoryURL = dir
         process.arguments = ["-euo", "pipefail", "-c", """
             printf abc > rivulet-linux-x86_64-musl
+            printf arm > rivulet-linux-aarch64-musl
             "$PACK" 1.2.3 .
+            # Simulate the kernel in the downloader and the embedded installer, which resets PATH.
+            sed 's/$(uname -sm)/Linux \(machine)/g' install.sh > simulated
+            mv simulated install.sh
             \(script)
             """]
         let pipe = Pipe()
@@ -54,6 +59,32 @@ import Testing
         #expect(output.contains("LISTEN_ADDR=127.0.0.1:18083\n"))
         let requests = output.split(separator: "\n").filter { $0.hasPrefix("requested ") }
         #expect(requests == ["requested https://github.com/makoni/rivulet/releases/download/v1.2.3/rivulet-linux-x86_64-musl"])
+    }
+
+    @Test(arguments: ["aarch64", "arm64"])
+    func fetchesAndChecksOnlyTheARM64Package(_ machine: String) throws {
+        let (status, output) = try run(check + "\ngrep '^https://' request", download: "arm", machine: machine)
+        #expect(status == 0, "\(output)")
+        #expect(output.contains("Package verified."))
+        let requests = output.split(separator: "\n").filter { $0.hasPrefix("https://") }
+        #expect(requests == ["https://github.com/makoni/rivulet/releases/download/v1.2.3/rivulet-linux-aarch64-musl"])
+        let (bad, message) = try run(check, machine: machine)
+        #expect(bad != 0)
+        #expect(message.contains("checksum mismatch"))
+    }
+
+    @Test func rejectsUnsupportedMachinesBeforeDownloading() throws {
+        let (status, output) = try run("if " + check + "; then exit 1; fi\ntest ! -e request",
+            machine: "armv7l")
+        #expect(status == 0, "\(output)")
+    }
+
+    @Test func requiresBothBinariesForACombinedInstaller() throws {
+        let (status, _) = try run("""
+            rm rivulet-linux-aarch64-musl
+            "$PACK" 1.2.3 .
+            """)
+        #expect(status != 0)
     }
 
     @Test func verifiesAnUpgradePackageWithoutPromptingForNewSettings() throws {

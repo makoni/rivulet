@@ -7,6 +7,7 @@ on:
       - CHANGELOG.md
       - Dockerfile
       - Scripts/build-release.sh
+      - Scripts/release-target.sh
       - Scripts/release-version.sh
       - Scripts/smoke-release.sh
       - Scripts/package-installer.sh
@@ -18,13 +19,22 @@ on:
 
 jobs:
   build:
-    name: Build and test the static Linux executable
-    runs-on: ubuntu-latest
+    name: Build and test Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
       contents: read
     outputs:
-      digest: ${{ steps.bundle.outputs.digest }}
+      x86_64: ${{ steps.binary.outputs.x86_64 }}
+      aarch64: ${{ steps.binary.outputs.aarch64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,13 +59,62 @@ jobs:
       - name: Exercise the binary in an empty Linux image
         run: Scripts/smoke-release.sh
 
-      - name: Record the tested release files
-        id: bundle
+      - name: Record the native binary digest
+        id: binary
         working-directory: .build/static/assets
         shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          test "$(uname -m)" = "$ARCH"
+          digest=$(sha256sum "rivulet-linux-$ARCH-musl")
+          echo "$ARCH=${digest%% *}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: binary-${{ matrix.arch }}
+          retention-days: 1
+          if-no-files-found: error
+          include-hidden-files: true
+          path: .build/static/assets/rivulet-linux-${{ matrix.arch }}-musl
+
+  package:
+    name: Package both Linux architectures
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.bundle.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          merge-multiple: true
+          path: assets
+
+      - name: Verify both binaries and generate the common installer
+        id: bundle
+        working-directory: assets
+        shell: bash
+        env:
+          X86_DIGEST: ${{ needs.build.outputs.x86_64 }}
+          ARM_DIGEST: ${{ needs.build.outputs.aarch64 }}
         run: |
           asset=rivulet-linux-x86_64-musl
-          digest=$(sha256sum install.sh "$asset" "$asset.sha256" | sha256sum)
+          arm=rivulet-linux-aarch64-musl
+          sha256sum "$asset" > "$asset.sha256"
+          sha256sum "$arm" > "$arm.sha256"
+          test "$(cat "$asset.sha256")" = "$X86_DIGEST  $asset"
+          test "$(cat "$arm.sha256")" = "$ARM_DIGEST  $arm"
+          version=$(cd .. && Scripts/release-version.sh)
+          ../Scripts/package-installer.sh "$version" .
+          digest=$(sha256sum install.sh "$asset" "$asset.sha256" "$arm" "$arm.sha256" | sha256sum)
           echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -63,18 +122,19 @@ jobs:
         with:
           name: static-linux
           if-no-files-found: error
-          include-hidden-files: true
           path: |
-            .build/static/assets/install.sh
-            .build/static/assets/rivulet-linux-x86_64-musl
-            .build/static/assets/rivulet-linux-x86_64-musl.sha256
+            assets/install.sh
+            assets/rivulet-linux-x86_64-musl
+            assets/rivulet-linux-x86_64-musl.sha256
+            assets/rivulet-linux-aarch64-musl
+            assets/rivulet-linux-aarch64-musl.sha256
 
   publish:
-    name: Publish the installer, checked binary and checksum
+    name: Publish the installer, checked binaries and checksums
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: build
+    needs: package
     permissions:
       contents: write
     steps:
@@ -85,13 +145,14 @@ jobs:
       - name: Verify downloaded release files
         shell: bash
         env:
-          DIGEST: ${{ needs.build.outputs.digest }}
+          DIGEST: ${{ needs.package.outputs.digest }}
         run: |
           asset=rivulet-linux-x86_64-musl
+          arm=rivulet-linux-aarch64-musl
           [[ "$DIGEST" =~ ^[0-9a-f]{64}$ ]]
-          digest=$(sha256sum install.sh "$asset" "$asset.sha256" | sha256sum)
+          digest=$(sha256sum install.sh "$asset" "$asset.sha256" "$arm" "$arm.sha256" | sha256sum)
           test "${digest%% *}" = "$DIGEST"
-          sha256sum --check --strict "$asset.sha256"
+          sha256sum --check --strict "$asset.sha256" "$arm.sha256"
           sh -n install.sh
 
       - name: Create the GitHub release
@@ -100,7 +161,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           asset=rivulet-linux-x86_64-musl
+          arm=rivulet-linux-aarch64-musl
           test "$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
-          notes="Static Linux x86-64 binary. [Changelog]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md) · [Installation]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_REF_NAME/docs/install.md)"
+          notes="Static Linux binaries for x86-64 and arm64. [Changelog]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md) · [Installation]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_REF_NAME/docs/install.md)"
           gh release create "$GITHUB_REF_NAME" --verify-tag \
-            --title "Rivulet ${GITHUB_REF_NAME#v}" --notes "$notes" install.sh "$asset" "$asset.sha256"
+            --title "Rivulet ${GITHUB_REF_NAME#v}" --notes "$notes" install.sh "$asset" "$asset.sha256" "$arm" "$arm.sha256"

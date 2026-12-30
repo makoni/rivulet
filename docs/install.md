@@ -1,6 +1,6 @@
 # Install Rivulet on Linux
 
-This walkthrough runs Rivulet on a Debian or Ubuntu x86-64 server with systemd. You need
+This walkthrough runs Rivulet on a Debian or Ubuntu server with systemd (x86-64 or arm64). You need
 sudo access, a free local port, and an HTTPS site if you want to sync over the internet.
 The example mounts `https://example.org/api/rivulet` on an existing Nginx site.
 Replace the hostname with yours. Your current DNS records and certificate can stay in place.
@@ -30,7 +30,7 @@ settings directly, use this form instead.
 curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh -s -- https://example.org/api/rivulet 18083
 ```
 
-The script contains the service files, release version and expected SHA-256 digest.
+The script selects the file and SHA-256 digest for your CPU and includes the systemd service files.
 It fetches the executable for that exact version over HTTPS, checks it, then uses sudo to
 run the same installer as the local procedure. Use a trusted source for the script itself.
 To inspect a particular release first, download its script in an empty directory, review
@@ -52,6 +52,16 @@ You configure HTTPS separately. The script leaves Nginx and DNS unchanged.
 ## 1. Prepare a matching set of files
 
 Get the static binary, its checksum and the `deploy/` directory from the **same version**.
+Run `uname -m` on the server to choose the correct pair.
+
+| Server CPU | Executable | Checksum |
+| --- | --- | --- |
+| `x86_64` | `rivulet-linux-x86_64-musl` | `rivulet-linux-x86_64-musl.sha256` |
+| `aarch64` or `arm64` | `rivulet-linux-aarch64-musl` | `rivulet-linux-aarch64-musl.sha256` |
+
+The directory listing below shows the x86-64 package. For arm64, substitute `aarch64`
+for `x86_64` in both filenames, including during manual upgrades.
+
 For a published version, download these two files and the source archive from
 [GitHub Releases](https://github.com/makoni/rivulet/releases). Extract the archive and place
 both files in its top directory, alongside `deploy/`. Then skip to [check and install](#2-check-and-install).
@@ -67,7 +77,7 @@ deploy/
     nginx-rivulet.conf
 ```
 
-For a local build, start in the repository on an x86-64 Linux machine with Swift 6.4.4
+For a local build, use Linux with the same CPU architecture as the server, Swift 6.4.4
 and its matching Static Linux SDK. Replace `admin@example.org` with your SSH login.
 Run one step at a time and stop on any error. Choose a fresh directory on the server.
 
@@ -75,10 +85,12 @@ Run one step at a time and stop on any error. Choose a fresh directory on the se
 Scripts/build-release.sh
 package=$(mktemp -d)
 cp -R deploy "$package/"
-asset=.build/static/assets/rivulet-linux-x86_64-musl
+arch=$(uname -m)
+if [ "$arch" = arm64 ]; then arch=aarch64; fi
+asset=.build/static/assets/rivulet-linux-$arch-musl
 cp "$asset" "$asset.sha256" "$package/"
 ssh admin@example.org 'mkdir -m 700 rivulet-install'
-scp -r "$package/deploy" "$package"/rivulet-linux-x86_64-musl* admin@example.org:rivulet-install/
+scp -r "$package/deploy" "$package"/rivulet-linux-*-musl* admin@example.org:rivulet-install/
 ```
 
 On the server, run `cd ~/rivulet-install` if you used the commands above.
@@ -280,7 +292,9 @@ operator decides when to migrate.
 deploy/install.sh --check https://example.org/api/rivulet 8080
 sudo systemctl stop rivulet.service
 sudo rivulet-ctl backup --verify "/var/backups/rivulet/pre-upgrade-$(date +%Y%m%d-%H%M%S).db"
-sudo install -m 0755 rivulet-linux-x86_64-musl /usr/local/bin/rivulet
+arch=$(uname -m)
+if [ "$arch" = arm64 ]; then arch=aarch64; fi
+sudo install -m 0755 "rivulet-linux-$arch-musl" /usr/local/bin/rivulet
 sudo rivulet-ctl migrate
 sudo rivulet-ctl status --json
 sudo systemctl start rivulet.service

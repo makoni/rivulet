@@ -3,7 +3,7 @@ import Testing
 
 /// Exercise only the workflow's local verification step with dummy files and no token.
 @Suite struct ReleaseAssetTests {
-    @Test(arguments: ["matching", "installer", "binary", "checksum", "both"])
+    @Test(arguments: ["matching", "installer", "binary", "checksum", "both", "arm", "armChecksum", "armBoth"])
     func checksEveryDownloadedFileAgainstTheBuild(_ change: String) throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -27,14 +27,20 @@ import Testing
         process.standardError = FileHandle.nullDevice
         process.arguments = ["-euo", "pipefail", "-c", #"""
             asset=rivulet-linux-x86_64-musl
+            arm=rivulet-linux-aarch64-musl
+            echo arm > "$arm"
+            sha256sum "$arm" > "$arm.sha256"
             echo original > "$asset"
             sha256sum "$asset" > "$asset.sha256"
             echo 'echo install' > install.sh
-            DIGEST=$(sha256sum install.sh "$asset" "$asset.sha256" | sha256sum | cut -d' ' -f1)
+            DIGEST=$(sha256sum install.sh "$asset" "$asset.sha256" "$arm" "$arm.sha256" | sha256sum | cut -d' ' -f1)
             case $CHANGE in
                 installer) echo 'echo changed' > install.sh ;;
                 binary) echo changed > "$asset" ;;
                 checksum) echo >> "$asset.sha256" ;;
+                arm) echo changed > "$arm" ;;
+                armChecksum) echo >> "$arm.sha256" ;;
+                armBoth) echo changed > "$arm"; sha256sum "$arm" > "$arm.sha256" ;;
                 both) echo changed > "$asset"; sha256sum "$asset" > "$asset.sha256" ;;
             esac
             """# + "\n" + script]

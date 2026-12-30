@@ -3,7 +3,7 @@
 ## 0.1.0
 
 Rivulet is a self-hosted feed reader for native clients. This first release runs as a
-single Linux x86-64 executable and stores accounts, subscriptions, entries and the search
+single executable on Linux x86-64 or arm64 and stores accounts, subscriptions, entries and the search
 index in one SQLite database.
 
 ### Reading and syncing
@@ -25,6 +25,7 @@ index in one SQLite database.
   It supports conditional HTTP requests and blocks private network destinations by default.
 - Inspect feed status, check readiness and make verified backups while the server is running.
 - Install the static Linux executable and systemd service with a single command. The
+  installer selects the binary and SHA-256 checksum for the host architecture. The
   [installation guide](docs/install.md) also covers local packages, HTTPS and client setup.
   Repeat the installer command to [upgrade](docs/install.md#upgrade) a running standard
   installation. An identical executable needs no restart. An upgrade verifies a backup,
