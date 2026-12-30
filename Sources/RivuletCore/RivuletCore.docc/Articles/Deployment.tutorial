@@ -5,9 +5,9 @@
     Set up HTTPS separately. Nginx removes the public path prefix once, and `BASE_URL`
     includes it so links work in your reader.
 
-    On a fresh Debian or Ubuntu x86-64 host with systemd, once the first release is published, run its installer in
-    a terminal. Enter your public HTTPS URL when prompted. The script downloads its own
-    release version and verifies the binary before requesting sudo.
+    On a fresh Debian or Ubuntu host with systemd, run the installer in a terminal after the
+    first release is published. Enter your public HTTPS URL when prompted. The script
+    selects the x86-64 or arm64 binary and verifies its checksum before requesting sudo.
 
     ```sh
     curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh

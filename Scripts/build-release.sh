@@ -10,14 +10,13 @@ set -euo pipefail
 #
 # Environment (optional):
 #   RIVULET_SWIFT_SDK      SDK name (default below)
-#   RIVULET_STATIC_TRIPLE  target triple (default x86_64-swift-linux-musl)
+#   RIVULET_STATIC_TRIPLE  target triple (default: native Linux CPU)
 #   RIVULET_BUILD_DIR      scratch path (default .build/static)
 #   RIVULET_SKIP_BUILD=1   check an artifact already on disk without rebuilding
 #
 # Usage: Scripts/build-release.sh
 
 SDK="${RIVULET_SWIFT_SDK:-swift-6.4.4-RELEASE_static-linux-0.1.0}"
-TRIPLE="${RIVULET_STATIC_TRIPLE:-x86_64-swift-linux-musl}"
 OUT="${RIVULET_BUILD_DIR:-.build/static}"
 SKIP_BUILD="${RIVULET_SKIP_BUILD:-0}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,6 +24,7 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail() { printf 'check failed: %s\n' "$1" >&2; exit 1; }
 
 cd "$REPO"
+source Scripts/release-target.sh
 
 if ! command -v swift >/dev/null 2>&1; then
     fail "the run needs the Swift toolchain on PATH"
@@ -43,7 +43,7 @@ if [ "$SKIP_BUILD" != "1" ]; then
     swift build -c release --force-resolved-versions --swift-sdk "$SDK" --triple "$TRIPLE" --scratch-path "$OUT"
 fi
 
-original="$OUT/out/Products/Release-staticlinux-${TRIPLE%%-*}/rivulet"
+original="$OUT/out/Products/Release-staticlinux-$arch/rivulet"
 if [ ! -x "$original" ]; then
     fail "the build did not leave the artifact the run reads (${original})"
 fi
@@ -51,13 +51,15 @@ fi
 # Leave SwiftPM's output intact. Check the same bytes that will be distributed.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-asset="rivulet-linux-${TRIPLE%%-*}-musl"
 BIN="$work/$asset"
-strip --strip-debug -o "$BIN" "$original"
+strip_tool=strip
+if [[ $arch != "$host" ]]; then strip_tool=llvm-strip; fi
+"$strip_tool" --strip-debug -o "$BIN" "$original"
 
 # Check: the artifact is statically linked.
-if ! file "$BIN" | grep -q "statically linked"; then
-    fail "the artifact is not a statically linked executable: $(file "$BIN")"
+description=$(LC_ALL=C file -b "$BIN")
+if [[ $description != *"$machine"* || $description != *"statically linked"* ]]; then
+    fail "expected a statically linked $arch executable, found $description"
 fi
 
 # Check: the artifact runs and prints the version the source declares.
@@ -92,6 +94,4 @@ install -m 0755 "$BIN" "$OUT/assets/$asset"
     sha256sum "$asset" > "$asset.sha256"
     sha256sum --check "$asset.sha256"
 )
-if [[ $asset == rivulet-linux-x86_64-musl ]]; then
-    Scripts/package-installer.sh "$declared" "$OUT/assets"
-fi
+Scripts/package-installer.sh "$declared" "$OUT/assets" "$arch"

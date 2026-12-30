@@ -1,23 +1,27 @@
 # Deployment and operations
 
-For Debian or Ubuntu x86-64 with systemd, use the [installation guide](install.md).
+For Debian or Ubuntu on x86-64 or arm64 with systemd, use the [installation guide](install.md).
 It covers the dedicated account, service, HTTPS and upgrades. For a manual setup,
 start with `rivulet` on your `PATH`. The static Linux binary runs without a Swift
 toolchain. For containers, skip to [Docker Compose](#docker-compose).
 
-## Install on Linux x86-64
+## Install on Linux x86-64 or arm64
 
 For a fresh systemd service, use the [one-command release installer](install.md#quick-install-from-a-release).
 The steps below install only the executable.
 
 From the same [GitHub release](https://github.com/makoni/rivulet/releases), download
 `rivulet-linux-x86_64-musl` and `rivulet-linux-x86_64-musl.sha256` into an empty directory.
+For arm64, download `rivulet-linux-aarch64-musl` and `rivulet-linux-aarch64-musl.sha256` instead.
 Run the following commands there. Installing in `/usr/local/bin` requires write access to it.
 If you already run Rivulet, follow [Upgrade](#upgrade) before replacing your binary.
 
 ```sh
-sha256sum --check rivulet-linux-x86_64-musl.sha256 &&
-  sudo install -m 0755 rivulet-linux-x86_64-musl /usr/local/bin/rivulet
+arch=$(uname -m)
+if [ "$arch" = arm64 ]; then arch=aarch64; fi
+asset=rivulet-linux-$arch-musl
+sha256sum --check "$asset.sha256" &&
+  sudo install -m 0755 "$asset" /usr/local/bin/rivulet
 rivulet version
 ```
 
@@ -105,7 +109,7 @@ Notifications interrupted at shutdown are not replayed on restart.
 
 ## Docker Compose
 
-Use a fresh checkout. Place the static Linux x86-64 executable in the repository root
+Use a fresh checkout. Place the static Linux executable for the Docker host CPU in the repository root
 as `rivulet`. The [Dockerfile](../Dockerfile) builds a minimal image. Use a trusted
 local builder. From the repository root, create a private configuration file from
 [.env.example](../.env.example) only if you have no existing `.env`.

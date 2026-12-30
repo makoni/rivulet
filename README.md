@@ -11,7 +11,7 @@ use the [local package](docs/install.md#1-prepare-a-matching-set-of-files).
 
 ## Linux server
 
-On Debian or Ubuntu x86-64 with systemd, [review the installer](docs/install.md#quick-install-from-a-release)
+On Debian or Ubuntu with systemd (x86-64 or arm64), [review the installer](docs/install.md#quick-install-from-a-release)
 and run it in a terminal once a release is available.
 
 ```sh

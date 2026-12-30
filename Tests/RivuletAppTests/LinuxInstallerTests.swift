@@ -3,12 +3,17 @@ import Testing
 
 /// Exercise the same offline checks a server operator can run without root or systemd.
 @Suite struct LinuxInstallerTests {
+    #if arch(arm64)
+    private let asset = "rivulet-linux-aarch64-musl"
+    #else
+    private let asset = "rivulet-linux-x86_64-musl"
+    #endif
+
     private func check(_ url: String, port: String = "18083", checksum: String? = nil,
         snippet: String = "regular") throws -> (Int32, String) {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let asset = "rivulet-linux-x86_64-musl"
         let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
         try Data("abc".utf8).write(to: directory.appendingPathComponent(asset))
         try Data((checksum ?? "\(digest)  \(asset)\n").utf8)
@@ -46,11 +51,11 @@ import Testing
 
     @Test func refusesAnIncorrectDigestOrADifferentFilename() throws {
         let url = "https://example.org"
-        let bad = String(repeating: "0", count: 64) + "  rivulet-linux-x86_64-musl\n"
+        let bad = String(repeating: "0", count: 64) + "  \(asset)\n"
         #expect(try check(url, checksum: bad).0 != 0)
         let other = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  other\n"
         #expect(try check(url, checksum: other).0 != 0)
-        let record = other.replacingOccurrences(of: "other", with: "rivulet-linux-x86_64-musl")
+        let record = other.replacingOccurrences(of: "other", with: asset)
         #expect(try check(url, checksum: record + "\n").0 != 0)
         #expect(try check(url, checksum: record + "\0").0 != 0)
     }

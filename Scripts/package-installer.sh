@@ -1,13 +1,17 @@
 #!/bin/bash
 # Make the installer self-contained apart from the versioned Linux executable.
 set -euo pipefail
-[[ $# == 2 && $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]] ||
-    { echo 'usage: package-installer.sh VERSION ASSET_DIRECTORY' >&2; exit 1; }
+[[ $# -ge 2 && $# -le 3 && $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.-]+)?$ ]] ||
+    { echo 'usage: package-installer.sh VERSION ASSET_DIRECTORY [x86_64|aarch64]' >&2; exit 1; }
 version=$1
 assets=$2
-asset=rivulet-linux-x86_64-musl
 deploy=$(cd "$(dirname "$0")/../deploy" && pwd)
-digest=$(sha256sum < "$assets/$asset")
+# A local build packages one target. The release job requires both fresh binaries.
+case "${3:-both}" in
+    both) targets=(x86_64 aarch64) ;;
+    x86_64|aarch64) targets=("$3") ;;
+    *) echo 'unsupported installer target' >&2; exit 1 ;;
+esac
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 
@@ -17,10 +21,20 @@ trap 'rm -rf -- "$work"' EXIT
 #!/bin/sh
 set -eu
 install_release() {
-    if [ "$(uname -sm)" != 'Linux x86_64' ]; then
-        echo 'Rivulet requires x86-64 Linux.' >&2
-        exit 1
-    fi
+    case "$(uname -sm)" in
+HEADER
+    for arch in "${targets[@]}"; do
+        asset=rivulet-linux-$arch-musl
+        digest=$(sha256sum < "$assets/$asset")
+        case $arch in
+            x86_64) echo "        'Linux x86_64')" ;;
+            aarch64) echo "        'Linux aarch64'|'Linux arm64')" ;;
+        esac
+        printf '            asset=%s\n            digest=%s ;;\n' "$asset" "${digest%% *}"
+    done
+    cat <<'HEADER'
+        *) echo 'No Rivulet package for this platform.' >&2; exit 1 ;;
+    esac
     if [ "${1:-}" = --help ]; then
         echo 'Usage: sh install.sh [--check] [https://example.org[/prefix] [port]]'
         echo 'Run without arguments to upgrade or enter a URL for a fresh installation.'
@@ -46,8 +60,6 @@ HEADER
         cat "$deploy/$file"
         echo RIVULET_FILE
     done
-    printf '    asset=%s\n' "$asset"
-    printf '    digest=%s\n' "${digest%% *}"
     printf '    release=https://github.com/makoni/rivulet/releases/download/v%s\n' "$version"
     cat <<'FOOTER'
     # Reuse matching bytes, but always run the same validation and locked installer.
