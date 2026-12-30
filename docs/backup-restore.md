@@ -71,6 +71,9 @@ configuration and matching binary available. For a systemd installation use the
 
 ### Restore a managed installation
 
+For an [interrupted upgrade](install.md#recover-an-interrupted-upgrade), keep the staging
+directories and choose the verified pre-upgrade snapshot. Never restore a `.pending` file.
+
 Place a verified backup in `/root/recovery/snapshot.db` and its matching executable in
 `/root/recovery/rivulet`. Verify the binary checksum first. Save the service configuration
 and old executable separately. Stop other writers. Run this example in a dedicated root

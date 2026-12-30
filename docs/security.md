@@ -169,6 +169,13 @@ content, and [testing](testing.md) for fixture provenance.
   digest and confirm that the tag still resolves to the tested commit before publication.
   See [GitHub's secure use guidance](https://docs.github.com/en/actions/reference/security/secure-use).
 
+For release candidates, the workflow validates the source version against the changelog
+and any release tag. The build job computes a digest over the ordered SHA-256 records
+for the installer, executable and checksum. The publish job compares all downloaded
+files with that independent job output before using its token. This covers changes
+during artifact transfer. It assumes the tagged source and build job are trusted.
+A matching version alone cannot authorize an upgrade with different bytes.
+
 ## Dependency audit
 
 On 2026-12-22 we checked the 13 direct and 26 transitive packages in `Package.resolved`

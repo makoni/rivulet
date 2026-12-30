@@ -1,6 +1,7 @@
 import ConsoleKit
 import Foundation
 import Testing
+import RivuletCore
 @testable import RivuletApp
 
 /// The user-facing documents against the code they describe: every `rivulet` command they show is a
@@ -14,13 +15,19 @@ import Testing
 
     /// Scan the entry point, operator guides, DocC catalog and deployment examples.
     private static func userDocuments() throws -> [(path: String, text: String)] {
-        let fixed = ["README.md", "docs/cli.md", "docs/clients.md",
+        let fixed = ["README.md", "CHANGELOG.md", "docs/cli.md", "docs/clients.md",
                      "docs/deploy.md", "docs/backup-restore.md", ".env.example",
                      "docs/install.md", "deploy/compose.yml", "deploy/rivulet.service"]
         let catalog = try files(under: "Sources/RivuletCore/RivuletCore.docc") {
             $0.hasSuffix(".tutorial") || $0.hasSuffix(".md")
         }
         return try (fixed + catalog).map { ($0, try text($0)) }
+    }
+
+    @Test func newestChangelogEntryMatchesTheBinaryVersion() throws {
+        let changelog = try Self.text("CHANGELOG.md")
+        let heading = changelog.split(separator: "\n").first { $0.hasPrefix("## ") }
+        #expect(heading == "## \(RivuletCore.version)")
     }
 
     @Test func everyCommandTheDocumentsShowIsRegistered() throws {

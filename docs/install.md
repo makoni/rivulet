@@ -10,21 +10,58 @@ Rivulet has no web interface. After installation you will connect a feed reader 
 For a manual installation or a container, see the [deployment guide](deploy.md).
 If you already have a database, go straight to [upgrading](#upgrade).
 
-The installer uses Bash, coreutils, systemd, `useradd`, `runuser`, `ss`, `cmp` and `curl`.
+The installer uses Bash, coreutils, systemd, `useradd`, `runuser`, `ss`, `cmp`, `flock` and `curl`.
 On a minimal Debian or Ubuntu installation, install missing tools with
 `sudo apt-get install curl iproute2 passwd util-linux diffutils ca-certificates`.
+
+## Quick install from a release
+
+This command works after the first release with an `install.sh` asset is published. For a test build,
+use the [local files](#1-prepare-a-matching-set-of-files) below.
+
+```sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh
+```
+
+On first install, enter the public HTTPS URL in the terminal. The default local port is 8080. To pass both
+settings directly, use this form instead.
+
+```sh
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/makoni/rivulet/releases/latest/download/install.sh | sh -s -- https://example.org/api/rivulet 18083
+```
+
+The script contains the service files, release version and expected SHA-256 digest.
+It fetches the executable for that exact version over HTTPS, checks it, then uses sudo to
+run the same installer as the local procedure. Use a trusted source for the script itself.
+To inspect a particular release first, download its script in an empty directory, review
+it and check the package without installing it.
+
+```sh
+curl -q --proto '=https' --proto-redir '=https' -fsSLO https://github.com/makoni/rivulet/releases/download/v0.1.0/install.sh
+less install.sh
+sh install.sh --check https://example.org/api/rivulet
+```
+
+Run `sh install.sh https://example.org/api/rivulet` to install that version. For automation,
+download the script to a file and check curl's exit status before running it. When using
+a pipeline in Bash, enable `set -o pipefail` to catch failures of the initial download.
+
+After the service reports `Ready`, [create your account](#3-create-an-account).
+You configure HTTPS separately. The script leaves Nginx and DNS unchanged.
 
 ## 1. Prepare a matching set of files
 
 Get the static binary, its checksum and the `deploy/` directory from the **same version**.
-The first release is still in testing. Build the package from a checkout as shown
-below. The local installer expects this layout on the server.
+For a published version, download these two files and the source archive from
+[GitHub Releases](https://github.com/makoni/rivulet/releases). Extract the archive and place
+both files in its top directory, alongside `deploy/`. Then skip to [check and install](#2-check-and-install).
 
 ```text
 rivulet-linux-x86_64-musl
 rivulet-linux-x86_64-musl.sha256
 deploy/
     install.sh
+    upgrade.sh
     rivulet.service
     rivulet-ctl
     nginx-rivulet.conf
@@ -38,8 +75,8 @@ Run one step at a time and stop on any error. Choose a fresh directory on the se
 Scripts/build-release.sh
 package=$(mktemp -d)
 cp -R deploy "$package/"
-cp .build/static/out/Products/Release-staticlinux-x86_64/rivulet "$package/rivulet-linux-x86_64-musl"
-(cd "$package" && sha256sum rivulet-linux-x86_64-musl > rivulet-linux-x86_64-musl.sha256)
+asset=.build/static/assets/rivulet-linux-x86_64-musl
+cp "$asset" "$asset.sha256" "$package/"
 ssh admin@example.org 'mkdir -m 700 rivulet-install'
 scp -r "$package/deploy" "$package"/rivulet-linux-x86_64-musl* admin@example.org:rivulet-install/
 ```
@@ -60,7 +97,7 @@ curl -fsS --max-time 15 http://127.0.0.1:8080/readiness
 ```
 
 The first command checks the local package and prints the URL and listener without running
-the binary or changing the server. The second requires a fresh installation. It checks
+the binary or changing the server. On a fresh server the second command checks
 for existing files, accounts and listeners, verifies the staged binary, creates the service
 account and database, runs migrations and starts the service. It enables startup at boot
 after readiness returns `OK`. It leaves DNS, TLS, Nginx and the firewall alone.
@@ -81,7 +118,8 @@ digits, hyphens and underscores. Use the manual setup for other URL formats.
 
 Use `sudo rivulet-ctl` for the commands shown as `rivulet` in the other guides. If your
 sudo path excludes `/usr/local/sbin`, use the full path. Keep settings as plain, unquoted
-`KEY=value` lines, one per line. After editing the file with `sudoedit /etc/rivulet/rivulet.env`,
+`KEY=value` lines, one per line. Do not repeat keys, indent assignments or continue lines with a backslash.
+After editing the file with `sudoedit /etc/rivulet/rivulet.env`,
 run `sudo systemctl restart rivulet.service`. Keep the media key private and stable so
 cached media links survive restarts.
 
@@ -107,7 +145,7 @@ Back up your site configuration. Keep the listener on loopback. Review the
 ```sh
 sudo test ! -e /etc/nginx/snippets/rivulet.conf &&
     sudo test ! -L /etc/nginx/snippets/rivulet.conf &&
-    sudo install -m 0644 deploy/nginx-rivulet.conf /etc/nginx/snippets/rivulet.conf
+    sudo install -m 0644 /etc/rivulet/nginx-rivulet.conf.example /etc/nginx/snippets/rivulet.conf
 ```
 
 Use `sudoedit /etc/nginx/snippets/rivulet.conf`. If the snippet already exists, merge
@@ -151,7 +189,7 @@ The pause lets the first refresh pick up the new feed.
 
 ## Troubleshooting
 
-- **Port in use or existing installation.** The installer stops before replacing anything.
+- **Port in use or unrecognized installation.** The installer stops before replacing anything.
   Check `sudo ss -ltnp` and `sudo systemctl status rivulet.service`. Use the upgrade steps for an
   existing service.
 - **Startup failed.** Inspect `sudo journalctl -u rivulet.service -n 50`. A partial install
@@ -165,10 +203,75 @@ The pause lets the first refresh pick up the new feed.
 
 ## Upgrade
 
-This checkout's `deploy/install.sh` handles a fresh installation only. For an existing
-service use the manual procedure below. Stop other database writers before upgrading.
+For a running service installed with this guide, repeat the [release installation command](#quick-install-from-a-release)
+during a maintenance window. You initiate each upgrade. No background updater runs.
+Stop other CLI jobs and database writers first. Keep an independent off-host backup of the
+database and `/etc/rivulet/rivulet.env`, and retain the old executable.
 
-For a systemd installation, use a new directory for the next version. Check the package first. Run the commands one at a
+The installer recognizes the service without prompting for a URL. Reusing your original
+arguments also works. Existing settings take precedence, including the URL, port and media key.
+The installer leaves the service unit, CLI helper, accounts and Nginx configuration intact.
+
+- **Same release.** If the installed executable already matches the release checksum,
+  the script reuses the installed file. It still requests sudo, takes the installation lock,
+  checks the layout and waits for readiness. Different bytes reporting the installed version cause
+  an error before the service stops. Confirm the source of both binaries and use the manual
+  procedure if a rebuild is intentional. A second installer exits with an error while the lock is held.
+- **Newer release.** The installer checks the package and versions before stopping the
+  service. The old binary writes and verifies a snapshot under `/var/backups/rivulet/`.
+  Only a verified snapshot receives its final `.db` name. The new binary migrates a private
+  copy of the database. Once that succeeds, the installer moves the old executable out of
+  service, switches the database and installs the new executable before starting the service.
+  Allow space for the backup, the database copy, migration work and both binaries.
+- **Failure.** On a backup or migration error the installer attempts to restart the old service. If startup or readiness
+  fails after replacement, the installer restores the original executable and database
+  before restarting. It reports a failure even when recovery succeeds. Keep the snapshot
+  until you have verified your clients and saved a copy off the server. Unexpected SQLite
+  journals after shutdown block automatic restart. Follow the recovery steps below.
+
+To check a downloaded release without installing it, run `sh install.sh --check`. With the
+[local package](#1-prepare-a-matching-set-of-files), run `sudo deploy/install.sh` from the
+new package directory to upgrade. Check the result with `sudo rivulet-ctl version` and
+`sudo rivulet-ctl status --json`.
+
+Automatic upgrades refuse downgrades and new development builds. They require the
+standard database path, `LISTEN_ADDR=127.0.0.1:8080` (or another port from 1024 to 65535),
+`RUN_MIGRATIONS=false`, and the original systemd unit and helper with no unit overrides.
+The installer checks the numeric owner, group and mode of the existing files before
+stopping the service. The executable and helper must be root:root 0755 and the unit
+root:root 0644. The configuration directory and file must be root:rivulet 0750 and
+0640 respectively. The database and backup directories must be rivulet:rivulet 0700
+and the database file rivulet:rivulet 0600. Check unexpected permissions before retrying.
+Use the [manual procedure](#manual-upgrade) for an older unit, a customized installation or a build without
+`/readiness`.
+
+### Recover an interrupted upgrade
+
+If the installer reports a successful rollback, check readiness and sign in before retrying.
+After a forced interruption, power loss or failed rollback, work through these steps first.
+
+1. Stop other writers and confirm that no installer is running. Stop the unit with
+   `sudo systemctl stop rivulet.service`. Keep it stopped while identifying the files.
+2. Preserve the configuration, the live database and its matching `-wal`, `-shm` and
+   `-journal` files together. The WAL may contain committed data. Never delete one to
+   make an upgrade proceed. If a writer is still running, stop it before copying anything.
+3. Inspect the directories reported by the installer. Under `/usr/local/bin/.rivulet-upgrade.*`,
+   `previous` is a link to the old executable. Under `/var/lib/rivulet/.upgrade.*`, `previous`
+   is the old database when present. The public executable path can be empty during the switch.
+   A file named `next.db` may be only partly migrated. Preserve all these files for diagnosis.
+4. To roll back, choose the verified `/var/backups/rivulet/pre-upgrade-<version>-<time>-<id>.db`
+   for that attempt and the executable for that version. Never use a `.pending` file. If the
+   interruption came before verification, use a known good backup or have the original database
+   and its journals checked together. A rollback loses changes since the snapshot.
+5. Follow [Restore a managed installation](backup-restore.md#restore-a-managed-installation).
+   After verifying the service, move the interrupted staging directories to private storage
+   outside the two installation directories. A leftover executable named `previous` blocks
+   another automatic upgrade.
+
+### Manual upgrade
+
+For a customized service, adapt the paths and commands to its configuration. Stop
+other database writers. Use a new directory for the next version. Check the package first. Run the commands one at a
 time and stop on any error. Keep the old binary, the verified snapshot and a private copy of
 `/etc/rivulet/rivulet.env` off the server. The installer sets `RUN_MIGRATIONS=false`, so the
 operator decides when to migrate.
